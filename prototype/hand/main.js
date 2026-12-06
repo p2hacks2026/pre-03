@@ -8,9 +8,12 @@ const MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
 // 判定の数字（試してから書き換える）
+// 指の伸び縮みは、MediaPipe の3Dの座標（worldLandmarks。手の向きに関係なく、単位はm）で測る。
+// 画面上の距離で測ると、手の甲をカメラに向けたときに曲げた指先が隠れて、グーが判定されなかったため。
 const PINCH_ON = 0.35; // 親指と人差し指の先の距離 ÷ 手の大きさ がこれより小さいと「つまむ」
 const PINCH_OFF = 0.5; // つまんでいる間は、これより大きくなるまで離したことにしない（ちらつき防止）
-const FINGER_EXTENDED = 1.1; // 手首→指先 が 手首→第2関節 の何倍より長ければ「伸びている」
+const EXTENDED_DEG = 40; // 指の曲がりがこれより小さければ「伸びている」
+const FOLDED_DEG = 100; // 指の曲がりがこれより大きければ「たたんでいる」
 const CONFIRM_COUNT = 3; // 同じ判定が何回続いたら確定にするか
 
 // 手の21点の番号
@@ -18,11 +21,12 @@ const WRIST = 0;
 const THUMB_TIP = 4;
 const INDEX_TIP = 8;
 const MIDDLE_MCP = 9;
+// 指の曲がり ＝ 付け根→第2関節 の向きと、第2関節→指先 の向きのなす角（まっすぐなら0度）
 const FINGERS = [
-  { tip: 8, pip: 6 }, // 人差し指
-  { tip: 12, pip: 10 }, // 中指
-  { tip: 16, pip: 14 }, // 薬指
-  { tip: 20, pip: 18 }, // 小指
+  { name: '人', mcp: 5, pip: 6, tip: 8 }, // 人差し指
+  { name: '中', mcp: 9, pip: 10, tip: 12 }, // 中指
+  { name: '薬', mcp: 13, pip: 14, tip: 16 }, // 薬指
+  { name: '小', mcp: 17, pip: 18, tip: 20 }, // 小指
 ];
 const CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 4],
@@ -109,7 +113,7 @@ function loop(now) {
     windowStats.detectMs += performance.now() - t0;
     windowStats.detects++;
     lastLandmarks = result.landmarks[0] ?? null;
-    updateGesture(lastLandmarks);
+    updateGesture(result.worldLandmarks[0] ?? null);
   }
 
   draw(lastLandmarks);
@@ -117,30 +121,39 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-// 画面上の距離（縦横の比を合わせる）
-function dist(a, b) {
-  const dx = (a.x - b.x) * canvas.width;
-  const dy = (a.y - b.y) * canvas.height;
-  return Math.hypot(dx, dy);
+// 3Dの距離（worldLandmarks は m 単位）
+function dist3(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }
 
-function updateGesture(lm) {
+// 指の曲がり（度）。付け根→第2関節 と 第2関節→指先 の向きのなす角
+function bendDeg(lm, { mcp, pip, tip }) {
+  const u = [lm[pip].x - lm[mcp].x, lm[pip].y - lm[mcp].y, lm[pip].z - lm[mcp].z];
+  const v = [lm[tip].x - lm[pip].x, lm[tip].y - lm[pip].y, lm[tip].z - lm[pip].z];
+  const dot = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  const cos = dot / (Math.hypot(...u) * Math.hypot(...v));
+  return (Math.acos(Math.min(1, Math.max(-1, cos))) * 180) / Math.PI;
+}
+
+function updateGesture(world) {
   let gesture = 'none';
   let pinchRatio = null;
-  let extended = null;
+  let bends = null;
 
-  if (lm) {
-    const handSize = dist(lm[WRIST], lm[MIDDLE_MCP]);
-    pinchRatio = dist(lm[THUMB_TIP], lm[INDEX_TIP]) / handSize;
-    pinching = pinching ? pinchRatio < PINCH_OFF : pinchRatio < PINCH_ON;
+  if (world) {
+    bends = FINGERS.map((f) => bendDeg(world, f));
+    const extended = bends.filter((b) => b < EXTENDED_DEG).length;
+    const folded = bends.filter((b) => b > FOLDED_DEG).length;
+    const indexFolded = bends[0] > FOLDED_DEG;
 
-    extended = FINGERS.filter(
-      ({ tip, pip }) => dist(lm[WRIST], lm[tip]) > dist(lm[WRIST], lm[pip]) * FINGER_EXTENDED,
-    ).length;
+    // つまむは、人差し指がたたまれていないときだけ（グーで親指と人差し指が近くても、つまむにしない）
+    const handSize = dist3(world[WRIST], world[MIDDLE_MCP]);
+    pinchRatio = dist3(world[THUMB_TIP], world[INDEX_TIP]) / handSize;
+    pinching = !indexFolded && (pinching ? pinchRatio < PINCH_OFF : pinchRatio < PINCH_ON);
 
     if (pinching) gesture = 'pinch';
     else if (extended === 4) gesture = 'open';
-    else if (extended === 0) gesture = 'fist';
+    else if (folded === 4) gesture = 'fist';
     else gesture = 'other';
   } else {
     pinching = false;
@@ -157,9 +170,13 @@ function updateGesture(lm) {
   const el = $('gesture');
   el.textContent = GESTURE_LABEL[confirmed];
   el.className = `gesture ${confirmed}`;
-  $('s-hand').textContent = lm ? 'あり' : 'なし';
-  $('s-pinch').textContent = pinchRatio === null ? '—' : `${pinchRatio.toFixed(2)}（${PINCH_ON}未満でつまむ）`;
-  $('s-fingers').textContent = extended === null ? '—' : `${extended} / 4`;
+  $('s-hand').textContent = world ? 'あり' : 'なし';
+  $('s-pinch').textContent =
+    pinchRatio === null
+      ? '—'
+      : `${pinchRatio.toFixed(2)}（${PINCH_ON}未満でつまむ${bends[0] > FOLDED_DEG ? '・人差し指をたたんでいるので無効' : ''}）`;
+  $('s-fingers').textContent =
+    bends === null ? '—' : FINGERS.map((f, i) => `${f.name}${bends[i].toFixed(0)}°`).join(' ');
 }
 
 function draw(lm) {
