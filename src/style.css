@@ -1,0 +1,32 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #eef3ff;
+  background: #0a1020;
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 64rem;
+  margin-inline: auto;
+  padding: 2rem 1rem;
+}
+
+h1 {
+  margin: 0;
+}
+
+p {
+  color: #bdc9e2;
+}
+
+.scene {
+  height: clamp(16rem, 65svh, 34rem);
+  border: 1px solid #334365;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: #101a31;
+}
