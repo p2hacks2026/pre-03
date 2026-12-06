@@ -82,3 +82,26 @@ th {
   color: #9ca3af;
   font-weight: normal;
 }
+
+h3 {
+  margin: 20px 0 4px;
+  font-size: 16px;
+}
+.note {
+  margin: 4px 0;
+  color: #9ca3af;
+  font-size: 13px;
+}
+button.calib.done {
+  background: #16a34a;
+}
+button.calib.done::after {
+  content: '（覚えた）';
+}
+button.sub {
+  background: #374151;
+}
+#calib-status {
+  color: #fbbf24;
+  min-height: 1.4em;
+}

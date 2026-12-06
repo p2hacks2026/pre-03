@@ -44,9 +44,18 @@
         <tr><th>つまみ</th><td id="s-pinch">—</td></tr>
         <tr><th>まっすぐ度</th><td id="s-reach">—</td></tr>
         <tr><th>指の曲がり</th><td id="s-fingers">—</td></tr>
+        <tr><th>覚えた形との距離</th><td id="s-near">—</td></tr>
         <tr><th>カメラ</th><td id="s-cam">—</td></tr>
       </table>
       <div id="actions" hidden>
+        <h3>手の形を覚える</h3>
+        <p class="note">押すと3秒後から2秒間、手の値を記録する。押したらその形を作り、カメラに映したまま待つ。3つ覚えると、覚えた形との近さで判定する。</p>
+        <button id="calib-open" class="calib">パーを覚える</button>
+        <button id="calib-fist" class="calib">グーを覚える</button>
+        <button id="calib-pinch" class="calib">つまむを覚える</button>
+        <button id="calib-reset" class="sub">覚えた形を消す</button>
+        <p id="calib-status"></p>
+        <h3>結果</h3>
         <button id="copy">結果をコピー（Issue に貼る）</button>
       </div>
     </section>

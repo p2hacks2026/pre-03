@@ -25,6 +25,7 @@ const CONFIRM_COUNT = 3; // 同じ判定が何回続いたら確定にするか
 // 手の21点の番号
 const WRIST = 0;
 const THUMB_TIP = 4;
+const INDEX_MCP = 5;
 const INDEX_TIP = 8;
 const MIDDLE_MCP = 9;
 // 指の曲がり ＝ 付け根→第2関節 の向きと、第2関節→指先 の向きのなす角（まっすぐなら0度）
@@ -63,12 +64,27 @@ let rawCount = 0;
 let confirmed = 'none';
 let current = null; // 今の判定に使った値（結果のコピーに入れる）
 
+// 手の形を覚える（キャリブレーション）
+// 3つの形をそれぞれ2秒ずつ記録し、そろったら「今の値がどの形の平均に一番近いか」で判定する。
+const CALIB_LABELS = ['open', 'fist', 'pinch'];
+const CALIB_COUNTDOWN_MS = 3000; // 押してから記録を始めるまで（その間に手の形を作る）
+const CALIB_RECORD_MS = 2000; // 記録する長さ
+const AMBIGUOUS_RATIO = 0.7; // 一番近い形との距離が、2番目に近い形との距離のこれ倍より大きければ「どれでもない」
+const FAR_RATIO = 3; // 一番近い形との距離が、その形の記録のばらつきのこれ倍より大きければ「どれでもない」
+const calib = { open: null, fist: null, pinch: null }; // { mean, spread, n }
+let featureScale = null; // 値ごとのばらつき（距離を測るときに単位をそろえる）
+let recording = null; // { label, samples, startAt }
+
 // 計測（1秒ごとに集計し、直近10秒を残す）
 const windowStats = { frames: 0, detects: 0, detectMs: 0, start: performance.now() };
 const history = [];
 
 $('start').addEventListener('click', start);
 $('copy').addEventListener('click', copyResult);
+for (const label of CALIB_LABELS) {
+  $(`calib-${label}`).addEventListener('click', () => startRecording(label));
+}
+$('calib-reset').addEventListener('click', resetCalibration);
 
 async function start() {
   const status = $('status');
@@ -148,17 +164,54 @@ function straightness(lm, { mcp, pip, dip, tip }) {
   return dist3(lm[mcp], lm[tip]) / path;
 }
 
+// 判定に使う値の並び（覚えた形との距離を測るのに使う）
+// 親指の先〜人差し指の付け根：つまむと親指の先は人差し指の先の方にあり、グーでは人差し指の付け根の近くにある
+// 人差し指の先〜手のひらの中心：グーでは手のひらに付き、つまむでは離れている
+function features(world, straights, bends, handSize) {
+  const d = (a, b) => dist3(world[a], world[b]) / handSize;
+  return [
+    ...straights,
+    ...bends.map((b) => b / 90),
+    d(THUMB_TIP, INDEX_TIP),
+    d(THUMB_TIP, INDEX_MCP),
+    d(INDEX_TIP, MIDDLE_MCP),
+  ];
+}
+
+function distance(a, b) {
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += ((a[i] - b[i]) / featureScale[i]) ** 2;
+  return Math.sqrt(sum);
+}
+
+// 覚えた3つの形のうち、一番近いものを返す。どれとも決めきれなければ 'other'
+function classify(f) {
+  const ranked = CALIB_LABELS.map((label) => ({ label, d: distance(f, calib[label].mean) })).sort(
+    (a, b) => a.d - b.d,
+  );
+  const [best, second] = ranked;
+  const tooFar = best.d > Math.max(FAR_RATIO * calib[best.label].spread, 1.5);
+  const ambiguous = best.d > AMBIGUOUS_RATIO * second.d;
+  return { gesture: tooFar || ambiguous ? 'other' : best.label, ranked };
+}
+
 function updateGesture(world) {
   let gesture = 'none';
   let pinchRatio = null;
   let bends = null;
   let straights = null;
   let indexFolded = false;
+  let ranked = null;
 
   if (world) {
     const handSize = dist3(world[WRIST], world[MIDDLE_MCP]);
     bends = FINGERS.map((f) => bendDeg(world, f));
     straights = FINGERS.map((f) => straightness(world, f));
+    const f = features(world, straights, bends, handSize);
+    const now = performance.now();
+    if (recording && now >= recording.startAt && now < recording.startAt + CALIB_RECORD_MS) {
+      recording.samples.push(f);
+    }
     const isFolded = FINGERS.map((_, i) => bends[i] > FOLDED_DEG || straights[i] < FOLD_STRAIGHT);
     const isExtended = FINGERS.map(
       (_, i) => !isFolded[i] && (bends[i] < EXTENDED_DEG || straights[i] > OPEN_STRAIGHT),
@@ -175,6 +228,12 @@ function updateGesture(world) {
     else if (extended === 4) gesture = 'open';
     else if (folded === 4) gesture = 'fist';
     else gesture = 'other';
+
+    // 3つの形を覚えていれば、覚えた形との近さで判定する（上の決まった線より優先）
+    if (CALIB_LABELS.every((l) => calib[l])) {
+      ({ gesture, ranked } = classify(f));
+      pinching = gesture === 'pinch';
+    }
   } else {
     pinching = false;
   }
@@ -208,6 +267,72 @@ function updateGesture(world) {
     ? `${current.straight}（${FOLD_STRAIGHT}未満でたたむ・${OPEN_STRAIGHT}より大で伸ばす）`
     : '—';
   $('s-fingers').textContent = current ? current.bends : '—';
+  $('s-near').textContent = ranked
+    ? ranked.map((r) => `${GESTURE_LABEL[r.label]} ${r.d.toFixed(2)}`).join('、')
+    : '（3つの形を覚えると出る）';
+}
+
+function startRecording(label) {
+  if (recording) return;
+  recording = { label, samples: [], startAt: performance.now() + CALIB_COUNTDOWN_MS };
+  const status = $('calib-status');
+  const tick = () => {
+    const left = recording.startAt - performance.now();
+    if (left > 0) {
+      status.textContent = `${GESTURE_LABEL[label]}の形を作って待つ… ${Math.ceil(left / 1000)}`;
+      setTimeout(tick, 100);
+    } else if (left > -CALIB_RECORD_MS) {
+      status.textContent = `記録中…（${recording.samples.length}回分）`;
+      setTimeout(tick, 100);
+    } else {
+      finishRecording();
+    }
+  };
+  tick();
+}
+
+function finishRecording() {
+  const { label, samples } = recording;
+  recording = null;
+  const status = $('calib-status');
+  if (samples.length < 5) {
+    status.textContent = `手が映っていなかったので、${GESTURE_LABEL[label]}を覚えられなかった（${samples.length}回分）。もう一度押す`;
+    return;
+  }
+  const n = samples.length;
+  const mean = samples[0].map((_, i) => samples.reduce((s, x) => s + x[i], 0) / n);
+  calib[label] = { mean, samples, n };
+  recomputeScale();
+  const done = CALIB_LABELS.filter((l) => calib[l]).map((l) => GESTURE_LABEL[l]);
+  status.textContent = `${GESTURE_LABEL[label]}を覚えた（${n}回分）。覚えた形：${done.join('・')}${
+    done.length === 3 ? '。覚えた形で判定している' : ''
+  }`;
+  $(`calib-${label}`).classList.add('done');
+}
+
+// 値ごとのばらつき（全部の記録をまとめた標準偏差）で単位をそろえ、形ごとの記録のばらつきを求め直す
+function recomputeScale() {
+  const all = CALIB_LABELS.filter((l) => calib[l]).flatMap((l) => calib[l].samples);
+  const dims = all[0].length;
+  featureScale = Array.from({ length: dims }, (_, i) => {
+    const m = all.reduce((s, x) => s + x[i], 0) / all.length;
+    const sd = Math.sqrt(all.reduce((s, x) => s + (x[i] - m) ** 2, 0) / all.length);
+    return Math.max(sd, 0.05);
+  });
+  for (const l of CALIB_LABELS) {
+    const c = calib[l];
+    if (!c) continue;
+    c.spread = Math.sqrt(c.samples.reduce((s, x) => s + distance(x, c.mean) ** 2, 0) / c.n);
+  }
+}
+
+function resetCalibration() {
+  for (const l of CALIB_LABELS) {
+    calib[l] = null;
+    $(`calib-${l}`).classList.remove('done');
+  }
+  featureScale = null;
+  $('calib-status').textContent = '覚えた形を消した。決まった線で判定している';
 }
 
 function draw(lm) {
@@ -262,6 +387,17 @@ async function copyResult() {
       ? `- 今の値：判定 ${current.gesture}、つまみ ${current.pinch}、まっすぐ度 ${current.straight}、指の曲がり ${current.bends}`
       : '- 今の値：手が映っていない',
     '- 今の手の形：（手のひら側のパー／手の甲側のグー／つまむ などを書く）',
+    `- 判定のしかた：${CALIB_LABELS.every((l) => calib[l]) ? '覚えた形との近さ' : '決まった線'}`,
+    ...CALIB_LABELS.filter((l) => calib[l]).map(
+      (l) =>
+        `- 覚えた${GESTURE_LABEL[l]}（${calib[l].n}回分の平均）：まっすぐ度 ${calib[l].mean
+          .slice(0, 4)
+          .map((v) => v.toFixed(2))
+          .join(' ')}、曲がり ${calib[l].mean
+          .slice(4, 8)
+          .map((v) => `${(v * 90).toFixed(0)}°`)
+          .join(' ')}、親指〜人差し指の先 ${calib[l].mean[8].toFixed(2)}、親指の先〜人差し指の付け根 ${calib[l].mean[9].toFixed(2)}、人差し指の先〜手のひら ${calib[l].mean[10].toFixed(2)}`,
+    ),
     '- つまむ：（安定した／ちらつく などを書く）',
     '- パー・グー：（安定した／ちらつく などを書く）',
   ].join('\n');
