@@ -262,11 +262,17 @@ type SimEvent = {
 
 ## 開発の始め方
 
-1. Node.js（LTS版）・Git・VS Code を入れる。
-2. このリポジトリをクローンし、`npm install` を実行する。
-3. Supabase の接続キーを `.env` に書く（`.env` はGitHubに上がらない。キーはメンバーにDMで伝える）。
-4. `npm run dev` で起動し、PCのブラウザで3D表示を確かめる。
-5. スマホで確かめるときは、Vercel のHTTPSのURLを開く（カメラと向きセンサーはHTTPSでないと使えない）。
+1. Node.js 24（LTS）・Git・VS Code を入れる。
+2. このリポジトリをクローンし、`npm ci` を実行する。
+3. `npm run dev` で起動し、ターミナルに表示される URL で球の3D表示を確かめる。
+4. `npm run build` で型チェックと本番ビルドを行う。成果物は `dist/` に出力される。
+5. スマホで確かめるときは、Vercel の HTTPS URL を開く（カメラと向きセンサーは HTTPS が必要）。
+
+3D表示の起動確認に Supabase の接続キーは不要。Supabase を使う機能を開発するときは、接続情報を Git 管理外の `.env` に設定する。
+
+### Vercel での公開
+
+Vercel で GitHub の `p2hacks2026/pre-03` をインポートし、フレームワークを Vite、ルートをリポジトリ直下、ビルドコマンドを `npm run build`、出力先を `dist` に設定する。本番ブランチを `main` に設定すると、作業ブランチではプレビューが作られ、`main` へのマージ後は本番の HTTPS URL が自動更新される。
 
 ### Git の使い方
 
