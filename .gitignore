@@ -384,3 +384,6 @@ crashlytics-build.properties
 /[Aa]ssets/[Ss]treamingAssets/aa/*
 
 # End of https://www.toptal.com/developers/gitignore/api/python,unity,node
+
+# アプリのコード（上の Python 用の lib/ に巻き込まれないようにする）
+!src/lib/
