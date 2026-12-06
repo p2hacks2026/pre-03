@@ -1,4 +1,4 @@
-import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
+import { FilesetResolver, GestureRecognizer, HandLandmarker } from '@mediapipe/tasks-vision';
 
 // 手の認識の試作（No.39 手の認識 / #42）。
 // 確かめること：スマホで1秒に何回認識できるか、つまむ・パー・グーを安定して見分けられるか。
@@ -6,6 +6,22 @@ import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 const WASM_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm';
 const MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+// 手の形を学習済みのモデル。手の甲側では曲げた指先が隠れて角度が測れないので、見た目から形を見分けるこちらも試す
+const GESTURE_MODEL_URL =
+  'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task';
+const MODEL_MIN_SCORE = 0.5; // モデルの自信がこれより低ければ「どれでもない」
+
+// モデルが返す形の名前 → 表示・判定・立っている指
+const MODEL_GESTURES = {
+  None: { label: 'なし', gesture: 'other', up: null },
+  Open_Palm: { label: 'パー', gesture: 'open', up: ['親', '人', '中', '薬', '小'] },
+  Closed_Fist: { label: 'グー', gesture: 'fist', up: [] },
+  Pointing_Up: { label: '人差し指', gesture: 'other', up: ['人'] },
+  Thumb_Up: { label: 'グッド', gesture: 'other', up: ['親'] },
+  Thumb_Down: { label: '親指を下', gesture: 'other', up: ['親'] },
+  Victory: { label: 'ピース', gesture: 'other', up: ['人', '中'] },
+  ILoveYou: { label: 'アイラブユー', gesture: 'other', up: ['親', '人', '小'] },
+};
 
 // 判定の数字（試してから書き換える）
 // 指の伸び縮みは、MediaPipe の3Dの座標（worldLandmarks。手の向きに関係なく、単位はm）で測る。
@@ -59,6 +75,8 @@ let rateLimit = 10;
 let lastDetectAt = 0;
 let lastVideoTime = -1;
 let lastLandmarks = null;
+let useModel = false; // true: 手の形を学習済みのモデルで判定する
+let modelResult = null; // { name, score }
 
 // 判定の状態
 let pinching = false;
@@ -108,8 +126,10 @@ async function start() {
 
     status.textContent = 'MediaPipe を読み込んでいます…（初回は数秒かかる）';
     const fileset = await FilesetResolver.forVisionTasks(WASM_URL);
-    landmarker = await HandLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: MODEL_URL, delegate: $('delegate').value },
+    useModel = $('method').value === 'model';
+    const Task = useModel ? GestureRecognizer : HandLandmarker;
+    landmarker = await Task.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: useModel ? GESTURE_MODEL_URL : MODEL_URL, delegate: $('delegate').value },
       runningMode: 'VIDEO',
       numHands: 1,
     });
@@ -135,7 +155,9 @@ function loop(now) {
     lastDetectAt = now;
     lastVideoTime = video.currentTime;
     const t0 = performance.now();
-    const result = landmarker.detectForVideo(video, t0);
+    const result = useModel ? landmarker.recognizeForVideo(video, t0) : landmarker.detectForVideo(video, t0);
+    const top = useModel ? result.gestures[0]?.[0] : null;
+    modelResult = top ? { name: top.categoryName, score: top.score } : null;
     windowStats.detectMs += performance.now() - t0;
     windowStats.detects++;
     lastLandmarks = result.landmarks[0] ?? null;
@@ -206,6 +228,7 @@ function updateGesture(world) {
   let indexFolded = false;
   let ranked = null;
   let upFingers = null; // 立っている指の名前
+  const wasPinching = pinching; // つまむの線（PINCH_ON / PINCH_OFF）を切り替えるため、前回の判定を取っておく
 
   if (world) {
     const handSize = dist3(world[WRIST], world[MIDDLE_MCP]);
@@ -235,15 +258,23 @@ function updateGesture(world) {
 
     // つまむは、人差し指がたたまれていないときだけ（グーで親指と人差し指が近くても、つまむにしない）
     pinchRatio = dist3(world[THUMB_TIP], world[INDEX_TIP]) / handSize;
-    pinching = !indexFolded && (pinching ? pinchRatio < PINCH_OFF : pinchRatio < PINCH_ON);
+    pinching = !indexFolded && (wasPinching ? pinchRatio < PINCH_OFF : pinchRatio < PINCH_ON);
 
     if (pinching) gesture = 'pinch';
     else if (extended === 4) gesture = 'open';
     else if (folded === 4) gesture = 'fist';
     else gesture = 'other';
 
-    // 3つの形を覚えていれば、覚えた形との近さで判定する（上の決まった線より優先）
-    if (CALIB_LABELS.every((l) => calib[l])) {
+    if (useModel) {
+      // 学習済みのモデルで判定する。つまむはモデルにないので指先の距離で決め、モデルがグーと言うときはつまむにしない
+      const m = modelResult && MODEL_GESTURES[modelResult.name];
+      const sure = m && modelResult.score >= MODEL_MIN_SCORE;
+      const isFist = sure && modelResult.name === 'Closed_Fist';
+      pinching = !isFist && (wasPinching ? pinchRatio < PINCH_OFF : pinchRatio < PINCH_ON);
+      gesture = pinching ? 'pinch' : sure ? m.gesture : 'other';
+      if (sure && m.up) upFingers = m.up;
+    } else if (CALIB_LABELS.every((l) => calib[l])) {
+      // 3つの形を覚えていれば、覚えた形との近さで判定する（上の決まった線より優先）
       ({ gesture, ranked } = classify(f));
       pinching = gesture === 'pinch';
     }
@@ -276,6 +307,12 @@ function updateGesture(world) {
 
   $('s-hand').textContent = world ? 'あり' : 'なし';
   $('s-up').textContent = current ? current.up : '—';
+  $('s-model').textContent = !useModel
+    ? '（使っていない）'
+    : modelResult
+      ? `${MODEL_GESTURES[modelResult.name]?.label ?? modelResult.name}（${modelResult.name}）自信 ${modelResult.score.toFixed(2)}`
+      : '—';
+  if (current && useModel) current.model = $('s-model').textContent;
   $('s-pinch').textContent =
     pinchRatio === null
       ? '—'
@@ -404,7 +441,10 @@ async function copyResult() {
       ? `- 今の値：判定 ${current.gesture}、立っている指 ${current.up}、つまみ ${current.pinch}、まっすぐ度 ${current.straight}、指の曲がり ${current.bends}`
       : '- 今の値：手が映っていない',
     '- 今の手の形：（手のひら側のパー／手の甲側のグー／つまむ などを書く）',
-    `- 判定のしかた：${CALIB_LABELS.every((l) => calib[l]) ? '覚えた形との近さ' : '決まった線'}`,
+    `- 判定のしかた：${
+      useModel ? '学習済みのモデル（Gesture Recognizer）' : CALIB_LABELS.every((l) => calib[l]) ? '覚えた形との近さ' : '決まった線'
+    }`,
+    ...(useModel && current?.model ? [`- モデルの判定：${current.model}`] : []),
     ...CALIB_LABELS.filter((l) => calib[l]).map(
       (l) =>
         `- 覚えた${GESTURE_LABEL[l]}（${calib[l].n}回分の平均）：まっすぐ度 ${calib[l].mean

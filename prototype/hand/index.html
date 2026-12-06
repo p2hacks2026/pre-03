@@ -26,6 +26,13 @@
           </select>
         </label>
         <label>
+          判定のしかた
+          <select id="method">
+            <option value="model" selected>学習済みのモデル（Gesture Recognizer）</option>
+            <option value="angle">指の角度（覚えた形も使える）</option>
+          </select>
+        </label>
+        <label>
           計算する場所
           <select id="delegate">
             <option value="GPU" selected>GPU</option>
@@ -41,6 +48,7 @@
         <tr><th>認識</th><td id="s-rate">—</td></tr>
         <tr><th>認識1回</th><td id="s-ms">—</td></tr>
         <tr><th>手</th><td id="s-hand">—</td></tr>
+        <tr><th>モデルの判定</th><td id="s-model">—</td></tr>
         <tr><th>立っている指</th><td id="s-up">—</td></tr>
         <tr><th>つまみ</th><td id="s-pinch">—</td></tr>
         <tr><th>まっすぐ度</th><td id="s-reach">—</td></tr>
