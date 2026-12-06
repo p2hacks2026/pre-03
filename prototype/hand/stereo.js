@@ -97,6 +97,11 @@ export function resizeStereo() {
   camera.updateProjectionMatrix();
 }
 
+/** 中身を90度回して描いているか（縦向きの画面で、スマホを左に倒して持っているか） */
+export function isRotated() {
+  return rotated;
+}
+
 export function flipVideo() {
   videoFlip = videoFlip ? 0 : Math.PI;
 }

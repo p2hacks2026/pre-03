@@ -126,7 +126,8 @@ body.goggles #vr {
   display: block;
 }
 #goggles-exit,
-#goggles-flip {
+#goggles-flip,
+#goggles-hand {
   position: absolute;
   top: 8px;
   left: 8px;
@@ -164,4 +165,10 @@ body.goggles #vr {
 }
 body.goggles {
   overflow: hidden;
+}
+#goggles-hand {
+  top: auto;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
 }

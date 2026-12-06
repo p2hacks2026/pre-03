@@ -1,5 +1,5 @@
 import { FilesetResolver, GestureRecognizer, HandLandmarker } from '@mediapipe/tasks-vision';
-import { flipVideo, initStereo, renderStereo, resizeStereo } from './stereo.js';
+import { flipVideo, initStereo, isRotated, renderStereo, resizeStereo } from './stereo.js';
 
 // 手の認識の試作（No.39 手の認識 / #42）。
 // 確かめること：スマホで1秒に何回認識できるか、つまむ・パー・グーを安定して見分けられるか。
@@ -79,6 +79,17 @@ let lastLandmarks = null;
 let useModel = false; // true: 手の形を学習済みのモデルで判定する
 let modelResult = null; // { name, score }
 
+// 認識の前に映像を回す角度（時計回り）。スマホを左に90度倒して持つと、映像の中で手が横に寝て、
+// 形の判定（上向きの手で学習されている）が外れる。そこで手がまっすぐ立つように回してから認識させる。
+// null は自動：ゴーグル表示で中身を回しているときは -90度（反時計回りに90度）、それ以外は0度
+const HAND_ROTATIONS = [null, 0, 90, 180, 270];
+let handRotationIndex = 0;
+function handRotation() {
+  const r = HAND_ROTATIONS[handRotationIndex];
+  if (r !== null) return r;
+  return stereoOn && isRotated() ? -90 : 0;
+}
+
 // 判定の状態
 let pinching = false;
 let rawGesture = 'none';
@@ -110,6 +121,11 @@ $('start').addEventListener('click', start);
 $('goggles').addEventListener('click', enterGoggles);
 $('goggles-exit').addEventListener('click', exitGoggles);
 $('goggles-flip').addEventListener('click', flipVideo);
+$('goggles-hand').addEventListener('click', () => {
+  handRotationIndex = (handRotationIndex + 1) % HAND_ROTATIONS.length;
+  const r = HAND_ROTATIONS[handRotationIndex];
+  $('goggles-hand').textContent = `手の向き：${r === null ? '自動' : `${r}°`}`;
+});
 $('copy').addEventListener('click', copyResult);
 for (const label of CALIB_LABELS) {
   $(`calib-${label}`).addEventListener('click', () => startRecording(label));
@@ -164,7 +180,10 @@ function loop(now) {
     lastDetectAt = now;
     lastVideoTime = video.currentTime;
     const t0 = performance.now();
-    const result = useModel ? landmarker.recognizeForVideo(video, t0) : landmarker.detectForVideo(video, t0);
+    const options = { rotationDegrees: handRotation() };
+    const result = useModel
+      ? landmarker.recognizeForVideo(video, t0, options)
+      : landmarker.detectForVideo(video, t0, options);
     const top = useModel ? result.gestures[0]?.[0] : null;
     modelResult = top ? { name: top.categoryName, score: top.score } : null;
     windowStats.detectMs += performance.now() - t0;
@@ -467,7 +486,7 @@ function updateStats(now) {
     stereoSession.renderMs += renderMs;
     updateHud(
       '.hud-s',
-      `描画 ${fps.toFixed(0)}/秒　認識 ${ms.toFixed(0)}ms　3D ${renderMs.toFixed(1)}ms`,
+      `描画 ${fps.toFixed(0)}/秒　認識 ${ms.toFixed(0)}ms　3D ${renderMs.toFixed(1)}ms　回転 ${handRotation()}°`,
     );
   }
 
