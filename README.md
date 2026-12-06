@@ -273,6 +273,7 @@ type SimEvent = {
 ### Vercel での公開
 
 Vercel で GitHub の `p2hacks2026/pre-03` をインポートし、フレームワークを Vite、ルートをリポジトリ直下、ビルドコマンドを `npm run build`、出力先を `dist` に設定する。本番ブランチを `main` に設定すると、作業ブランチではプレビューが作られ、`main` へのマージ後は本番の HTTPS URL が自動更新される。
+本番用のURL：　pre-03-i5ue15hhz-yuka-c5.vercel.app
 
 ### Git の使い方
 
