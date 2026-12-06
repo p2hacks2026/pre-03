@@ -1,5 +1,5 @@
 import { FilesetResolver, GestureRecognizer, HandLandmarker } from '@mediapipe/tasks-vision';
-import { initStereo, renderStereo, resizeStereo } from './stereo.js';
+import { flipVideo, initStereo, renderStereo, resizeStereo } from './stereo.js';
 
 // 手の認識の試作（No.39 手の認識 / #42）。
 // 確かめること：スマホで1秒に何回認識できるか、つまむ・パー・グーを安定して見分けられるか。
@@ -109,6 +109,7 @@ let stereoSession = null; // ゴーグル表示中の1秒ごとの値をため�
 $('start').addEventListener('click', start);
 $('goggles').addEventListener('click', enterGoggles);
 $('goggles-exit').addEventListener('click', exitGoggles);
+$('goggles-flip').addEventListener('click', flipVideo);
 $('copy').addEventListener('click', copyResult);
 for (const label of CALIB_LABELS) {
   $(`calib-${label}`).addEventListener('click', () => startRecording(label));

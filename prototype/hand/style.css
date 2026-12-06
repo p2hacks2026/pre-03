@@ -117,13 +117,16 @@ body.goggles #panel {
 body.goggles #vr {
   display: block;
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
   background: #000;
+  overflow: hidden;
 }
 #vr canvas {
   display: block;
 }
-#goggles-exit {
+#goggles-exit,
+#goggles-flip {
   position: absolute;
   top: 8px;
   left: 8px;
@@ -154,4 +157,11 @@ body.goggles #vr {
 }
 .hud span {
   font-size: 11px;
+}
+#goggles-flip {
+  left: auto;
+  right: 8px;
+}
+body.goggles {
+  overflow: hidden;
 }

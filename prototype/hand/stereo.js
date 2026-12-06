@@ -75,28 +75,49 @@ export function initStereo(container, video) {
   window.addEventListener('resize', resizeStereo);
 }
 
+// 画面が縦向き（回転ロック中など）なら、中身を90度回して横長に描く。
+// スマホは左に90度倒して（上の端を左にして）持つ。
+let rotated = false;
+let videoFlip = 0; // 映像が逆さまに見えるときに 180度足す
+
 export function resizeStereo() {
   if (!renderer) return;
   const w = window.innerWidth;
   const h = window.innerHeight;
-  effect.setSize(w, h);
-  camera.aspect = w / 2 / h; // 片目の縦横比
+  rotated = h > w;
+  const W = rotated ? h : w; // 描く横幅（回したあと）
+  const H = rotated ? w : h;
+  const box = renderer.domElement.parentElement;
+  box.style.width = `${W}px`;
+  box.style.height = `${H}px`;
+  box.style.transformOrigin = 'top left';
+  box.style.transform = rotated ? `translateX(${w}px) rotate(90deg)` : '';
+  effect.setSize(W, H);
+  camera.aspect = W / 2 / H; // 片目の縦横比
   camera.updateProjectionMatrix();
 }
 
-// カメラの映像を、片目の枠いっぱいに縦横比を保って映す（はみ出た分は切る）
+export function flipVideo() {
+  videoFlip = videoFlip ? 0 : Math.PI;
+}
+
+// カメラの映像を、片目の枠いっぱいに縦横比を保って映す（はみ出た分は切る）。
+// 中身を回しているときは、映像も回して、外の景色が正しい向きに見えるようにする。
 function fitBackground() {
   const video = videoTexture.image;
   if (!video.videoWidth) return;
-  const videoAspect = video.videoWidth / video.videoHeight;
+  const videoAspect = rotated ? video.videoHeight / video.videoWidth : video.videoWidth / video.videoHeight;
   const eyeAspect = camera.aspect;
-  if (videoAspect > eyeAspect) {
-    videoTexture.repeat.set(eyeAspect / videoAspect, 1);
-    videoTexture.offset.set((1 - eyeAspect / videoAspect) / 2, 0);
-  } else {
-    videoTexture.repeat.set(1, videoAspect / eyeAspect);
-    videoTexture.offset.set(0, (1 - videoAspect / eyeAspect) / 2);
-  }
+  videoTexture.center.set(0.5, 0.5);
+  videoTexture.offset.set(0, 0);
+  videoTexture.rotation = (rotated ? Math.PI / 2 : 0) + videoFlip;
+  // repeat は映像の縦横（回す前）に対して効くので、回しているときは x と y を入れ替える
+  let sx = 1;
+  let sy = 1;
+  if (videoAspect > eyeAspect) sx = eyeAspect / videoAspect; // 画面の横方向を切る
+  else sy = videoAspect / eyeAspect; // 画面の縦方向を切る
+  if (rotated) videoTexture.repeat.set(sy, sx);
+  else videoTexture.repeat.set(sx, sy);
 }
 
 /** 1フレーム描く。描くのにかかった時間（ms）を返す */
