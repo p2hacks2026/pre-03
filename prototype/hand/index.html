@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>手の認識の試作</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div id="gesture" class="gesture">—</div>
+    </div>
+
+    <section id="panel">
+      <div id="start-box">
+        <p>スマホの後ろのカメラで手を映し、MediaPipe の認識の速さと、つまむ・パー・グーの判定を確かめる。</p>
+        <label>
+          認識の回数
+          <select id="rate">
+            <option value="0">毎フレーム</option>
+            <option value="15">15回/秒まで</option>
+            <option value="10" selected>10回/秒まで</option>
+            <option value="5">5回/秒まで</option>
+          </select>
+        </label>
+        <label>
+          計算する場所
+          <select id="delegate">
+            <option value="GPU" selected>GPU</option>
+            <option value="CPU">CPU</option>
+          </select>
+        </label>
+        <button id="start">カメラを開始</button>
+        <p id="status"></p>
+      </div>
+
+      <table id="stats" hidden>
+        <tr><th>描画</th><td id="s-fps">—</td></tr>
+        <tr><th>認識</th><td id="s-rate">—</td></tr>
+        <tr><th>認識1回</th><td id="s-ms">—</td></tr>
+        <tr><th>手</th><td id="s-hand">—</td></tr>
+        <tr><th>つまみ</th><td id="s-pinch">—</td></tr>
+        <tr><th>伸びた指</th><td id="s-fingers">—</td></tr>
+        <tr><th>カメラ</th><td id="s-cam">—</td></tr>
+      </table>
+      <div id="actions" hidden>
+        <button id="copy">結果をコピー（Issue に貼る）</button>
+      </div>
+    </section>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

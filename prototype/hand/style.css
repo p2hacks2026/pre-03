@@ -1,0 +1,84 @@
+html,
+body {
+  margin: 0;
+  background: #05060f;
+  color: #fff;
+  font-family: system-ui, sans-serif;
+  font-size: 15px;
+}
+
+#stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #000;
+  overflow: hidden;
+}
+
+#video,
+#overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gesture {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 16px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  font-size: 28px;
+  font-weight: bold;
+}
+.gesture.pinch { background: #e11d48; }
+.gesture.open { background: #16a34a; }
+.gesture.fist { background: #2563eb; }
+
+#panel {
+  padding: 12px 16px 32px;
+}
+
+label {
+  display: block;
+  margin: 8px 0;
+}
+select,
+button {
+  font-size: 16px;
+  margin-left: 8px;
+}
+button {
+  margin: 8px 0 0;
+  padding: 10px 16px;
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: #4f46e5;
+  color: #fff;
+}
+
+#status {
+  color: #fbbf24;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  padding: 4px 0;
+  border-bottom: 1px solid #222;
+  text-align: left;
+}
+th {
+  width: 7em;
+  color: #9ca3af;
+  font-weight: normal;
+}
