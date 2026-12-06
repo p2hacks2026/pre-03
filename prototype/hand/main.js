@@ -14,15 +14,14 @@ const PINCH_ON = 0.35; // 親指と人差し指の先の距離 ÷ 手の大き�
 const PINCH_OFF = 0.5; // つまんでいる間は、これより大きくなるまで離したことにしない（ちらつき防止）
 const EXTENDED_DEG = 40; // 指の曲がりがこれより小さければ「伸びている」
 const FOLDED_DEG = 100; // 指の曲がりがこれより大きければ「たたんでいる」
-// 人差し指の先〜付け根の距離 ÷ 手の大きさ がこれより小さければ、人差し指をたたんでいる。
-// 手の甲側から見たグーでは指先が隠れて曲がりの角度が小さく出るので、角度と合わせて使う。
-const INDEX_TIP_NEAR = 0.55;
+// 指の先〜付け根の距離 ÷ 手の大きさ がこれより小さければ、その指をたたんでいる。
+// 手の甲側から見たグーでは指先が隠れて曲がりの角度が小さく出る（50〜70度）ので、角度と合わせて使う。
+const TIP_NEAR = 0.55;
 const CONFIRM_COUNT = 3; // 同じ判定が何回続いたら確定にするか
 
 // 手の21点の番号
 const WRIST = 0;
 const THUMB_TIP = 4;
-const INDEX_MCP = 5;
 const INDEX_TIP = 8;
 const MIDDLE_MCP = 9;
 // 指の曲がり ＝ 付け根→第2関節 の向きと、第2関節→指先 の向きのなす角（まっすぐなら0度）
@@ -144,17 +143,18 @@ function updateGesture(world) {
   let gesture = 'none';
   let pinchRatio = null;
   let bends = null;
-  let indexReach = null;
+  let reaches = null;
   let indexFolded = false;
 
   if (world) {
-    bends = FINGERS.map((f) => bendDeg(world, f));
-    const extended = bends.filter((b) => b < EXTENDED_DEG).length;
-    const folded = bends.filter((b) => b > FOLDED_DEG).length;
-
     const handSize = dist3(world[WRIST], world[MIDDLE_MCP]);
-    indexReach = dist3(world[INDEX_TIP], world[INDEX_MCP]) / handSize;
-    indexFolded = bends[0] > FOLDED_DEG || indexReach < INDEX_TIP_NEAR;
+    bends = FINGERS.map((f) => bendDeg(world, f));
+    reaches = FINGERS.map((f) => dist3(world[f.tip], world[f.mcp]) / handSize);
+    // たたんでいる ＝ 曲がりが大きい、または 指先が付け根の近くにある
+    const isFolded = FINGERS.map((_, i) => bends[i] > FOLDED_DEG || reaches[i] < TIP_NEAR);
+    const extended = FINGERS.filter((_, i) => bends[i] < EXTENDED_DEG && !isFolded[i]).length;
+    const folded = isFolded.filter(Boolean).length;
+    indexFolded = isFolded[0];
 
     // つまむは、人差し指がたたまれていないときだけ（グーで親指と人差し指が近くても、つまむにしない）
     pinchRatio = dist3(world[THUMB_TIP], world[INDEX_TIP]) / handSize;
@@ -183,7 +183,7 @@ function updateGesture(world) {
     ? {
         gesture: GESTURE_LABEL[confirmed],
         pinch: pinchRatio.toFixed(2),
-        reach: indexReach.toFixed(2),
+        reach: FINGERS.map((f, i) => `${f.name}${reaches[i].toFixed(2)}`).join(' '),
         bends: FINGERS.map((f, i) => `${f.name}${bends[i].toFixed(0)}°`).join(' '),
       }
     : null;
@@ -193,8 +193,7 @@ function updateGesture(world) {
     pinchRatio === null
       ? '—'
       : `${pinchRatio.toFixed(2)}（${PINCH_ON}未満でつまむ${indexFolded ? '・人差し指をたたんでいるので無効' : ''}）`;
-  $('s-reach').textContent =
-    indexReach === null ? '—' : `${indexReach.toFixed(2)}（${INDEX_TIP_NEAR}未満でたたんでいる）`;
+  $('s-reach').textContent = current ? `${current.reach}（${TIP_NEAR}未満でたたんでいる）` : '—';
   $('s-fingers').textContent = current ? current.bends : '—';
 }
 
@@ -247,7 +246,7 @@ async function copyResult() {
     `- 設定：認識 ${rateLimit ? `${rateLimit}回/秒まで` : '毎フレーム'}、${$('delegate').value}`,
     `- 直近${history.length}秒の平均：描画 ${avg('fps').toFixed(0)} 回/秒、認識 ${avg('rate').toFixed(1)} 回/秒、認識1回 ${avg('ms').toFixed(1)} ms`,
     current
-      ? `- 今の値：判定 ${current.gesture}、つまみ ${current.pinch}、人差し指の先〜付け根 ${current.reach}、指の曲がり ${current.bends}`
+      ? `- 今の値：判定 ${current.gesture}、つまみ ${current.pinch}、指の先〜付け根 ${current.reach}、指の曲がり ${current.bends}`
       : '- 今の値：手が映っていない',
     '- 今の手の形：（手のひら側のパー／手の甲側のグー／つまむ などを書く）',
     '- つまむ：（安定した／ちらつく などを書く）',
