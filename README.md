@@ -216,9 +216,10 @@ type Universe = {
 
 1. Node.js（LTS版）・Git・VS Code を入れる。
 2. このリポジトリをクローンし、`npm install` を実行する。
-3. Supabase の接続キーを `.env` に書く（`.env` はGitHubに上がらない。キーはメンバーにDMで伝える）。
-4. `npm run dev` で起動し、PCのブラウザで3D表示を確かめる。
-5. スマホで確かめるときは、Vercel のHTTPSのURLを開く（カメラと向きセンサーはHTTPSでないと使えない）。
+3. `.env.example` をコピーして `.env` を作り、Supabase の接続キーを書く（`.env` はGitHubに上がらない。キーはメンバーにDMで伝える）。キーがなくても、保存・共有以外は動く。
+4. `npm run dev` で起動し、PCのブラウザで表示されたURL（`http://localhost:5173`）を開いて3D表示を確かめる。
+5. Windows で `npm run lint` が「アプリケーション制御ポリシーによってこのファイルがブロックされました」で止まるときは、スマート アプリ コントロールが oxlint を止めている。ビルドと `npm run dev` には影響しない。
+6. スマホで確かめるときは、Vercel のHTTPSのURLを開く（カメラと向きセンサーはHTTPSでないと使えない）。
 
 ### Git の使い方
 
