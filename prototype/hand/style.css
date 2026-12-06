@@ -105,3 +105,53 @@ button.sub {
   color: #fbbf24;
   min-height: 1.4em;
 }
+
+/* VRゴーグル（左右2画面） */
+#vr {
+  display: none;
+}
+body.goggles #stage,
+body.goggles #panel {
+  display: none;
+}
+body.goggles #vr {
+  display: block;
+  position: fixed;
+  inset: 0;
+  background: #000;
+}
+#vr canvas {
+  display: block;
+}
+#goggles-exit {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: auto;
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 14px;
+  background: rgba(0, 0, 0, 0.6);
+  z-index: 2;
+}
+.hud {
+  position: absolute;
+  bottom: 12%;
+  width: 50%;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 0 4px #000;
+}
+.hud.left {
+  left: 0;
+}
+.hud.right {
+  left: 50%;
+}
+.hud b {
+  display: block;
+  font-size: 22px;
+}
+.hud span {
+  font-size: 11px;
+}

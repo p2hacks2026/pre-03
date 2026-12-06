@@ -1,4 +1,5 @@
 import { FilesetResolver, GestureRecognizer, HandLandmarker } from '@mediapipe/tasks-vision';
+import { initStereo, renderStereo, resizeStereo } from './stereo.js';
 
 // 手の認識の試作（No.39 手の認識 / #42）。
 // 確かめること：スマホで1秒に何回認識できるか、つまむ・パー・グーを安定して見分けられるか。
@@ -97,10 +98,17 @@ let featureScale = null; // 値ごとのばらつき（距離を測るときに�
 let recording = null; // { label, samples, startAt }
 
 // 計測（1秒ごとに集計し、直近10秒を残す）
-const windowStats = { frames: 0, detects: 0, detectMs: 0, start: performance.now() };
+const windowStats = { frames: 0, detects: 0, detectMs: 0, renders: 0, renderMs: 0, start: performance.now() };
 const history = [];
 
+// ゴーグル（左右2画面）
+let stereoOn = false;
+let stereoReady = false;
+let stereoSession = null; // ゴーグル表示中の1秒ごとの値をためる（戻ったあと結果をコピーするため）
+
 $('start').addEventListener('click', start);
+$('goggles').addEventListener('click', enterGoggles);
+$('goggles-exit').addEventListener('click', exitGoggles);
 $('copy').addEventListener('click', copyResult);
 for (const label of CALIB_LABELS) {
   $(`calib-${label}`).addEventListener('click', () => startRecording(label));
@@ -164,9 +172,34 @@ function loop(now) {
     updateGesture(result.worldLandmarks[0] ?? null);
   }
 
-  draw(lastLandmarks);
+  if (stereoOn) {
+    windowStats.renderMs += renderStereo(now);
+    windowStats.renders++;
+  } else {
+    draw(lastLandmarks);
+  }
   updateStats(now);
   requestAnimationFrame(loop);
+}
+
+function enterGoggles() {
+  if (!stereoReady) {
+    initStereo($('vr'), video);
+    stereoReady = true;
+  }
+  stereoSession = { seconds: 0, fps: 0, rate: 0, ms: 0, renderMs: 0 };
+  document.body.classList.add('goggles');
+  resizeStereo();
+  stereoOn = true;
+}
+
+function exitGoggles() {
+  stereoOn = false;
+  document.body.classList.remove('goggles');
+}
+
+function updateHud(cls, text) {
+  for (const el of document.querySelectorAll(cls)) el.textContent = text;
 }
 
 // 3Dの距離（worldLandmarks は m 単位）
@@ -295,6 +328,7 @@ function updateGesture(world) {
     ? `${GESTURE_LABEL[confirmed]}・${upFingers.length}本`
     : GESTURE_LABEL[confirmed];
   el.className = `gesture ${confirmed}`;
+  if (stereoOn) updateHud('.hud-g', el.textContent);
   current = world
     ? {
         gesture: GESTURE_LABEL[confirmed],
@@ -416,6 +450,7 @@ function updateStats(now) {
   const fps = (windowStats.frames * 1000) / elapsed;
   const rate = (windowStats.detects * 1000) / elapsed;
   const ms = windowStats.detects ? windowStats.detectMs / windowStats.detects : 0;
+  const renderMs = windowStats.renders ? windowStats.renderMs / windowStats.renders : 0;
   history.push({ fps, rate, ms });
   if (history.length > 10) history.shift();
 
@@ -423,9 +458,23 @@ function updateStats(now) {
   $('s-rate').textContent = `${rate.toFixed(1)} 回/秒${rateLimit ? `（上限 ${rateLimit}）` : ''}`;
   $('s-ms').textContent = `${ms.toFixed(1)} ms`;
 
+  if (stereoOn) {
+    stereoSession.seconds++;
+    stereoSession.fps += fps;
+    stereoSession.rate += rate;
+    stereoSession.ms += ms;
+    stereoSession.renderMs += renderMs;
+    updateHud(
+      '.hud-s',
+      `描画 ${fps.toFixed(0)}/秒　認識 ${ms.toFixed(0)}ms　3D ${renderMs.toFixed(1)}ms`,
+    );
+  }
+
   windowStats.frames = 0;
   windowStats.detects = 0;
   windowStats.detectMs = 0;
+  windowStats.renders = 0;
+  windowStats.renderMs = 0;
   windowStats.start = now;
 }
 
@@ -437,6 +486,9 @@ async function copyResult() {
     `- カメラ：${canvas.width}×${canvas.height}`,
     `- 設定：認識 ${rateLimit ? `${rateLimit}回/秒まで` : '毎フレーム'}、${$('delegate').value}`,
     `- 直近${history.length}秒の平均：描画 ${avg('fps').toFixed(0)} 回/秒、認識 ${avg('rate').toFixed(1)} 回/秒、認識1回 ${avg('ms').toFixed(1)} ms`,
+    stereoSession?.seconds
+      ? `- ゴーグル表示（左右2画面・天体10個・星2000個・背景にカメラ映像）の${stereoSession.seconds}秒の平均：描画 ${(stereoSession.fps / stereoSession.seconds).toFixed(0)} 回/秒、認識 ${(stereoSession.rate / stereoSession.seconds).toFixed(1)} 回/秒、認識1回 ${(stereoSession.ms / stereoSession.seconds).toFixed(1)} ms、3D描画1回 ${(stereoSession.renderMs / stereoSession.seconds).toFixed(1)} ms、画面 ${window.innerWidth}×${window.innerHeight}`
+      : '- ゴーグル表示：まだ試していない',
     current
       ? `- 今の値：判定 ${current.gesture}、立っている指 ${current.up}、つまみ ${current.pinch}、まっすぐ度 ${current.straight}、指の曲がり ${current.bends}`
       : '- 今の値：手が映っていない',
