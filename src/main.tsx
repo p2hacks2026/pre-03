@@ -18,7 +18,7 @@ function App() {
           <directionalLight position={[3, 4, 5]} intensity={2} />
           <mesh>
             <sphereGeometry args={[1, 48, 32]} />
-            <meshStandardMaterial color="#638df2" roughness={0.55} />
+            <meshStandardMaterial color="#ff69b4" roughness={0.55} />
           </mesh>
           <OrbitControls enablePan={false} minDistance={2} maxDistance={8} />
         </Canvas>
