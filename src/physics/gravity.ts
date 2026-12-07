@@ -1,0 +1,78 @@
+import { SimBody, Vec3 } from '../types';
+import { GM_SUN } from '../config';
+
+// 天体同士が近づきすぎたときに計算が無限大に発散するのを防ぐ値
+const SOFTENING = 0.001;
+
+/**
+ * No.17: 重力の計算
+ * 万有引力の法則により、経過時間 dt（秒）後の全天体の速度と位置を計算して返す
+ * @param bodies 現在の天体配列（SimBody[]）
+ * @param dt 経過時間（秒）
+ */
+export function stepGravity(bodies: SimBody[], dt: number): SimBody[] {
+  // 1フレームを細かく分割して計算する（早送りしても軌道が狂わないための対策）
+  const SUB_STEPS = 8;
+  const subDt = dt / SUB_STEPS;
+
+  // 元の配列を直接書き換えないようにコピーを作成
+  const current: SimBody[] = bodies.map((body) => ({
+    ...body,
+    position: [...body.position] as Vec3,
+    velocity: [...body.velocity] as Vec3,
+  }));
+
+  for (let step = 0; step < SUB_STEPS; step++) {
+    const count = current.length;
+    // 各天体にかかる加速度 [ax, ay, az] を 0 で初期化
+    const accelerations: Vec3[] = Array.from({ length: count }, () => [0, 0, 0]);
+
+    // すべての天体ペア（i と j）の間で引き合う力を計算
+    for (let i = 0; i < count; i++) {
+      if (!current[i].alive) continue;
+
+      for (let j = i + 1; j < count; j++) {
+        if (!current[j].alive) continue;
+
+        const dx = current[j].position[0] - current[i].position[0];
+        const dy = current[j].position[1] - current[i].position[1];
+        const dz = current[j].position[2] - current[i].position[2];
+
+        const distSq = dx * dx + dy * dy + dz * dz + SOFTENING;
+        const dist = Math.sqrt(distSq);
+
+        // 加速度 a = GM_SUN * mass / r^2 に方向ベクトル (dx/dist) を掛けるため r^3 で割る
+        const invDist3 = 1 / (distSq * dist);
+
+        // config.ts の GM_SUN を使用（太陽質量=1 のためそのまま掛けられる）
+        const accelI = GM_SUN * current[j].mass * invDist3;
+        const accelJ = GM_SUN * current[i].mass * invDist3;
+
+        // 天体 i は j の方向へ引っ張られる
+        accelerations[i][0] += dx * accelI;
+        accelerations[i][1] += dy * accelI;
+        accelerations[i][2] += dz * accelI;
+
+        // 天体 j は i の方向へ引っ張られる（作用・反作用）
+        accelerations[j][0] -= dx * accelJ;
+        accelerations[j][1] -= dy * accelJ;
+        accelerations[j][2] -= dz * accelJ;
+      }
+    }
+
+    // 計算した加速度で「速度」を更新し、新しい速度で「位置」を更新する
+    for (let i = 0; i < count; i++) {
+      if (!current[i].alive) continue;
+
+      current[i].velocity[0] += accelerations[i][0] * subDt;
+      current[i].velocity[1] += accelerations[i][1] * subDt;
+      current[i].velocity[2] += accelerations[i][2] * subDt;
+
+      current[i].position[0] += current[i].velocity[0] * subDt;
+      current[i].position[1] += current[i].velocity[1] * subDt;
+      current[i].position[2] += current[i].velocity[2] * subDt;
+    }
+  }
+
+  return current;
+}
