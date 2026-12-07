@@ -29,4 +29,80 @@ p {
   border-radius: 1rem;
   overflow: hidden;
   background: #101a31;
+  position: relative;
+}
+
+.mode-switch {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+button {
+  border: 1px solid #52698e;
+  border-radius: 0.5rem;
+  background: #172540;
+  color: #eef3ff;
+  padding: 0.55rem 0.8rem;
+  cursor: pointer;
+}
+
+button.active {
+  background: #4169a8;
+  border-color: #79a5df;
+}
+
+.ar-mode {
+  background: transparent;
+}
+
+.camera-feed {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+}
+
+.ar-mode canvas {
+  position: relative;
+  z-index: 1;
+}
+
+.crosshair {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 50%;
+  width: 3.5rem;
+  height: 3.5rem;
+  transform: translate(-50%, -50%);
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  border-radius: 50%;
+  background: rgba(10, 16, 32, 0.25);
+  padding: 0;
+}
+
+.crosshair span,
+.crosshair span::after {
+  position: absolute;
+  content: '';
+  background: #fff;
+}
+
+.crosshair span {
+  left: 50%;
+  top: 18%;
+  width: 2px;
+  height: 64%;
+  transform: translateX(-50%);
+}
+
+.crosshair span::after {
+  left: -0.9rem;
+  top: 50%;
+  width: 2rem;
+  height: 2px;
+  transform: translateY(-50%);
 }
