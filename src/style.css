@@ -9,28 +9,6 @@ body {
   margin: 0;
 }
 
-main {
-  max-width: 64rem;
-  margin-inline: auto;
-  padding: 2rem 1rem;
-}
-
-h1 {
-  margin: 0;
-}
-
-p {
-  color: #bdc9e2;
-}
-
-.scene {
-  height: clamp(16rem, 65svh, 34rem);
-  border: 1px solid #334365;
-  border-radius: 1rem;
-  overflow: hidden;
-  background: #101a31;
-}
-
 .preset-dialog {
   width: min(22rem, calc(100% - 2rem));
   box-sizing: border-box;
@@ -48,6 +26,10 @@ p {
 .preset-dialog h2 {
   margin: 0;
   font-size: 1.125rem;
+}
+
+.preset-dialog p {
+  color: #bdc9e2;
 }
 
 .preset-dialog ul {
