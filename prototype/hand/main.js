@@ -137,9 +137,10 @@ async function start() {
   $('start').disabled = true;
   rateLimit = Number($('rate').value);
 
+  let stream = null;
   try {
     status.textContent = 'カメラを開いています…';
-    const stream = await navigator.mediaDevices.getUserMedia({
+    stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } },
     });
@@ -165,6 +166,12 @@ async function start() {
     requestAnimationFrame(loop);
   } catch (err) {
     console.error(err);
+    // カメラを取ったあとに MediaPipe の読み込みで失敗したとき、カメラが動き続けないよう止めて、もう一度押せるようにする
+    if (stream) for (const track of stream.getTracks()) track.stop();
+    video.pause();
+    video.srcObject = null;
+    landmarker?.close();
+    landmarker = null;
     status.textContent = `開始できなかった：${err.name ?? ''} ${err.message ?? err}`;
     if (!window.isSecureContext) status.textContent += '（HTTPS で開いていないため、カメラが使えない）';
     $('start').disabled = false;
@@ -211,11 +218,24 @@ function enterGoggles() {
   document.body.classList.add('goggles');
   resizeStereo();
   stereoOn = true;
+  resetStats();
 }
 
 function exitGoggles() {
   stereoOn = false;
   document.body.classList.remove('goggles');
+  resetStats();
+}
+
+// 表示を切り替えたら計測をやり直す（通常表示とゴーグル表示のフレームが混ざらないように）
+function resetStats() {
+  windowStats.frames = 0;
+  windowStats.detects = 0;
+  windowStats.detectMs = 0;
+  windowStats.renders = 0;
+  windowStats.renderMs = 0;
+  windowStats.start = performance.now();
+  history.length = 0;
 }
 
 function updateHud(cls, text) {
