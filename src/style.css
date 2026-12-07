@@ -30,3 +30,60 @@ p {
   overflow: hidden;
   background: #101a31;
 }
+
+.preset-dialog {
+  width: min(22rem, calc(100% - 2rem));
+  box-sizing: border-box;
+  padding: 1.25rem;
+  border: 1px solid #334365;
+  border-radius: 1rem;
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+.preset-dialog::backdrop {
+  background: rgb(3 5 10 / 65%);
+}
+
+.preset-dialog h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.preset-dialog ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-block: 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.preset-dialog li button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid #475569;
+  border-radius: 0.5rem;
+  background: #1e293b;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.preset-dialog li button:hover:enabled {
+  background: #334155;
+}
+
+.preset-dialog li button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.preset-dialog li span {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+}
