@@ -1,3 +1,5 @@
+import { isXrEmulated } from './xrStore';
+
 // No.03（#6）モードの切り替え。
 // どの端末で、どの見せ方を使うかを決める。見せ方の各 Issue（#36〜#41）は、この ViewMode を見て切り替える。
 
@@ -18,7 +20,7 @@ export const VIEW_MODE_LABEL: Record<ViewMode, string> = {
 /** この端末で使えるモード */
 export type ModeSupport = Record<ViewMode, boolean>;
 
-/** WebXR の AR に入れるか（Quest 3 のブラウザなら true） */
+/** WebXR の AR に入れるか（Quest 3 のブラウザ、ARCore 対応の Android の Chrome なら true） */
 async function supportsImmersiveAr(): Promise<boolean> {
   if (!navigator.xr) return false;
   try {
@@ -28,15 +30,24 @@ async function supportsImmersiveAr(): Promise<boolean> {
   }
 }
 
+/**
+ * ゴーグル型の端末か（Quest のブラウザなら true）。
+ * Android の Chrome も WebXR の AR に入れるので、「AR に入れるか」だけでは Quest とスマホを見分けられない。
+ */
+function isHeadset(): boolean {
+  return /OculusBrowser|Quest/i.test(navigator.userAgent);
+}
+
 /** タッチで操作する端末で、向きセンサーがあるか（スマホなら true） */
 function isPhone(): boolean {
-  return window.matchMedia('(pointer: coarse)').matches && 'DeviceOrientationEvent' in window;
+  return !isHeadset() && window.matchMedia('(pointer: coarse)').matches && 'DeviceOrientationEvent' in window;
 }
 
 /** この端末で使えるモードを調べる。PC モードはどの端末でも使える */
 export async function detectModeSupport(): Promise<ModeSupport> {
-  const xr = await supportsImmersiveAr();
-  return { pc: true, 'pseudo-ar': !xr && isPhone(), xr };
+  // Quest のモードは、Quest のブラウザか、PC で Quest のエミュレーターを使っているときだけ
+  const xr = (isHeadset() || isXrEmulated) && (await supportsImmersiveAr());
+  return { pc: true, 'pseudo-ar': isPhone(), xr };
 }
 
 /** 最初のモードを決める（Quest なら xr、スマホなら疑似AR、それ以外は PC） */
