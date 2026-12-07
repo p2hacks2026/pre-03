@@ -5,28 +5,68 @@
   color-scheme: dark;
 }
 
-body {
+html,
+body,
+#root {
+  height: 100%;
   margin: 0;
-}
-
-main {
-  max-width: 64rem;
-  margin-inline: auto;
-  padding: 2rem 1rem;
 }
 
 h1 {
   margin: 0;
+  font-size: 1.1rem;
 }
 
 p {
   color: #bdc9e2;
 }
 
-.scene {
-  height: clamp(16rem, 65svh, 34rem);
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.app-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid #334365;
+}
+
+.app-bar button {
+  padding: 0.5rem 0.9rem;
   border: 1px solid #334365;
-  border-radius: 1rem;
-  overflow: hidden;
+  border-radius: 0.5rem;
+  background: #101a31;
+  color: inherit;
+  font: inherit;
+}
+
+.app-bar button.primary {
+  border-color: #4f46e5;
+  background: #4f46e5;
+}
+
+.mode-switcher {
+  display: flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+.mode-switcher button[aria-pressed='true'] {
+  border-color: #8ea2ff;
+  background: #24305a;
+}
+
+.mode-switcher button:disabled {
+  opacity: 0.4;
+}
+
+.scene {
+  flex: 1;
+  min-height: 0;
   background: #101a31;
 }

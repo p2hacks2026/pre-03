@@ -1,0 +1,68 @@
+import { Canvas } from '@react-three/fiber';
+import { XR } from '@react-three/xr';
+import { useEffect, useRef, useState } from 'react';
+import { createInitialSimBodies } from './physics/orbit';
+import { sampleUniverse } from './sample';
+import type { SimBody, Universe } from './types';
+import { ModeSwitcher } from './views/ModeSwitcher';
+import { ModeView } from './views/ModeViews';
+import { UniverseScene } from './views/UniverseScene';
+import { detectModeSupport, pickInitialMode, type ModeSupport, type ViewMode } from './views/viewMode';
+import { exitXr, xrStore } from './views/xrStore';
+
+export function App() {
+  // 宇宙のデータと再生の状態は、モードより上（ここ）で持つ。モードを切り替えても消えない
+  const [universe] = useState<Universe>(sampleUniverse);
+  const simRef = useRef<SimBody[]>(createInitialSimBodies(universe.bodies));
+  const [playing, setPlaying] = useState(true);
+
+  const [support, setSupport] = useState<ModeSupport>({ pc: true, 'pseudo-ar': false, xr: false });
+  const [mode, setMode] = useState<ViewMode>('pc');
+
+  // 最初に端末を調べて、モードを自動で決める
+  useEffect(() => {
+    let cancelled = false;
+    detectModeSupport().then((s) => {
+      if (cancelled) return;
+      setSupport(s);
+      setMode(pickInitialMode(s));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const changeMode = (next: ViewMode) => {
+    if (mode === 'xr' && next !== 'xr') exitXr();
+    setMode(next);
+  };
+
+  return (
+    <div className="app">
+      <header className="app-bar">
+        <h1>{universe.name}</h1>
+        <ModeSwitcher mode={mode} support={support} onChange={changeMode} />
+        <button type="button" onClick={() => setPlaying((p) => !p)}>
+          {playing ? '一時停止' : '再生'}
+        </button>
+        {mode === 'xr' && (
+          <button type="button" className="primary" onClick={() => xrStore.enterAR()}>
+            ARで見る
+          </button>
+        )}
+      </header>
+      <div className="scene" role="region" aria-label="宇宙の3D表示">
+        <Canvas
+          camera={{ position: [0, 1.5, 3], fov: 60 }}
+          fallback={<p>3D表示にはWebGL対応のブラウザが必要です。</p>}
+        >
+          <XR store={xrStore}>
+            <ModeView mode={mode}>
+              <UniverseScene universe={universe} simRef={simRef} playing={playing} />
+            </ModeView>
+          </XR>
+        </Canvas>
+      </div>
+    </div>
+  );
+}
