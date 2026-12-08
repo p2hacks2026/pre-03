@@ -8,7 +8,7 @@ import { ModeSwitcher } from './views/ModeSwitcher';
 import { ModeView } from './views/ModeViews';
 import { UniverseScene } from './views/UniverseScene';
 import { DeviceInfoView } from './views/DeviceInfoView';
-import { detectDevice, modeSupportOf, pickInitialMode, type DeviceInfo, type ModeSupport, type ViewMode } from './views/viewMode';
+import { detectDevice, modeSupportOf, onXrDeviceChange, pickInitialMode, type DeviceInfo, type ModeSupport, type ViewMode } from './views/viewMode';
 import { exitXr, xrStore } from './views/xrStore';
 
 export function App() {
@@ -30,8 +30,17 @@ export function App() {
       setSupport(modeSupportOf(d));
       setMode(pickInitialMode(d));
     });
+    // あとから XR に入れるようになったら、使えるモードだけ取り直す（今のモードは変えない）
+    const stop = onXrDeviceChange(() => {
+      detectDevice().then((d) => {
+        if (cancelled) return;
+        setDevice(d);
+        setSupport(modeSupportOf(d));
+      });
+    });
     return () => {
       cancelled = true;
+      stop();
     };
   }, []);
 

@@ -27,6 +27,8 @@ export type DeviceInfo = {
   immersiveAr: boolean;
   immersiveVr: boolean;
   mobileBrowser: boolean;
+  /** ブラウザの名前に Quest・Oculus が入っているか */
+  headset: boolean;
   touch: boolean;
 };
 
@@ -45,8 +47,12 @@ async function supportsSession(mode: XRSessionMode): Promise<boolean> {
  * Android の Chrome も WebXR の AR に入れるので、「AR に入れるか」だけでは Quest とスマホを見分けられない。
  * ただし Quest のブラウザも名前に Android を含むことがあるので、Quest・Oculus の名前があればスマホではないとする。
  */
+function isHeadset(ua: string): boolean {
+  return /OculusBrowser|Quest|Oculus/i.test(ua);
+}
+
 function isMobileBrowser(ua: string): boolean {
-  if (/OculusBrowser|Quest|Oculus/i.test(ua)) return false;
+  if (isHeadset(ua)) return false;
   if (/Android|iPhone|iPad|iPod/i.test(ua)) return true;
   // iPad は PC 向けの表示だと Mac を名乗るので、タッチできるかで見分ける
   return /Macintosh/i.test(ua) && navigator.maxTouchPoints > 1;
@@ -62,21 +68,37 @@ export async function detectDevice(): Promise<DeviceInfo> {
     immersiveAr,
     immersiveVr,
     mobileBrowser: isMobileBrowser(userAgent),
+    headset: isHeadset(userAgent),
     touch: window.matchMedia('(pointer: coarse)').matches && 'DeviceOrientationEvent' in window,
   };
 }
 
 /**
+ * XR に入れそうか。
+ * Quest のブラウザは、ページを開いた直後だと isSessionSupported が false を返すことがあるので、
+ * 名前に Quest・Oculus が入っていれば入れるとみなす（12/8 に Quest 3 で確かめた）。
+ */
+function canEnterXr(d: DeviceInfo): boolean {
+  return d.immersiveAr || d.immersiveVr || (d.hasWebXr && d.headset);
+}
+
+/**
  * 使えるモードを決める。PC モードはどの端末でも使える。
- * Quest（AR）は、AR か VR に入れる端末なら手動で選べる（Android の Chrome でも AR に入れる）。
+ * Quest（AR）は、XR に入れる端末なら手動で選べる（Android の Chrome でも AR に入れる）。
  */
 export function modeSupportOf(d: DeviceInfo): ModeSupport {
-  return { pc: true, 'pseudo-ar': d.touch, xr: d.immersiveAr || d.immersiveVr };
+  return { pc: true, 'pseudo-ar': d.touch, xr: canEnterXr(d) };
+}
+
+/** XR に入れるかの答えが変わったとき（Quest の準備ができたときなど）に呼ぶ。止めるときは返り値を呼ぶ */
+export function onXrDeviceChange(callback: () => void): () => void {
+  navigator.xr?.addEventListener('devicechange', callback);
+  return () => navigator.xr?.removeEventListener('devicechange', callback);
 }
 
 /** 最初のモードを決める（スマホではなく XR に入れる端末なら Quest、スマホなら疑似AR、それ以外は PC） */
 export function pickInitialMode(d: DeviceInfo): ViewMode {
-  if ((d.immersiveAr || d.immersiveVr) && (isXrEmulated || !d.mobileBrowser)) return 'xr';
+  if (canEnterXr(d) && (isXrEmulated || !d.mobileBrowser)) return 'xr';
   if (d.touch) return 'pseudo-ar';
   return 'pc';
 }
