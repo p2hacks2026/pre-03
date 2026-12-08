@@ -65,8 +65,8 @@ export function HandControls({ hands, playing, onPlayingChange }: Props) {
   return <primitive object={label.mesh} position={[0, 0.3, 0]} />;
 }
 
-/** 文字をキャンバスに描いて板に貼る */
-function createLabel() {
+/** 文字をキャンバスに描いて板に貼る（AR の中では HTML が見えないため） */
+export function createLabel() {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 192;

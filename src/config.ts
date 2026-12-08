@@ -47,7 +47,7 @@ export const FIST_STRAIGHTNESS = 0.7;
 export const GESTURE_CONFIRM_SECONDS = 0.3;
 
 /** つまむ位置から、天体の表面までがこの距離（m）より近ければ、その天体をつかむ（#43） */
-export const GRAB_REACH_METERS = 0.05;
+export const GRAB_REACH_METERS = 0.1;
 
 /** メートルを距離の単位に直す。手の位置など、部屋の中の位置を宇宙の距離にするときだけ使う */
 export function fromMeters(meters: number): number {
