@@ -20,6 +20,7 @@ export function App() {
   const [support, setSupport] = useState<ModeSupport>({ pc: true, 'pseudo-ar': false, xr: false });
   const [mode, setMode] = useState<ViewMode>('pc');
   const [device, setDevice] = useState<DeviceInfo | null>(null);
+  const [xrError, setXrError] = useState<string | null>(null);
 
   // 最初に端末を調べて、モードを自動で決める
   useEffect(() => {
@@ -44,6 +45,18 @@ export function App() {
     };
   }, []);
 
+  // AR に入る。入れなかったときは理由を画面に出す（何も起きないと原因が分からないため）
+  const enterAr = async () => {
+    setXrError(null);
+    try {
+      const session = await xrStore.enterAR();
+      if (!session) setXrError('ARに入れませんでした（ブラウザがARのセッションを返しませんでした）');
+    } catch (err) {
+      const reason = err instanceof Error ? `${err.name} ${err.message}` : String(err);
+      setXrError(`ARに入れませんでした：${reason}`);
+    }
+  };
+
   const changeMode = (next: ViewMode) => {
     if (mode === 'xr' && next !== 'xr') exitXr();
     setMode(next);
@@ -58,11 +71,16 @@ export function App() {
           {playing ? '一時停止' : '再生'}
         </button>
         {mode === 'xr' && (
-          <button type="button" className="primary" onClick={() => xrStore.enterAR()}>
+          <button type="button" className="primary" onClick={enterAr}>
             ARで見る
           </button>
         )}
       </header>
+      {xrError && (
+        <p className="xr-error" role="alert">
+          {xrError}
+        </p>
+      )}
       <DeviceInfoView info={device} mode={mode} />
       <div className="scene" role="region" aria-label="宇宙の3D表示">
         <Canvas
