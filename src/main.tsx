@@ -4,10 +4,11 @@ import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client';
 import { type Camera, Euler, MathUtils, Quaternion, Vector3 } from 'three';
 import { BodyEditor } from './BodyEditor';
+import { UniverseStart } from './UniverseStart';
 import { MAX_BODIES, MAX_STARS, PLACE_STAR_AR_DISTANCE_METERS, toMeters } from './config';
 import { lineLayout } from './core/layout';
 import { sampleUniverse } from './sample';
-import type { BodyKind, CelestialBody, Vec3 } from './types';
+import type { BodyKind, CelestialBody, Universe, Vec3 } from './types';
 import './style.css';
 
 type PlacementMode = 'pc' | 'ar';
@@ -126,13 +127,15 @@ function EditingBodies({ origin, bodies }: { origin: Vec3; bodies: CelestialBody
 }
 
 type AppProps = {
+  initialUniverse: Universe;
   onStarOriginChange?: StarPlacementHandler;
 };
 
-export function App({ onStarOriginChange }: AppProps = {}) {
+export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   const [mode, setMode] = useState<PlacementMode>('pc');
   const [starPosition, setStarPosition] = useState<Vec3 | null>(null);
-  const [bodies, setBodies] = useState<CelestialBody[]>([primaryStar]);
+  const [universe, setUniverse] = useState(initialUniverse);
+  const { bodies } = universe;
   const nextBodyNumber = useRef(1);
   const [cameraError, setCameraError] = useState('');
   const [orientationEnabled, setOrientationEnabled] = useState(false);
@@ -179,6 +182,9 @@ export function App({ onStarOriginChange }: AppProps = {}) {
   }, [mode]);
 
   const placeStar = (position: Vec3) => {
+    setUniverse((current) => current.bodies.length === 0
+      ? { ...current, bodies: [primaryStar] }
+      : current);
     setStarPosition(position);
     onStarOriginChange?.(position);
   };
@@ -221,7 +227,7 @@ export function App({ onStarOriginChange }: AppProps = {}) {
     const template = kind === 'star' ? primaryStar : planetTemplate;
     const name = kind === 'star' ? '恒星' : '惑星';
 
-    setBodies((current) => {
+    updateBodies((current) => {
       if (current.length >= MAX_BODIES) return current;
       if (kind === 'star' && current.filter((body) => body.kind === 'star').length >= MAX_STARS) {
         return current;
@@ -237,17 +243,24 @@ export function App({ onStarOriginChange }: AppProps = {}) {
     });
   };
 
+  const updateBodies = (update: (bodies: CelestialBody[]) => CelestialBody[]) => {
+    setUniverse((current) => {
+      const updatedBodies = update(current.bodies);
+      return updatedBodies === current.bodies ? current : { ...current, bodies: updatedBodies };
+    });
+  };
+
   const removeBody = (id: string) => {
-    setBodies((current) => current.filter((body) => body.id !== id));
+    updateBodies((current) => current.filter((body) => body.id !== id));
   };
 
   const changeBodyDistance = (id: string, distance: number) => {
-    setBodies((current) => current.map((body) => body.id === id ? { ...body, distance } : body));
+    updateBodies((current) => current.map((body) => body.id === id ? { ...body, distance } : body));
   };
 
   return (
     <main>
-      <h1>宇宙アプリ</h1>
+      <h1>{universe.name}</h1>
       <p role="status">
         {!starPosition
           ? '恒星を置いてください'
@@ -311,6 +324,6 @@ export function App({ onStarOriginChange }: AppProps = {}) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <UniverseStart renderEditor={(universe) => <App initialUniverse={universe} />} />
   </StrictMode>,
 );
