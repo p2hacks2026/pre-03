@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>手の認識の試作</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div id="gesture" class="gesture">—</div>
+    </div>
+
+    <section id="panel">
+      <div id="start-box">
+        <p>スマホの後ろのカメラで手を映し、MediaPipe の認識の速さと、つまむ・パー・グーの判定を確かめる。</p>
+        <label>
+          認識の回数
+          <select id="rate">
+            <option value="0">毎フレーム</option>
+            <option value="15">15回/秒まで</option>
+            <option value="10" selected>10回/秒まで</option>
+            <option value="5">5回/秒まで</option>
+          </select>
+        </label>
+        <label>
+          判定のしかた
+          <select id="method">
+            <option value="model" selected>学習済みのモデル（Gesture Recognizer）</option>
+            <option value="angle">指の角度（覚えた形も使える）</option>
+          </select>
+        </label>
+        <label>
+          計算する場所
+          <select id="delegate">
+            <option value="GPU" selected>GPU</option>
+            <option value="CPU">CPU</option>
+          </select>
+        </label>
+        <button id="start">カメラを開始</button>
+        <p id="status"></p>
+      </div>
+
+      <table id="stats" hidden>
+        <tr><th>描画</th><td id="s-fps">—</td></tr>
+        <tr><th>認識</th><td id="s-rate">—</td></tr>
+        <tr><th>認識1回</th><td id="s-ms">—</td></tr>
+        <tr><th>手</th><td id="s-hand">—</td></tr>
+        <tr><th>モデルの判定</th><td id="s-model">—</td></tr>
+        <tr><th>立っている指</th><td id="s-up">—</td></tr>
+        <tr><th>つまみ</th><td id="s-pinch">—</td></tr>
+        <tr><th>まっすぐ度</th><td id="s-reach">—</td></tr>
+        <tr><th>指の曲がり</th><td id="s-fingers">—</td></tr>
+        <tr><th>覚えた形との距離</th><td id="s-near">—</td></tr>
+        <tr><th>カメラ</th><td id="s-cam">—</td></tr>
+      </table>
+      <div id="actions" hidden>
+        <h3>手の形を覚える</h3>
+        <p class="note">押すと3秒後から2秒間、手の値を記録する。押したらその形を作り、カメラに映したまま待つ。3つ覚えると、覚えた形との近さで判定する。</p>
+        <button id="calib-open" class="calib">パーを覚える</button>
+        <button id="calib-fist" class="calib">グーを覚える</button>
+        <button id="calib-pinch" class="calib">つまむを覚える</button>
+        <button id="calib-reset" class="sub">覚えた形を消す</button>
+        <p id="calib-status"></p>
+        <h3>VRゴーグル</h3>
+        <p class="note">縦向きのまま押してもよい（そのときはスマホを左に90度倒して持つ）。左右2画面になり、手の認識と同時に動かしたときの重さを測る。左上の「戻る」で戻る。</p>
+        <button id="goggles">ゴーグルで見る（左右2画面）</button>
+        <h3>結果</h3>
+        <button id="copy">結果をコピー（Issue に貼る）</button>
+      </div>
+    </section>
+
+    <div id="vr">
+      <button id="goggles-exit">戻る</button>
+      <button id="goggles-flip">映像の向き</button>
+      <button id="goggles-hand">手の向き：自動</button>
+      <div class="hud left"><b class="hud-g">—</b><span class="hud-s"></span></div>
+      <div class="hud right"><b class="hud-g">—</b><span class="hud-s"></span></div>
+    </div>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

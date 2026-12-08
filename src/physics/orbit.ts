@@ -70,7 +70,7 @@ export function createInitialSimBodies(bodies: CelestialBody[]): SimBody[] {
     return {
       id: body.id,
       position: [body.distance, 0, 0],
-      velocity: [0, 0, initialSpeed],
+      velocity: [0, 0, -initialSpeed],
       mass: body.mass,
       radius: body.radius,
       alive: true,
