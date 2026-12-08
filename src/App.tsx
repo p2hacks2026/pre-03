@@ -8,6 +8,7 @@ import { ModeSwitcher } from './views/ModeSwitcher';
 import { ModeView } from './views/ModeViews';
 import { UniverseScene } from './views/UniverseScene';
 import { DeviceInfoView } from './views/DeviceInfoView';
+import { HandControls } from './views/HandControls';
 import { detectDevice, modeSupportOf, onXrDeviceChange, pickInitialMode, type DeviceInfo, type ModeSupport, type ViewMode } from './views/viewMode';
 import { exitXr, xrStore } from './views/xrStore';
 
@@ -90,6 +91,7 @@ export function App() {
           <XR store={xrStore}>
             <ModeView mode={mode}>
               <UniverseScene universe={universe} simRef={simRef} playing={playing} />
+              {mode === 'xr' && <HandControls playing={playing} onPlayingChange={setPlaying} />}
             </ModeView>
           </XR>
         </Canvas>
