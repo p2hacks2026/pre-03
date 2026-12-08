@@ -74,21 +74,21 @@ export async function detectDevice(): Promise<DeviceInfo> {
 }
 
 /**
- * XR に入れそうか。
+ * AR に入れそうか（Quest のモードは enterAR() を呼ぶので、VR だけの端末は含めない）。
  * 名前に Quest・Oculus が入っていれば、isSessionSupported の答えが false でも Quest のモードを選べるようにする。
  * Quest で Discord などのアプリの中からリンクを開くと、そのアプリの簡易ブラウザで開かれて XR に入れない。
  * そのときも Quest のモードにしておき、「ARで見る」を押したときに入れない理由を画面に出す（12/8 に Quest 3 で確かめた）。
  */
-function canEnterXr(d: DeviceInfo): boolean {
-  return d.immersiveAr || d.immersiveVr || (d.hasWebXr && d.headset);
+function canEnterAr(d: DeviceInfo): boolean {
+  return d.immersiveAr || (d.hasWebXr && d.headset);
 }
 
 /**
  * 使えるモードを決める。PC モードはどの端末でも使える。
- * Quest（AR）は、XR に入れる端末なら手動で選べる（Android の Chrome でも AR に入れる）。
+ * Quest（AR）は、AR に入れる端末なら手動で選べる（Android の Chrome でも AR に入れる）。
  */
 export function modeSupportOf(d: DeviceInfo): ModeSupport {
-  return { pc: true, 'pseudo-ar': d.touch, xr: canEnterXr(d) };
+  return { pc: true, 'pseudo-ar': d.touch, xr: canEnterAr(d) };
 }
 
 /** XR に入れるかの答えが変わったとき（XR の機器がつながったときなど）に呼ぶ。止めるときは返り値を呼ぶ */
@@ -97,9 +97,9 @@ export function onXrDeviceChange(callback: () => void): () => void {
   return () => navigator.xr?.removeEventListener('devicechange', callback);
 }
 
-/** 最初のモードを決める（スマホではなく XR に入れる端末なら Quest、スマホなら疑似AR、それ以外は PC） */
+/** 最初のモードを決める（スマホではなく AR に入れる端末なら Quest、スマホなら疑似AR、それ以外は PC） */
 export function pickInitialMode(d: DeviceInfo): ViewMode {
-  if (canEnterXr(d) && (isXrEmulated || !d.mobileBrowser)) return 'xr';
+  if (canEnterAr(d) && (isXrEmulated || !d.mobileBrowser)) return 'xr';
   if (d.touch) return 'pseudo-ar';
   return 'pc';
 }
