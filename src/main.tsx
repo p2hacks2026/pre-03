@@ -107,7 +107,8 @@ function PlacementScene({ mode, starPosition, onPlace, orientationEnabled }: Pla
 }
 
 type AppProps = {
-  onStarOriginChange?: StarPlacementHandler;
+  /** 部屋の中での原点（メートル）。配置を解除したときは null。 */
+  onStarOriginChange?: (position: Vec3 | null) => void;
 };
 
 export function App({ onStarOriginChange }: AppProps = {}) {
@@ -193,6 +194,7 @@ export function App({ onStarOriginChange }: AppProps = {}) {
 
   const resetPlacement = () => {
     setStarPosition(null);
+    onStarOriginChange?.(null);
   };
 
   return (
