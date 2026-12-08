@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createHands } from './input/hands';
 import { createInitialSimBodies } from './physics/orbit';
 import { sampleUniverse } from './sample';
-import type { SimBody, Universe } from './types';
+import type { CelestialBody, SimBody, Universe } from './types';
+import { CreateBodyGesture } from './views/CreateBodyGesture';
 import { ModeSwitcher } from './views/ModeSwitcher';
 import { ModeView } from './views/ModeViews';
 import { UniverseScene } from './views/UniverseScene';
@@ -21,10 +22,18 @@ export function App() {
   const [playing, setPlaying] = useState(true);
   // 両手の状態。パー・グー（HandControls）とつまむ操作（PinchToMove）で同じものを使う
   const hands = useMemo(createHands, []);
+  // 両手で天体を作っている間は true。ほかの手の操作を止める
+  const handLock = useRef(false);
 
   // つまんで動かした惑星の距離を、宇宙のデータにも書き戻す（モードを切り替えても残るように）
   const changeDistance = (id: string, distance: number) => {
     setUniverse((u) => ({ ...u, bodies: u.bodies.map((b) => (b.id === id ? { ...b, distance } : b)) }));
+  };
+
+  // 両手で作った天体を、宇宙のデータと再生中の計算の両方に足す
+  const addBody = (body: CelestialBody, sim: SimBody) => {
+    setUniverse((u) => ({ ...u, bodies: [...u.bodies, body] }));
+    simRef.current = [...simRef.current, sim];
   };
 
   const [support, setSupport] = useState<ModeSupport>({ pc: true, 'pseudo-ar': false, xr: false });
@@ -102,8 +111,15 @@ export function App() {
               <UniverseScene universe={universe} simRef={simRef} playing={playing} />
               {mode === 'xr' && (
                 <>
-                  <HandControls hands={hands} playing={playing} onPlayingChange={setPlaying} />
-                  <PinchToMove universe={universe} hands={hands} simRef={simRef} onDistanceChange={changeDistance} />
+                  <HandControls hands={hands} playing={playing} onPlayingChange={setPlaying} handLock={handLock} />
+                  <CreateBodyGesture universe={universe} hands={hands} simRef={simRef} handLock={handLock} onCreate={addBody} />
+                  <PinchToMove
+                    universe={universe}
+                    hands={hands}
+                    simRef={simRef}
+                    onDistanceChange={changeDistance}
+                    handLock={handLock}
+                  />
                 </>
               )}
             </ModeView>

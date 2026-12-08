@@ -1,0 +1,255 @@
+import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, type RefObject } from 'react';
+import * as THREE from 'three';
+import {
+  CREATE_HOLD_SECONDS,
+  CREATE_MIN_SPREAD_METERS,
+  EARTH_MASS,
+  fromMeters,
+  HAND_LOST_GRACE_SECONDS,
+  MAX_BODIES,
+  PALMS_FACING,
+  PALMS_TOGETHER_METERS,
+} from '../config';
+import type { Hands, RoomPoint } from '../input/hands';
+import type { CelestialBody, SimBody, Universe } from '../types';
+import { createLabel } from './HandControls';
+import { placeOnOrbit } from './placeOnOrbit';
+
+// No.52（#67）両手を合わせて開くと、新しい天体が出てくる。Quest のモード（xr）のときだけ置く。
+// 1. 両手のひらを向かい合わせて近づける → 手の間の輪が CREATE_HOLD_SECONDS かけて満ちる
+// 2. 手を開くと、両手の真ん中に白い天体がふくらむ（手の間が広いほど大きい）
+// 3. 片手でつまむと、その大きさ・その場所の距離で宇宙に置かれて回り始める
+// 手を下ろす（見えなくなる）と取り消し。
+
+type Props = {
+  universe: Universe;
+  hands: Hands;
+  simRef: RefObject<SimBody[]>;
+  /** 作っている間は true にして、ほかの手の操作（パー・グー、つまんで動かす）を止める */
+  handLock: RefObject<boolean>;
+  /** 天体を置いたときに呼ぶ */
+  onCreate: (body: CelestialBody, sim: SimBody) => void;
+};
+
+type Phase = 'idle' | 'charging' | 'growing';
+
+/** 出てくる天体の半径（m）＝ 両手の間の距離 × この割合 */
+const RADIUS_PER_SPREAD = 0.25;
+const MIN_RADIUS_METERS = 0.015;
+const MAX_RADIUS_METERS = 0.1;
+
+/** 置いたあとの「置きました」などを出しておく秒数 */
+const MESSAGE_SECONDS = 2;
+
+const LABEL_INTERVAL = 0.1;
+
+export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate }: Props) {
+  const anchor = useRef<THREE.Group>(null);
+  const ring = useMemo(() => createProgressRing(), []);
+  const sphere = useRef<THREE.Mesh>(null);
+  const label = useMemo(() => createLabel(), []);
+
+  const phase = useRef<Phase>('idle');
+  const progress = useRef(0);
+  const lostSeconds = useRef(0);
+  const radiusMeters = useRef(MIN_RADIUS_METERS);
+  const wasPinching = useRef(false);
+  const message = useRef<{ text: string; seconds: number } | null>(null);
+  const labelTimer = useRef(0);
+  const center = useRef(new THREE.Vector3());
+
+  useEffect(
+    () => () => {
+      ring.dispose();
+      label.dispose();
+    },
+    [ring, label],
+  );
+
+  const reset = () => {
+    phase.current = 'idle';
+    progress.current = 0;
+    lostSeconds.current = 0;
+  };
+
+  useFrame((_, delta) => {
+    const left = hands.left;
+    const right = hands.right;
+    const a = left.visible ? left.palmCenter : null;
+    const b = right.visible ? right.palmCenter : null;
+    const spread = a && b ? distance(a, b) : null;
+    const pinching = left.pinching || right.pinching;
+    const pinchStarted = pinching && !wasPinching.current;
+    wasPinching.current = pinching;
+
+    // 両手の真ん中（宇宙の置き場所の中の位置、m）
+    if (a && b && anchor.current) {
+      anchor.current.updateWorldMatrix(true, false);
+      anchor.current.worldToLocal(center.current.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2));
+    }
+
+    if (phase.current === 'idle') {
+      if (a && b && palmsTogether(a, b, left.palmNormal, right.palmNormal)) {
+        phase.current = 'charging';
+        progress.current = 0;
+        lostSeconds.current = 0;
+      }
+    } else if (phase.current === 'charging') {
+      if (a && b && palmsTogether(a, b, left.palmNormal, right.palmNormal)) {
+        progress.current += delta;
+        lostSeconds.current = 0;
+        if (progress.current >= CREATE_HOLD_SECONDS) phase.current = 'growing';
+      } else {
+        // 一瞬見失ったり、少し離れたりしただけでは数え直さない
+        lostSeconds.current += delta;
+        if (lostSeconds.current > HAND_LOST_GRACE_SECONDS) reset();
+      }
+    } else if (phase.current === 'growing') {
+      if (spread === null) {
+        lostSeconds.current += delta;
+        if (lostSeconds.current > HAND_LOST_GRACE_SECONDS) {
+          reset();
+          message.current = { text: '取り消しました', seconds: MESSAGE_SECONDS };
+        }
+      } else {
+        lostSeconds.current = 0;
+        radiusMeters.current = clamp(spread * RADIUS_PER_SPREAD, MIN_RADIUS_METERS, MAX_RADIUS_METERS);
+        if (pinchStarted && spread > CREATE_MIN_SPREAD_METERS) {
+          message.current = { text: place(), seconds: MESSAGE_SECONDS };
+          reset();
+        }
+      }
+    }
+    handLock.current = phase.current !== 'idle';
+
+    // 輪（手を合わせている間）と、白い天体（開いている間）
+    ring.mesh.visible = phase.current === 'charging';
+    if (ring.mesh.visible && a && b) {
+      ring.mesh.position.copy(center.current);
+      ring.mesh.quaternion.setFromUnitVectors(Z_AXIS, new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z).normalize());
+      ring.setProgress(progress.current / CREATE_HOLD_SECONDS);
+    }
+    if (sphere.current) {
+      sphere.current.visible = phase.current === 'growing';
+      sphere.current.position.copy(center.current);
+      sphere.current.scale.setScalar(radiusMeters.current);
+    }
+
+    // 表示
+    if (message.current) {
+      message.current.seconds -= delta;
+      if (message.current.seconds <= 0) message.current = null;
+    }
+    labelTimer.current += delta;
+    if (labelTimer.current >= LABEL_INTERVAL) {
+      labelTimer.current = 0;
+      label.mesh.visible = phase.current !== 'idle' || message.current !== null;
+      if (phase.current === 'charging') {
+        label.draw([`手を合わせたまま…あと${Math.max(0, CREATE_HOLD_SECONDS - progress.current).toFixed(1)}秒`, '離すと取り消し']);
+      } else if (phase.current === 'growing') {
+        label.draw(['手を開いて大きさを決める', spread !== null && spread > CREATE_MIN_SPREAD_METERS ? 'つまむと置く' : 'もう少し開く']);
+      } else if (message.current) {
+        label.draw([message.current.text, '']);
+      }
+    }
+  });
+
+  /** 今の場所・大きさで天体を置く。表示する文を返す */
+  const place = (): string => {
+    const primary = simRef.current[0];
+    const primaryBody = universe.bodies[0];
+    if (!primary || !primaryBody) return '主星がないので置けません';
+    if (universe.bodies.length >= MAX_BODIES) return `天体は${MAX_BODIES}個までです`;
+
+    const p = center.current;
+    const dx = fromMeters(p.x) - primary.position[0];
+    const dz = fromMeters(p.z) - primary.position[2];
+    const placed = placeOnOrbit(primary, primaryBody.mass, dx, dz, 1);
+    const count = universe.bodies.filter((b) => b.kind === 'planet').length + 1;
+    const body: CelestialBody = {
+      id: `body-${Date.now()}`,
+      kind: 'planet',
+      name: `新しい惑星${count}`,
+      color: '#ffffff',
+      radius: fromMeters(radiusMeters.current),
+      mass: EARTH_MASS,
+      pattern: 'none',
+      distance: placed.distance,
+      speedRatio: 1,
+    };
+    const sim: SimBody = {
+      id: body.id,
+      position: placed.position,
+      velocity: placed.velocity,
+      mass: body.mass,
+      radius: body.radius,
+      alive: true,
+    };
+    onCreate(body, sim);
+    return `${body.name}を置きました`;
+  };
+
+  return (
+    <group ref={anchor}>
+      <primitive object={ring.mesh} />
+      <mesh ref={sphere} visible={false}>
+        <sphereGeometry args={[1, 32, 32]} />
+        <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.4} />
+      </mesh>
+      <primitive object={label.mesh} position={[0, 0.5, 0]} />
+    </group>
+  );
+}
+
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
+
+/** 両手のひらが近くて、向かい合っているか（表か裏かは問わない） */
+function palmsTogether(a: RoomPoint, b: RoomPoint, na: RoomPoint | null, nb: RoomPoint | null): boolean {
+  const gap = distance(a, b);
+  if (gap > PALMS_TOGETHER_METERS || !na || !nb) return false;
+  if (gap === 0) return true;
+  // 両手を結ぶ向きと、それぞれの手のひらの向きがそろっていれば、向かい合っている
+  const dir = { x: (b.x - a.x) / gap, y: (b.y - a.y) / gap, z: (b.z - a.z) / gap };
+  const facingA = Math.abs(dir.x * na.x + dir.y * na.y + dir.z * na.z);
+  const facingB = Math.abs(dir.x * nb.x + dir.y * nb.y + dir.z * nb.z);
+  return facingA > PALMS_FACING && facingB > PALMS_FACING;
+}
+
+function distance(a: RoomPoint, b: RoomPoint): number {
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+/** 満ちていく輪。進み具合（0〜1）が変わったときだけ形を作り直す */
+function createProgressRing() {
+  const material = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+  const background = new THREE.Mesh(
+    new THREE.RingGeometry(0.06, 0.07, 48),
+    new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.2, side: THREE.DoubleSide }),
+  );
+  const mesh = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.07, 48, 1, Math.PI / 2, 0), material);
+  mesh.add(background);
+  mesh.visible = false;
+  let lastStep = -1;
+  return {
+    mesh,
+    setProgress(value: number) {
+      const step = Math.round(clamp(value, 0, 1) * 48);
+      if (step === lastStep) return;
+      lastStep = step;
+      mesh.geometry.dispose();
+      // 上から時計回りに満ちる
+      mesh.geometry = new THREE.RingGeometry(0.06, 0.07, 48, 1, Math.PI / 2, (-step / 48) * Math.PI * 2);
+    },
+    dispose() {
+      mesh.geometry.dispose();
+      material.dispose();
+      background.geometry.dispose();
+      (background.material as THREE.Material).dispose();
+    },
+  };
+}

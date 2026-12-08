@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { fromMeters, GRAB_REACH_METERS, METERS_PER_DISTANCE, toMeters } from '../config';
 import type { Handedness, Hands } from '../input/hands';
-import { calcCircularSpeed } from '../physics/orbit';
 import type { SimBody, Universe } from '../types';
 import { createLabel } from './HandControls';
+import { placeOnOrbit } from './placeOnOrbit';
 
 // No.40（#43）つまんで距離を変える。Quest のモード（xr）のときだけ置く。
 // 惑星に指先を近づけると黄色い輪が出る。そこでつまむとつかめる（先につまんでから近づけてもよい）。
@@ -18,6 +18,8 @@ type Props = {
   simRef: RefObject<SimBody[]>;
   /** 離したときに呼ぶ。編集のデータ（CelestialBody.distance）を書き換える */
   onDistanceChange: (id: string, distance: number) => void;
+  /** true の間は新しくつかまない（両手で天体を作っている間 #67） */
+  handLock: RefObject<boolean>;
 };
 
 type Grab = { side: Handedness; id: string };
@@ -26,14 +28,10 @@ type Nearest = { id: string; gap: number };
 const SIDES: Handedness[] = ['right', 'left'];
 const SIDE_LABEL: Record<Handedness, string> = { left: '左手', right: '右手' };
 
-/** 惑星が主星に近づきすぎたり、遠くへ行きすぎたりしないための範囲（距離の単位） */
-const MIN_DISTANCE = 0.3;
-const MAX_DISTANCE = 10;
-
 /** 表示を書き換える間隔（秒） */
 const LABEL_INTERVAL = 0.2;
 
-export function PinchToMove({ universe, hands, simRef, onDistanceChange }: Props) {
+export function PinchToMove({ universe, hands, simRef, onDistanceChange, handLock }: Props) {
   // 宇宙の置き場所（親の group）。手の位置（部屋の中の位置）を宇宙の中の位置に直すのに使う
   const anchor = useRef<THREE.Group>(null);
   const grabMarker = useRef<THREE.Mesh>(null);
@@ -66,8 +64,8 @@ export function PinchToMove({ universe, hands, simRef, onDistanceChange }: Props
       nearest[side] = p ? findNearestPlanet(universe, bodies, p) : null;
     }
 
-    // つまんでいる手が惑星の近くにあれば、つかむ
-    if (!grab.current) {
+    // つまんでいる手が惑星の近くにあれば、つかむ（両手で天体を作っている間はつかまない）
+    if (!grab.current && !handLock.current) {
       for (const side of SIDES) {
         const n = nearest[side];
         if (hands[side].pinching && n && n.gap < reach) {
@@ -82,16 +80,14 @@ export function PinchToMove({ universe, hands, simRef, onDistanceChange }: Props
     if (g && (!body || !body.alive || !primary)) grab.current = null;
 
     if (g && body && body.alive && primary) {
+      const source = universe.bodies.find((b) => b.id === g.id);
+      const primaryMass = universe.bodies[0]?.mass ?? 1;
+
       // つかんだまま動かす：主星から水平方向の距離だけを手に合わせる（惑星は y = 0 の面を回る）
       const p = toUniverse(g.side);
       if (p) {
-        const dx = p.x - primary.position[0];
-        const dz = p.z - primary.position[2];
-        const r = Math.hypot(dx, dz);
-        const distance = Math.min(MAX_DISTANCE, Math.max(MIN_DISTANCE, r));
-        const ux = r > 0 ? dx / r : 1;
-        const uz = r > 0 ? dz / r : 0;
-        body.position = [primary.position[0] + ux * distance, primary.position[1], primary.position[2] + uz * distance];
+        const placed = placeOnOrbit(primary, primaryMass, p.x - primary.position[0], p.z - primary.position[2], 1);
+        body.position = placed.position;
         body.velocity = [...primary.velocity];
       }
 
@@ -99,16 +95,9 @@ export function PinchToMove({ universe, hands, simRef, onDistanceChange }: Props
       if (!hands[g.side].visible || !hands[g.side].pinching) {
         const dx = body.position[0] - primary.position[0];
         const dz = body.position[2] - primary.position[2];
-        const distance = Math.hypot(dx, dz);
-        const source = universe.bodies.find((b) => b.id === g.id);
-        const primaryMass = universe.bodies[0]?.mass ?? 1;
-        const speed = calcCircularSpeed(primaryMass, distance) * (source?.speedRatio ?? 1);
-        body.velocity = [
-          primary.velocity[0] + (dz / distance) * speed,
-          primary.velocity[1],
-          primary.velocity[2] - (dx / distance) * speed,
-        ];
-        onDistanceChange(g.id, distance);
+        const placed = placeOnOrbit(primary, primaryMass, dx, dz, source?.speedRatio ?? 1);
+        body.velocity = placed.velocity;
+        onDistanceChange(g.id, placed.distance);
         grab.current = null;
       }
     }

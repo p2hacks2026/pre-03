@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { GESTURE_LABEL, loseHand, updateHand, type HandGesture, type Handedness, type Hands } from '../input/hands';
 
@@ -11,6 +11,8 @@ type Props = {
   hands: Hands;
   playing: boolean;
   onPlayingChange: (playing: boolean) => void;
+  /** true の間はパー・グーで再生・一時停止しない（両手で天体を作っている間は手を開くため #67） */
+  handLock: RefObject<boolean>;
 };
 
 const SIDES: Handedness[] = ['left', 'right'];
@@ -19,7 +21,7 @@ const SIDE_LABEL: Record<Handedness, string> = { left: '左手', right: '右手'
 /** 表示を書き換える間隔（秒）。毎フレーム書き換えると重いので間引く */
 const LABEL_INTERVAL = 0.2;
 
-export function HandControls({ hands, playing, onPlayingChange }: Props) {
+export function HandControls({ hands, playing, onPlayingChange, handLock }: Props) {
   const lastGesture = useRef<Record<Handedness, HandGesture>>({ left: 'none', right: 'none' });
   const label = useMemo(() => createLabel(), []);
   const labelTimer = useRef(0);
@@ -48,6 +50,7 @@ export function HandControls({ hands, playing, onPlayingChange }: Props) {
       const gesture = hands[side].gesture;
       if (gesture === lastGesture.current[side]) continue;
       lastGesture.current[side] = gesture;
+      if (handLock.current) continue;
       if (gesture === 'open' && !playingRef.current) onPlayingChange(true);
       if (gesture === 'fist' && playingRef.current) onPlayingChange(false);
     }
