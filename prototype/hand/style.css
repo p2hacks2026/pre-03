@@ -1,0 +1,174 @@
+html,
+body {
+  margin: 0;
+  background: #05060f;
+  color: #fff;
+  font-family: system-ui, sans-serif;
+  font-size: 15px;
+}
+
+#stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #000;
+  overflow: hidden;
+}
+
+#video,
+#overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gesture {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 16px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  font-size: 28px;
+  font-weight: bold;
+}
+.gesture.pinch { background: #e11d48; }
+.gesture.open { background: #16a34a; }
+.gesture.fist { background: #2563eb; }
+
+#panel {
+  padding: 12px 16px 32px;
+}
+
+label {
+  display: block;
+  margin: 8px 0;
+}
+select,
+button {
+  font-size: 16px;
+  margin-left: 8px;
+}
+button {
+  margin: 8px 0 0;
+  padding: 10px 16px;
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: #4f46e5;
+  color: #fff;
+}
+
+#status {
+  color: #fbbf24;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  padding: 4px 0;
+  border-bottom: 1px solid #222;
+  text-align: left;
+}
+th {
+  width: 7em;
+  color: #9ca3af;
+  font-weight: normal;
+}
+
+h3 {
+  margin: 20px 0 4px;
+  font-size: 16px;
+}
+.note {
+  margin: 4px 0;
+  color: #9ca3af;
+  font-size: 13px;
+}
+button.calib.done {
+  background: #16a34a;
+}
+button.calib.done::after {
+  content: '（覚えた）';
+}
+button.sub {
+  background: #374151;
+}
+#calib-status {
+  color: #fbbf24;
+  min-height: 1.4em;
+}
+
+/* VRゴーグル（左右2画面） */
+#vr {
+  display: none;
+}
+body.goggles #stage,
+body.goggles #panel {
+  display: none;
+}
+body.goggles #vr {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: 0;
+  background: #000;
+  overflow: hidden;
+}
+#vr canvas {
+  display: block;
+}
+#goggles-exit,
+#goggles-flip,
+#goggles-hand {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: auto;
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 14px;
+  background: rgba(0, 0, 0, 0.6);
+  z-index: 2;
+}
+.hud {
+  position: absolute;
+  bottom: 12%;
+  width: 50%;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 0 4px #000;
+}
+.hud.left {
+  left: 0;
+}
+.hud.right {
+  left: 50%;
+}
+.hud b {
+  display: block;
+  font-size: 22px;
+}
+.hud span {
+  font-size: 11px;
+}
+#goggles-flip {
+  left: auto;
+  right: 8px;
+}
+body.goggles {
+  overflow: hidden;
+}
+#goggles-hand {
+  top: auto;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+}
