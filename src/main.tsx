@@ -3,14 +3,17 @@ import { OrbitControls } from '@react-three/drei';
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { type Camera, Euler, MathUtils, Quaternion, Vector3 } from 'three';
-import { PLACE_STAR_AR_DISTANCE_METERS, toMeters } from './config';
+import { BodyEditor } from './BodyEditor';
+import { MAX_BODIES, MAX_STARS, PLACE_STAR_AR_DISTANCE_METERS, toMeters } from './config';
+import { lineLayout } from './core/layout';
 import { sampleUniverse } from './sample';
-import type { Vec3 } from './types';
+import type { BodyKind, CelestialBody, Vec3 } from './types';
 import './style.css';
 
 type PlacementMode = 'pc' | 'ar';
 
 const primaryStar = sampleUniverse.bodies[0];
+const planetTemplate = sampleUniverse.bodies[1];
 
 /** 描画側へ渡す、部屋の中での原点（メートル）。 */
 export type StarPlacementHandler = (position: Vec3) => void;
@@ -32,11 +35,12 @@ const cameraAxis = new Vector3(0, 0, 1);
 type PlacementSceneProps = {
   mode: PlacementMode;
   starPosition: Vec3 | null;
+  bodies: CelestialBody[];
   onPlace: StarPlacementHandler;
   orientationEnabled: boolean;
 };
 
-function PlacementScene({ mode, starPosition, onPlace, orientationEnabled }: PlacementSceneProps) {
+function PlacementScene({ mode, starPosition, bodies, onPlace, orientationEnabled }: PlacementSceneProps) {
   const { camera, invalidate } = useThree();
 
   useLayoutEffect(() => {
@@ -94,15 +98,30 @@ function PlacementScene({ mode, starPosition, onPlace, orientationEnabled }: Pla
         </mesh>
       )}
       {starPosition && (
-        <mesh position={starPosition}>
-          <sphereGeometry args={[toMeters(primaryStar.radius), 32, 24]} />
-          <meshStandardMaterial color={primaryStar.color} roughness={0.55} />
-        </mesh>
+        <EditingBodies origin={starPosition} bodies={bodies} />
       )}
       {mode === 'pc' && (
         <gridHelper args={[10, 20, '#52698e', '#263755']} position={[0, -0.02, 0]} />
       )}
     </>
+  );
+}
+
+function EditingBodies({ origin, bodies }: { origin: Vec3; bodies: CelestialBody[] }) {
+  const positions = lineLayout(bodies);
+
+  return (
+    <group position={origin}>
+      {bodies.map((body) => {
+        const [x, y, z] = positions[body.id];
+        return (
+          <mesh key={body.id} position={[toMeters(x), toMeters(y), toMeters(z)]}>
+            <sphereGeometry args={[toMeters(body.radius), 32, 24]} />
+            <meshStandardMaterial color={body.color} roughness={0.55} />
+          </mesh>
+        );
+      })}
+    </group>
   );
 }
 
@@ -113,6 +132,8 @@ type AppProps = {
 export function App({ onStarOriginChange }: AppProps = {}) {
   const [mode, setMode] = useState<PlacementMode>('pc');
   const [starPosition, setStarPosition] = useState<Vec3 | null>(null);
+  const [bodies, setBodies] = useState<CelestialBody[]>([primaryStar]);
+  const nextBodyNumber = useRef(1);
   const [cameraError, setCameraError] = useState('');
   const [orientationEnabled, setOrientationEnabled] = useState(false);
   const [orientationError, setOrientationError] = useState('');
@@ -195,6 +216,35 @@ export function App({ onStarOriginChange }: AppProps = {}) {
     setStarPosition(null);
   };
 
+  const addBody = (kind: BodyKind) => {
+    const number = nextBodyNumber.current++;
+    const template = kind === 'star' ? primaryStar : planetTemplate;
+    const name = kind === 'star' ? '恒星' : '惑星';
+
+    setBodies((current) => {
+      if (current.length >= MAX_BODIES) return current;
+      if (kind === 'star' && current.filter((body) => body.kind === 'star').length >= MAX_STARS) {
+        return current;
+      }
+      const lastDistance = Math.max(...current.map((body) => body.distance));
+      const body = {
+        ...template,
+        id: `body-${number}`,
+        name: `${name}${number}`,
+        distance: lastDistance + planetTemplate.distance,
+      };
+      return [...current, body];
+    });
+  };
+
+  const removeBody = (id: string) => {
+    setBodies((current) => current.filter((body) => body.id !== id));
+  };
+
+  const changeBodyDistance = (id: string, distance: number) => {
+    setBodies((current) => current.map((body) => body.id === id ? { ...body, distance } : body));
+  };
+
   return (
     <main>
       <h1>宇宙アプリ</h1>
@@ -228,6 +278,7 @@ export function App({ onStarOriginChange }: AppProps = {}) {
           <PlacementScene
             mode={mode}
             starPosition={starPosition}
+            bodies={bodies}
             onPlace={placeStar}
             orientationEnabled={orientationEnabled}
           />
@@ -246,6 +297,14 @@ export function App({ onStarOriginChange }: AppProps = {}) {
           </button>
         )}
       </div>
+      {starPosition && (
+        <BodyEditor
+          bodies={bodies}
+          onAdd={addBody}
+          onRemove={removeBody}
+          onDistanceChange={changeBodyDistance}
+        />
+      )}
     </main>
   );
 }
