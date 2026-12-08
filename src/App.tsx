@@ -7,7 +7,8 @@ import type { SimBody, Universe } from './types';
 import { ModeSwitcher } from './views/ModeSwitcher';
 import { ModeView } from './views/ModeViews';
 import { UniverseScene } from './views/UniverseScene';
-import { detectModeSupport, pickInitialMode, type ModeSupport, type ViewMode } from './views/viewMode';
+import { DeviceInfoView } from './views/DeviceInfoView';
+import { detectDevice, modeSupportOf, pickInitialMode, type DeviceInfo, type ModeSupport, type ViewMode } from './views/viewMode';
 import { exitXr, xrStore } from './views/xrStore';
 
 export function App() {
@@ -18,14 +19,16 @@ export function App() {
 
   const [support, setSupport] = useState<ModeSupport>({ pc: true, 'pseudo-ar': false, xr: false });
   const [mode, setMode] = useState<ViewMode>('pc');
+  const [device, setDevice] = useState<DeviceInfo | null>(null);
 
   // 最初に端末を調べて、モードを自動で決める
   useEffect(() => {
     let cancelled = false;
-    detectModeSupport().then((s) => {
+    detectDevice().then((d) => {
       if (cancelled) return;
-      setSupport(s);
-      setMode(pickInitialMode(s));
+      setDevice(d);
+      setSupport(modeSupportOf(d));
+      setMode(pickInitialMode(d));
     });
     return () => {
       cancelled = true;
@@ -51,6 +54,7 @@ export function App() {
           </button>
         )}
       </header>
+      <DeviceInfoView info={device} mode={mode} />
       <div className="scene" role="region" aria-label="宇宙の3D表示">
         <Canvas
           camera={{ position: [0, 1.5, 3], fov: 60 }}
