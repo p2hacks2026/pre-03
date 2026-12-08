@@ -1,6 +1,7 @@
 import { Canvas } from '@react-three/fiber';
 import { XR } from '@react-three/xr';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createHands } from './input/hands';
 import { createInitialSimBodies } from './physics/orbit';
 import { sampleUniverse } from './sample';
 import type { SimBody, Universe } from './types';
@@ -9,14 +10,22 @@ import { ModeView } from './views/ModeViews';
 import { UniverseScene } from './views/UniverseScene';
 import { DeviceInfoView } from './views/DeviceInfoView';
 import { HandControls } from './views/HandControls';
+import { PinchToMove } from './views/PinchToMove';
 import { detectDevice, modeSupportOf, onXrDeviceChange, pickInitialMode, type DeviceInfo, type ModeSupport, type ViewMode } from './views/viewMode';
 import { exitXr, xrStore } from './views/xrStore';
 
 export function App() {
   // 宇宙のデータと再生の状態は、モードより上（ここ）で持つ。モードを切り替えても消えない
-  const [universe] = useState<Universe>(sampleUniverse);
+  const [universe, setUniverse] = useState<Universe>(sampleUniverse);
   const simRef = useRef<SimBody[]>(createInitialSimBodies(universe.bodies));
   const [playing, setPlaying] = useState(true);
+  // 両手の状態。パー・グー（HandControls）とつまむ操作（PinchToMove）で同じものを使う
+  const hands = useMemo(createHands, []);
+
+  // つまんで動かした惑星の距離を、宇宙のデータにも書き戻す（モードを切り替えても残るように）
+  const changeDistance = (id: string, distance: number) => {
+    setUniverse((u) => ({ ...u, bodies: u.bodies.map((b) => (b.id === id ? { ...b, distance } : b)) }));
+  };
 
   const [support, setSupport] = useState<ModeSupport>({ pc: true, 'pseudo-ar': false, xr: false });
   const [mode, setMode] = useState<ViewMode>('pc');
@@ -91,7 +100,12 @@ export function App() {
           <XR store={xrStore}>
             <ModeView mode={mode}>
               <UniverseScene universe={universe} simRef={simRef} playing={playing} />
-              {mode === 'xr' && <HandControls playing={playing} onPlayingChange={setPlaying} />}
+              {mode === 'xr' && (
+                <>
+                  <HandControls hands={hands} playing={playing} onPlayingChange={setPlaying} />
+                  <PinchToMove universe={universe} hands={hands} simRef={simRef} onDistanceChange={changeDistance} />
+                </>
+              )}
             </ModeView>
           </XR>
         </Canvas>
