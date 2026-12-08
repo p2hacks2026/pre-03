@@ -4,7 +4,8 @@ import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client';
 import { type Camera, Euler, MathUtils, Quaternion, Vector3 } from 'three';
 import { BodyEditor } from './BodyEditor';
-import { MAX_BODIES, MAX_STARS, PLACE_STAR_AR_DISTANCE_METERS, toMeters } from './config';
+import { ESCAPE_DISTANCE, MAX_BODIES, MAX_STARS, PLACE_STAR_AR_DISTANCE_METERS, toMeters } from './config';
+import { isValidEditDistance } from './core/editDistance';
 import { lineLayout } from './core/layout';
 import { sampleUniverse } from './sample';
 import type { BodyKind, CelestialBody, Vec3 } from './types';
@@ -233,7 +234,7 @@ export function App({ onStarOriginChange }: AppProps = {}) {
         ...template,
         id: `body-${number}`,
         name: `${name}${number}`,
-        distance: lastDistance + planetTemplate.distance,
+        distance: Math.min(lastDistance + planetTemplate.distance, ESCAPE_DISTANCE),
       };
       return [...current, body];
     });
@@ -244,6 +245,7 @@ export function App({ onStarOriginChange }: AppProps = {}) {
   };
 
   const changeBodyDistance = (id: string, distance: number) => {
+    if (!isValidEditDistance(distance)) return;
     setBodies((current) => current.map((body) => body.id === id ? { ...body, distance } : body));
   };
 

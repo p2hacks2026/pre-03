@@ -21,6 +21,9 @@ export const MAX_STARS = 2;
 /** 主星からこの距離より遠く離れたら「飛び出し」とする */
 export const ESCAPE_DISTANCE = 20;
 
+/** 編集時の正の距離の暫定下限。衝突用に距離 0 も許可する。 */
+export const MIN_POSITIVE_EDIT_DISTANCE = 0.01;
+
 /** 地球の重さ（太陽 = 1）。惑星の重さを「地球の何倍か」から直すときに使う */
 export const EARTH_MASS = 3.003e-6;
 

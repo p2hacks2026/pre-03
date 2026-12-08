@@ -1,4 +1,6 @@
-import { MAX_BODIES, MAX_STARS } from './config';
+import { useId } from 'react';
+import { ESCAPE_DISTANCE, MAX_BODIES, MAX_STARS, MIN_POSITIVE_EDIT_DISTANCE } from './config';
+import { isValidEditDistance } from './core/editDistance';
 import type { BodyKind, CelestialBody } from './types';
 
 type BodyEditorProps = {
@@ -9,6 +11,7 @@ type BodyEditorProps = {
 };
 
 export function BodyEditor({ bodies, onAdd, onRemove, onDistanceChange }: BodyEditorProps) {
+  const distanceHintId = useId();
   const atBodyLimit = bodies.length >= MAX_BODIES;
   const atStarLimit = bodies.filter((body) => body.kind === 'star').length >= MAX_STARS;
   const editableBodies = bodies.slice(1);
@@ -25,6 +28,11 @@ export function BodyEditor({ bodies, onAdd, onRemove, onDistanceChange }: BodyEd
         </button>
       </div>
       {editableBodies.length > 0 && (
+        <p id={distanceHintId}>
+          距離は {MIN_POSITIVE_EDIT_DISTANCE}〜{ESCAPE_DISTANCE}。主星と重ねるときは 0 を指定できます。
+        </p>
+      )}
+      {editableBodies.length > 0 && (
         <ul>
           {editableBodies.map((body) => (
             <li key={body.id}>
@@ -33,16 +41,18 @@ export function BodyEditor({ bodies, onAdd, onRemove, onDistanceChange }: BodyEd
                 <input
                   type="number"
                   min={0}
+                  max={ESCAPE_DISTANCE}
                   step="any"
+                  aria-describedby={distanceHintId}
                   defaultValue={body.distance}
                   onChange={(event) => {
                     const distance = event.currentTarget.valueAsNumber;
-                    if (Number.isFinite(distance) && distance >= 0) {
+                    if (isValidEditDistance(distance)) {
                       onDistanceChange(body.id, distance);
                     }
                   }}
                   onBlur={(event) => {
-                    if (!event.currentTarget.validity.valid || event.currentTarget.value === '') {
+                    if (!isValidEditDistance(event.currentTarget.valueAsNumber)) {
                       event.currentTarget.value = String(body.distance);
                     }
                   }}
