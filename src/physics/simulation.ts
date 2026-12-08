@@ -46,32 +46,39 @@ export function stepSimulation(
     return { nextState: state, newEvents: [] };
   }
 
-  // 1. 時間を進める
-  const nextTime = state.elapsedTime + effectiveDt;
-
-  // 2. 重力を計算して位置と速度を更新（gravity.ts）
-  // ※精度を高めるため、1フレームを4分割（サブステップ）して計算
+  // 精度を高める＆早送り時のすり抜けを防ぐため、1フレームを4分割（サブステップ）して計算
   const subSteps = 4;
   const subDt = effectiveDt / subSteps;
+
   let currentBodies = state.bodies;
+  let currentTime = state.elapsedTime;
+  const allNewEvents: SimEvent[] = [];
 
   for (let i = 0; i < subSteps; i++) {
-    currentBodies = stepGravity(currentBodies, subDt);
-  }
+    currentTime += subDt;
 
-  // 3. 衝突・飲み込み・飛び出しの判定（collision.ts）
-  const { bodies: checkedBodies, events: newEvents } = checkEvents(
-    currentBodies,
-    initialBodies,
-    nextTime
-  );
+    // 1. サブステップ分の重力を計算して位置と速度を更新（gravity.ts）
+    currentBodies = stepGravity(currentBodies, subDt);
+
+    // 2. 各サブステップごとに衝突・飲み込み・飛び出しを判定（collision.ts）
+    const { bodies: checkedBodies, events: stepEvents } = checkEvents(
+      currentBodies,
+      initialBodies,
+      currentTime
+    );
+
+    currentBodies = checkedBodies;
+    if (stepEvents.length > 0) {
+      allNewEvents.push(...stepEvents);
+    }
+  }
 
   return {
     nextState: {
-      bodies: checkedBodies,
-      elapsedTime: nextTime,
-      events: [...state.events, ...newEvents],
+      bodies: currentBodies,
+      elapsedTime: state.elapsedTime + effectiveDt,
+      events: [...state.events, ...allNewEvents],
     },
-    newEvents,
+    newEvents: allNewEvents,
   };
 }
