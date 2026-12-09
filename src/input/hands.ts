@@ -39,6 +39,13 @@ export type HandState = HandInfo & {
   rawSeconds: number;
 };
 
+/** 左右の手の状態 */
+export type Hands = Record<Handedness, HandState>;
+
+export function createHands(): Hands {
+  return { left: createHandState(), right: createHandState() };
+}
+
 export const GESTURE_LABEL: Record<HandGesture, string> = { pinch: 'つまむ', open: 'パー', fist: 'グー', none: '—' };
 
 const FINGERS = ['index-finger', 'middle-finger', 'ring-finger', 'pinky-finger'] as const;
