@@ -88,7 +88,7 @@ function canEnterAr(d: DeviceInfo): boolean {
  * Quest（AR）は、AR に入れる端末なら手動で選べる（Android の Chrome でも AR に入れる）。
  */
 export function modeSupportOf(d: DeviceInfo): ModeSupport {
-  return { pc: true, 'pseudo-ar': d.touch, xr: canEnterAr(d) };
+  return { pc: true, 'pseudo-ar': !d.headset && d.touch, xr: canEnterAr(d) };
 }
 
 /** XR に入れるかの答えが変わったとき（XR の機器がつながったときなど）に呼ぶ。止めるときは返り値を呼ぶ */
@@ -99,7 +99,8 @@ export function onXrDeviceChange(callback: () => void): () => void {
 
 /** 最初のモードを決める（スマホではなく AR に入れる端末なら Quest、スマホなら疑似AR、それ以外は PC） */
 export function pickInitialMode(d: DeviceInfo): ViewMode {
-  if (canEnterAr(d) && (isXrEmulated || !d.mobileBrowser)) return 'xr';
+  if (d.headset || isXrEmulated) return 'xr';
+  if (canEnterAr(d) && !d.mobileBrowser) return 'xr';
   if (d.touch) return 'pseudo-ar';
   return 'pc';
 }

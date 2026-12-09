@@ -1,6 +1,6 @@
 import { Canvas } from '@react-three/fiber';
 import { XR } from '@react-three/xr';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Camera } from 'three';
 import { BodyEditor } from './BodyEditor';
 import { MAX_BODIES, MAX_STARS } from './config';
@@ -28,6 +28,18 @@ import { exitXr, xrStore } from './views/xrStore';
 
 const primaryStar = sampleUniverse.bodies[0];
 const planetTemplate = sampleUniverse.bodies[1];
+const getXrSession = () => xrStore.getState().session;
+
+function getArError(error: unknown): string {
+  const name = error instanceof Error ? error.name : '';
+  if (name === 'NotAllowedError' || name === 'SecurityError') {
+    return 'ARの利用が許可されませんでした。Quest ブラウザーで開き、許可を確認して再試行できます。';
+  }
+  if (name === 'NotSupportedError') {
+    return 'このブラウザーではARを開始できませんでした。Quest ブラウザーで開き直すか、PC表示で続けてください。';
+  }
+  return 'ARを開始できませんでした。ほかのAR体験を閉じて再試行するか、PC表示で続けてください。';
+}
 
 type AppProps = {
   initialUniverse: Universe;
@@ -137,6 +149,14 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   const [mode, setMode] = useState<ViewMode>('pc');
   const [device, setDevice] = useState<DeviceInfo | null>(null);
   const [xrError, setXrError] = useState<string | null>(null);
+  const [xrEnded, setXrEnded] = useState(false);
+  const [xrBusy, setXrBusy] = useState<'starting' | 'ending' | null>(null);
+  const xrPending = useRef(false);
+  const xrSession = useSyncExternalStore(xrStore.subscribe, getXrSession);
+
+  useEffect(() => xrStore.subscribe((current, previous) => {
+    if (previous.session && !current.session) setXrEnded(true);
+  }), []);
 
   // ---- 恒星の配置（PC・スマホ）----
   const [starPosition, setStarPosition] = useState<Vec3 | null>(null);
@@ -160,16 +180,21 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
       if (initial === 'pseudo-ar' && !needsOrientationPermission()) requestOrientation().then(setOrientationEnabled);
     });
     // あとから XR に入れるようになったら、使えるモードだけ取り直す（今のモードは変えない）
-    const stop = onXrDeviceChange(() => {
+    const refreshSupport = () => {
       detectDevice().then((d) => {
         if (cancelled) return;
         setDevice(d);
         setSupport(modeSupportOf(d));
       });
+    };
+    const stop = onXrDeviceChange(refreshSupport);
+    const stopEmulator = xrStore.subscribe((current, previous) => {
+      if (current.emulator !== previous.emulator) refreshSupport();
     });
     return () => {
       cancelled = true;
       stop();
+      stopEmulator();
     };
   }, []);
 
@@ -178,12 +203,34 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
     if (mode === 'xr') addPrimaryStarIfEmpty();
   }, [mode]);
 
-  const changeMode = (next: ViewMode) => {
-    if (mode === 'xr' && next !== 'xr') {
-      commitDraft(); // 下書きは Quest の中でしか見えないので、出るときに宇宙に入れる
-      exitXr();
+  const endAr = async (): Promise<boolean> => {
+    if (xrPending.current) return false;
+    if (!getXrSession()) return true;
+    xrPending.current = true;
+    setXrBusy('ending');
+    setXrError(null);
+    try {
+      await exitXr();
+      return true;
+    } catch {
+      if (!getXrSession()) return true;
+      setXrError('ARを終了できませんでした。もう一度試すか、Quest のメニューから終了してください。');
+      return false;
+    } finally {
+      xrPending.current = false;
+      setXrBusy(null);
     }
+  };
+
+  const changeMode = async (next: ViewMode) => {
+    if (xrPending.current || mode === next) return;
+    // ARの終了に失敗したら、モードも下書きもそのまま
+    if (mode === 'xr' && getXrSession() && !(await endAr())) return;
+    // 下書きは Quest の中でしか見えないので、Quest のモードから出るときに宇宙に入れる
+    if (mode === 'xr' && next !== 'xr') commitDraft();
     if (next === 'pseudo-ar' && mode !== 'pseudo-ar') enableOrientation();
+    setXrEnded(false);
+    setXrError(null);
     setMode(next);
   };
 
@@ -196,15 +243,21 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
     });
   };
 
-  // AR に入る。入れなかったときは理由を画面に出す（何も起きないと原因が分からないため）
+  // WebXR の開始は準備パネルのボタン操作から直接呼ぶ。
   const enterAr = async () => {
+    if (xrPending.current || getXrSession() || !support.xr) return;
+    xrPending.current = true;
+    setXrBusy('starting');
+    setXrEnded(false);
     setXrError(null);
     try {
       const session = await xrStore.enterAR();
-      if (!session) setXrError('ARに入れませんでした（ブラウザがARのセッションを返しませんでした）');
+      if (!session) setXrError('ARセッションを開始できませんでした。再試行するか、PC表示で続けてください。');
     } catch (err) {
-      const reason = err instanceof Error ? `${err.name} ${err.message}` : String(err);
-      setXrError(`ARに入れませんでした：${reason}`);
+      setXrError(getArError(err));
+    } finally {
+      xrPending.current = false;
+      setXrBusy(null);
     }
   };
 
@@ -271,8 +324,31 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
     <main>
       <header className="app-bar">
         <h1>{universe.name}</h1>
-        <ModeSwitcher mode={mode} support={support} onChange={changeMode} />
+        <ModeSwitcher mode={mode} support={support} busy={xrBusy !== null} onChange={changeMode} />
       </header>
+      {mode === 'xr' && (
+        <section className="ar-preparation" aria-labelledby="ar-preparation-title">
+          <h2 id="ar-preparation-title">Quest ARの準備</h2>
+          <p role="status">
+            {xrBusy === 'starting' ? 'ARを開始しています…' : xrBusy === 'ending' ? 'ARを終了しています…' :
+              xrSession ? 'ARを利用中です。' : xrEnded ? 'ARを終了しました。もう一度ARを開始するか、PC表示で続けられます。' :
+              !support.xr ? 'このブラウザーではARを利用できません。Quest のブラウザーで開き直すか、PC表示で続けてください。' :
+              device?.immersiveAr ? 'ARを利用できます。「ARをはじめる」でブラウザーの案内に従ってください。' :
+              'ARの対応を確認できませんでした。Quest のブラウザーでARの開始を試せます。'}
+          </p>
+          {xrError && <p className="xr-error" role="alert">{xrError}</p>}
+          <div className="app-bar">
+            {xrSession ? (
+              <button type="button" disabled={xrBusy !== null} onClick={endAr}>ARを終了</button>
+            ) : (
+              <button type="button" className="primary" disabled={xrBusy !== null || !support.xr} onClick={enterAr}>
+                {xrError ? 'ARを再試行' : 'ARをはじめる'}
+              </button>
+            )}
+            <button type="button" disabled={xrBusy !== null} onClick={() => changeMode('pc')}>PC表示で続ける</button>
+          </div>
+        </section>
+      )}
       <div className="app-bar">
         {placed && (
           <button type="button" onClick={() => changePlaying(!playing)}>
@@ -289,28 +365,16 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
             向きセンサーを使う
           </button>
         )}
-        {mode === 'xr' && (
-          <button type="button" className="primary" onClick={enterAr}>
-            ARで見る
-          </button>
-        )}
       </div>
-      <p role="status">
-        {mode === 'xr'
-          ? '「ARで見る」で、部屋に宇宙が浮かびます'
-          : !starPosition
-            ? mode === 'pc'
-              ? '床をクリックして、恒星を置いてください'
-              : '画面中央の照準を押して、恒星を置いてください'
-            : '恒星を配置しました。「位置をやり直す」で置き直せます。'}
-      </p>
+      {mode !== 'xr' && <p role="status">
+        {!starPosition
+          ? mode === 'pc'
+            ? '床をクリックして、恒星を置いてください'
+            : '画面中央の照準を押して、恒星を置いてください'
+          : '恒星を配置しました。「位置をやり直す」で置き直せます。'}
+      </p>}
       {cameraError && <p role="alert">{cameraError}</p>}
       {mode === 'pseudo-ar' && orientationError && <p role="status">{orientationError}</p>}
-      {xrError && (
-        <p className="xr-error" role="alert">
-          {xrError}
-        </p>
-      )}
       <DeviceInfoView info={device} mode={mode} />
       <div className={`scene ${mode === 'pseudo-ar' ? 'ar-mode' : ''}`} role="region" aria-label="宇宙の3D表示">
         {mode === 'pseudo-ar' && <video ref={videoRef} className="camera-feed" autoPlay muted playsInline />}
