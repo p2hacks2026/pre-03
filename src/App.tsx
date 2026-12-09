@@ -54,8 +54,9 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   const hands = useMemo(createHands, []);
 
   // つまんで動かした惑星の距離を、宇宙のデータにも書き戻す（モードを切り替えても残るように）
+  // 再生中は動いている宇宙をそのまま続ける。止まっている（編集中）ときは、一列に並べ直す
   const changeDistance = (id: string, distance: number) => {
-    keepSimulationOnce.current = true;
+    keepSimulationOnce.current = playing;
     setUniverse((u) => ({ ...u, bodies: u.bodies.map((b) => (b.id === id ? { ...b, distance } : b)) }));
   };
 
@@ -251,7 +252,13 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
               {mode === 'xr' && (
                 <>
                   <HandControls hands={hands} playing={playing} onPlayingChange={setPlaying} />
-                  <PinchToMove universe={universe} hands={hands} simRef={simRef} onDistanceChange={changeDistance} />
+                  <PinchToMove
+                    universe={universe}
+                    hands={hands}
+                    simRef={simRef}
+                    keepOnLine={!playing}
+                    onDistanceChange={changeDistance}
+                  />
                 </>
               )}
             </ModeView>
