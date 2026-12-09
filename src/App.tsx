@@ -34,13 +34,19 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   const { bodies } = universe;
   const nextBodyNumber = useRef(1);
 
-  // 再生の状態。止まっている間は、天体を主星から一列に並べる（initSimulation は distance だけ x 軸に置く。lineLayout と同じ並び）。
-  // 天体を足したり変えたりしたら、一列に並べ直す
   const simRef = useRef<SimulationState>(initSimulation(bodies));
-  const [playing, setPlaying] = useState(false);
-  useEffect(() => {
-    simRef.current = initSimulation(bodies);
-  }, [bodies]);
+  const [timeline, setTimeline] = useState<'editing' | 'playing' | 'paused'>('editing');
+  const editing = timeline === 'editing';
+  const playing = timeline === 'playing';
+
+  const changePlaying = (nextPlaying: boolean) => {
+    if (nextPlaying) {
+      if (editing) simRef.current = initSimulation(bodies);
+      setTimeline('playing');
+    } else if (playing) {
+      setTimeline('paused');
+    }
+  };
 
   // ---- モード ----
   const [support, setSupport] = useState<ModeSupport>({ pc: true, 'pseudo-ar': false, xr: false });
@@ -138,6 +144,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   };
 
   const resetPlacement = () => {
+    setTimeline('editing');
     setStarPosition(null);
     onStarOriginChange?.(null);
   };
@@ -182,9 +189,16 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
       </header>
       <div className="app-bar">
         {placed && (
-          <button type="button" onClick={() => setPlaying((p) => !p)}>
-            {playing ? '一時停止' : '再生'}
-          </button>
+          <>
+            <button type="button" onClick={() => changePlaying(!playing)}>
+              {playing ? '一時停止' : editing ? '再生' : '再開'}
+            </button>
+            {!editing && (
+              <button type="button" onClick={() => setTimeline('editing')}>
+                編集に戻る
+              </button>
+            )}
+          </>
         )}
         {mode !== 'xr' && starPosition && (
           <button type="button" onClick={resetPlacement}>
@@ -230,8 +244,8 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
         >
           <XR store={xrStore}>
             <ModeView mode={mode} origin={starPosition} onPlace={placeStar} orientationEnabled={orientationEnabled}>
-              <UniverseScene universe={universe} simRef={simRef} playing={playing} />
-              {mode === 'xr' && <HandControls playing={playing} onPlayingChange={setPlaying} />}
+              <UniverseScene universe={universe} simRef={simRef} editing={editing} playing={playing} />
+              {mode === 'xr' && <HandControls playing={playing} onPlayingChange={changePlaying} />}
             </ModeView>
           </XR>
         </Canvas>
@@ -241,7 +255,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
           </button>
         )}
       </div>
-      {placed && (
+      {placed && editing && (
         <BodyEditor bodies={bodies} onAdd={addBody} onRemove={removeBody} onDistanceChange={changeBodyDistance} />
       )}
     </main>
