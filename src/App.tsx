@@ -3,6 +3,7 @@ import { XR } from '@react-three/xr';
 import { useEffect, useRef, useState } from 'react';
 import type { Camera } from 'three';
 import { BodyEditor } from './BodyEditor';
+import { UniverseNameDialog } from './UniverseNameDialog';
 import { MAX_BODIES, MAX_STARS } from './config';
 import { initSimulation, type SimulationState } from './physics/simulation';
 import { sampleUniverse } from './sample';
@@ -16,7 +17,7 @@ import { HandControls } from './views/HandControls';
 import { detectDevice, modeSupportOf, onXrDeviceChange, pickInitialMode, type DeviceInfo, type ModeSupport, type ViewMode } from './views/viewMode';
 import { exitXr, xrStore } from './views/xrStore';
 
-// 宇宙の編集画面（銀河の名前とビッグバン #66 のあと）。
+// ビッグバンの後の編集・再生画面。
 // 恒星の配置（#63）・天体の追加と削除（#64）と、モードの切り替え（#6）をまとめる。
 // 宇宙のデータと再生の状態はここで持つので、モードを切り替えても消えない。
 
@@ -31,6 +32,8 @@ type AppProps = {
 
 export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   const [universe, setUniverse] = useState(initialUniverse);
+  const [editing, setEditing] = useState(true);
+  const [naming, setNaming] = useState(false);
   const { bodies } = universe;
   const nextBodyNumber = useRef(1);
 
@@ -174,19 +177,41 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   // 主星を置いたか（Quest は自動で置くので、天体があれば置いたことにする）
   const placed = mode === 'xr' ? bodies.length > 0 : starPosition !== null;
 
+  const finishEditing = () => {
+    if (!placed) return;
+    if (!universe.name.trim()) {
+      setNaming(true);
+      return;
+    }
+    setEditing(false);
+  };
+
+  const nameUniverse = (name: string) => {
+    setUniverse((current) => current.name.trim() ? current : { ...current, name });
+    setNaming(false);
+    setEditing(false);
+  };
+
+  const returnToEditing = () => {
+    setPlaying(false);
+    simRef.current = initSimulation(bodies);
+    setEditing(true);
+  };
+
   return (
     <main>
       <header className="app-bar">
-        <h1>{universe.name}</h1>
+        <h1>{universe.name || '宇宙をつくる'}</h1>
         <ModeSwitcher mode={mode} support={support} onChange={changeMode} />
       </header>
       <div className="app-bar">
-        {placed && (
+        {placed && !editing && (
           <button type="button" onClick={() => setPlaying((p) => !p)}>
             {playing ? '一時停止' : '再生'}
           </button>
         )}
-        {mode !== 'xr' && starPosition && (
+        {!editing && <button type="button" onClick={returnToEditing}>編集に戻る</button>}
+        {editing && mode !== 'xr' && starPosition && (
           <button type="button" onClick={resetPlacement}>
             位置をやり直す
           </button>
@@ -202,7 +227,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
           </button>
         )}
       </div>
-      <p role="status">
+      {(editing || !starPosition || mode === 'xr') && <p role="status">
         {mode === 'xr'
           ? '「ARで見る」で、部屋に宇宙が浮かびます'
           : !starPosition
@@ -210,7 +235,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
               ? '床をクリックして、恒星を置いてください'
               : '画面中央の照準を押して、恒星を置いてください'
             : '恒星を配置しました。「位置をやり直す」で置き直せます。'}
-      </p>
+      </p>}
       {cameraError && <p role="alert">{cameraError}</p>}
       {mode === 'pseudo-ar' && orientationError && <p role="status">{orientationError}</p>}
       {xrError && (
@@ -231,7 +256,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
           <XR store={xrStore}>
             <ModeView mode={mode} origin={starPosition} onPlace={placeStar} orientationEnabled={orientationEnabled}>
               <UniverseScene universe={universe} simRef={simRef} playing={playing} />
-              {mode === 'xr' && <HandControls playing={playing} onPlayingChange={setPlaying} />}
+              {mode === 'xr' && !editing && <HandControls playing={playing} onPlayingChange={setPlaying} />}
             </ModeView>
           </XR>
         </Canvas>
@@ -241,9 +266,11 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
           </button>
         )}
       </div>
-      {placed && (
+      {placed && editing && <>
         <BodyEditor bodies={bodies} onAdd={addBody} onRemove={removeBody} onDistanceChange={changeBodyDistance} />
-      )}
+        <button type="button" className="primary finish-editing" onClick={finishEditing}>完成</button>
+      </>}
+      {naming && <UniverseNameDialog onConfirm={nameUniverse} onCancel={() => setNaming(false)} />}
     </main>
   );
 }

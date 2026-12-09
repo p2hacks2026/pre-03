@@ -1,55 +1,42 @@
-import { type CSSProperties, type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
-import { BIG_BANG_DURATION_MS, MAX_UNIVERSE_NAME_LENGTH } from './config';
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useState } from 'react';
+import { BIG_BANG_DURATION_MS } from './config';
 import type { Universe } from './types';
 
 type StartScreen =
-  | { stage: 'name' }
+  | { stage: 'start' }
   | { stage: 'big-bang' | 'edit'; universe: Universe };
 
 export function UniverseStart({ renderEditor }: { renderEditor: (universe: Universe) => ReactNode }) {
-  const [screen, setScreen] = useState<StartScreen>({ stage: 'name' });
+  const [screen, setScreen] = useState<StartScreen>({ stage: 'start' });
   const finishBigBang = useCallback(() => {
     setScreen((current) => current.stage === 'big-bang'
       ? { stage: 'edit', universe: current.universe }
       : current);
   }, []);
 
-  const startUniverse = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const name = String(new FormData(event.currentTarget).get('galaxyName') ?? '').trim();
-    // 入力欄の maxLength に加えて、ここでも確かめる（絵文字などは maxLength では2文字に数えられることがあるため、見た目の文字数で数える）
-    if (!name || Array.from(name).length > MAX_UNIVERSE_NAME_LENGTH) return;
-
+  const startUniverse = () => {
+    const draftId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, '0'),
+    ).join('');
     const universe: Universe = {
-      id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-        byte.toString(16).padStart(2, '0'),
-      ).join(''),
-      name,
+      id: `draft-${draftId}`,
+      name: '',
       ownerId: '',
       ownerName: '',
       bodies: [],
       isPublic: false,
       createdAt: new Date().toISOString(),
     };
-    setScreen((current) => current.stage === 'name' ? { stage: 'big-bang', universe } : current);
+    setScreen((current) => current.stage === 'start' ? { stage: 'big-bang', universe } : current);
   };
 
-  if (screen.stage === 'name') {
+  if (screen.stage === 'start') {
     return (
       <main className="universe-start">
-        <form onSubmit={startUniverse}>
-          <label htmlFor="galaxy-name">銀河の名前</label>
-          <input
-            id="galaxy-name"
-            name="galaxyName"
-            required
-            pattern=".*\S.*"
-            maxLength={MAX_UNIVERSE_NAME_LENGTH}
-            aria-describedby="galaxy-name-hint"
-          />
-          <small id="galaxy-name-hint">{MAX_UNIVERSE_NAME_LENGTH}文字まで</small>
-          <button type="submit">宇宙をつくる</button>
-        </form>
+        <div>
+          <h1>My宇宙</h1>
+          <button type="button" onClick={startUniverse}>宇宙をつくる</button>
+        </div>
       </main>
     );
   }

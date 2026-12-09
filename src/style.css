@@ -28,18 +28,33 @@ h1 {
   place-items: center;
 }
 
-.universe-start form {
+.universe-start > div,
+.universe-name-dialog form {
   display: grid;
   gap: 1rem;
-  width: min(100%, 24rem);
 }
 
-.universe-start label {
-  font-size: 1.5rem;
-  font-weight: 700;
+.universe-name-dialog {
+  box-sizing: border-box;
+  width: min(calc(100% - 2rem), 26rem);
+  padding: 1.25rem;
+  border: 1px solid #52698e;
+  border-radius: 0.75rem;
+  color: inherit;
+  background: #131c31;
 }
 
-.universe-start input {
+.universe-name-dialog::backdrop {
+  background: #080c18aa;
+}
+
+.universe-name-dialog h2,
+.universe-name-dialog p,
+.universe-name-dialog .app-bar {
+  margin: 0;
+}
+
+.universe-name-dialog input {
   min-width: 0;
   border: 1px solid #52698e;
   border-radius: 0.5rem;
@@ -47,6 +62,10 @@ h1 {
   color: inherit;
   padding: 0.65rem 0.8rem;
   font: inherit;
+}
+
+.finish-editing {
+  margin-top: 0.75rem;
 }
 
 .big-bang {

@@ -15,7 +15,7 @@ export const PLACE_STAR_AR_DISTANCE_METERS = 2;
 /** 銀河の名前の長さの上限（文字）。見出しや Quest のパネル、みんなの宇宙の一覧で1行に収まる長さ */
 export const MAX_UNIVERSE_NAME_LENGTH = 20;
 
-/** 銀河の名前を決めた直後に流す演出の長さ（ミリ秒） */
+/** 新規作成を始めた直後に流す演出の長さ（ミリ秒） */
 export const BIG_BANG_DURATION_MS = 1500;
 
 /** 天体の数の上限（恒星と惑星の合計） */
