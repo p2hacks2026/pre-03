@@ -255,3 +255,51 @@ button.active {
   height: 2px;
   transform: translateY(-50%);
 }
+
+/* ---- モードの切り替え（#6）・Quest ---- */
+
+.app-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.app-bar h1 {
+  margin-right: auto;
+}
+
+.mode-switcher {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.mode-switcher button[aria-pressed='true'] {
+  background: #4169a8;
+  border-color: #79a5df;
+}
+
+.mode-switcher button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+button.primary {
+  border-color: #4f46e5;
+  background: #4f46e5;
+}
+
+.device-info {
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
+  word-break: break-all;
+}
+
+.xr-error {
+  margin: 0 0 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  background: #4c1d1d;
+  color: #fecaca;
+}
