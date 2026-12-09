@@ -12,6 +12,7 @@ import {
   PALMS_TOGETHER_METERS,
 } from '../config';
 import type { Hands, RoomPoint } from '../input/hands';
+import type { SimulationState } from '../physics/simulation';
 import type { CelestialBody, SimBody, Universe } from '../types';
 import { createLabel } from './HandControls';
 import { placeOnOrbit } from './placeOnOrbit';
@@ -25,7 +26,7 @@ import { placeOnOrbit } from './placeOnOrbit';
 type Props = {
   universe: Universe;
   hands: Hands;
-  simRef: RefObject<SimBody[]>;
+  simRef: RefObject<SimulationState>;
   /** 作っている間は true にして、ほかの手の操作（パー・グー、つまんで動かす）を止める */
   handLock: RefObject<boolean>;
   /** 天体を置いたときに呼ぶ */
@@ -157,7 +158,7 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
 
   /** 今の場所・大きさで天体を置く。表示する文を返す */
   const place = (): string => {
-    const primary = simRef.current[0];
+    const primary = simRef.current.bodies[0];
     const primaryBody = universe.bodies[0];
     if (!primary || !primaryBody) return '主星がないので置けません';
     if (universe.bodies.length >= MAX_BODIES) return `天体は${MAX_BODIES}個までです`;

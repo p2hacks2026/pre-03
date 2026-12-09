@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { fromMeters, GRAB_REACH_METERS, METERS_PER_DISTANCE, toMeters } from '../config';
 import type { Handedness, Hands } from '../input/hands';
+import type { SimulationState } from '../physics/simulation';
 import type { SimBody, Universe } from '../types';
 import { createLabel } from './HandControls';
 import { placeOnOrbit } from './placeOnOrbit';
@@ -15,7 +16,7 @@ import { placeOnOrbit } from './placeOnOrbit';
 type Props = {
   universe: Universe;
   hands: Hands;
-  simRef: RefObject<SimBody[]>;
+  simRef: RefObject<SimulationState>;
   /** 離したときに呼ぶ。編集のデータ（CelestialBody.distance）を書き換える */
   onDistanceChange: (id: string, distance: number) => void;
   /** true の間は新しくつかまない（両手で天体を作っている間 #67） */
@@ -53,7 +54,7 @@ export function PinchToMove({ universe, hands, simRef, onDistanceChange, handLoc
   };
 
   useFrame((_, delta) => {
-    const bodies = simRef.current;
+    const bodies = simRef.current.bodies;
     const primary = bodies[0];
     const reach = fromMeters(GRAB_REACH_METERS);
 

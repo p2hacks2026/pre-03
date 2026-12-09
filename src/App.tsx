@@ -2,7 +2,7 @@ import { Canvas } from '@react-three/fiber';
 import { XR } from '@react-three/xr';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createHands } from './input/hands';
-import { createInitialSimBodies } from './physics/orbit';
+import { initSimulation, type SimulationState } from './physics/simulation';
 import { sampleUniverse } from './sample';
 import type { CelestialBody, SimBody, Universe } from './types';
 import { CreateBodyGesture } from './views/CreateBodyGesture';
@@ -18,7 +18,7 @@ import { exitXr, xrStore } from './views/xrStore';
 export function App() {
   // 宇宙のデータと再生の状態は、モードより上（ここ）で持つ。モードを切り替えても消えない
   const [universe, setUniverse] = useState<Universe>(sampleUniverse);
-  const simRef = useRef<SimBody[]>(createInitialSimBodies(universe.bodies));
+  const simRef = useRef<SimulationState>(initSimulation(universe.bodies));
   const [playing, setPlaying] = useState(true);
   // 両手の状態。パー・グー（HandControls）とつまむ操作（PinchToMove）で同じものを使う
   const hands = useMemo(createHands, []);
@@ -33,7 +33,7 @@ export function App() {
   // 両手で作った天体を、宇宙のデータと再生中の計算の両方に足す
   const addBody = (body: CelestialBody, sim: SimBody) => {
     setUniverse((u) => ({ ...u, bodies: [...u.bodies, body] }));
-    simRef.current = [...simRef.current, sim];
+    simRef.current = { ...simRef.current, bodies: [...simRef.current.bodies, sim] };
   };
 
   const [support, setSupport] = useState<ModeSupport>({ pc: true, 'pseudo-ar': false, xr: false });
