@@ -24,6 +24,9 @@ export const MAX_BODIES = 10;
 /** 恒星の数の上限（仮の値。動作確認ができたら増やす。⑫） */
 export const MAX_STARS = 2;
 
+/** 惑星の数の上限（恒星とは別に数える） */
+export const MAX_PLANETS = 10;
+
 /** 主星からこの距離より遠く離れたら「飛び出し」とする */
 export const ESCAPE_DISTANCE = 20;
 
@@ -57,6 +60,21 @@ export const GESTURE_CONFIRM_SECONDS = 0.3;
 
 /** つまむ位置から、天体の表面までがこの距離（m）より近ければ、その天体をつかむ（#43） */
 export const GRAB_REACH_METERS = 0.1;
+
+/** 両手を合わせたと見なす、手のひらの真ん中どうしの距離（m）。ぴったり合わせなくてもよいように少し広め（#67） */
+export const PALMS_TOGETHER_METERS = 0.1;
+
+/** 手のひらが向かい合っていると見なす値（0〜1。手のひらの向きと、両手を結ぶ向きがどれだけそろっているか）（#67） */
+export const PALMS_FACING = 0.6;
+
+/** 両手を合わせたまま、この秒数待つと天体が出てくる（#67） */
+export const CREATE_HOLD_SECONDS = 3;
+
+/** 手を見失っても、この秒数までは取り消さない（両手を合わせると片手が隠れやすいため）（#67） */
+export const HAND_LOST_GRACE_SECONDS = 0.5;
+
+/** 両手をこの距離（m）より開いたら、つまんで天体を置ける（合わせたままの誤反応を防ぐ）（#67） */
+export const CREATE_MIN_SPREAD_METERS = 0.15;
 
 /** メートルを距離の単位に直す。手の位置など、部屋の中の位置を宇宙の距離にするときだけ使う */
 export function fromMeters(meters: number): number {
