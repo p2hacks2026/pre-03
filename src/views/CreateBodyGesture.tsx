@@ -1,4 +1,4 @@
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import {
@@ -30,8 +30,11 @@ type Props = {
   simRef: RefObject<SimulationState>;
   /** 作っている間は true にして、ほかの手の操作（パー・グー、つまんで動かす）を止める */
   handLock: RefObject<boolean>;
-  /** 天体ができたときに呼ぶ。position はできた場所（宇宙の置き場所の中の位置、m） */
-  onCreate: (body: CelestialBody, position: Vec3) => void;
+  /**
+   * 天体ができたときに呼ぶ（位置はどれも宇宙の置き場所の中の位置、m）。
+   * from：できた場所（両手の間）。view：編集しやすい場所（目の前の少し先）
+   */
+  onCreate: (body: CelestialBody, from: Vec3, view: Vec3) => void;
 };
 
 type Phase = 'idle' | 'charging' | 'growing';
@@ -46,8 +49,14 @@ const MESSAGE_SECONDS = 2;
 
 const LABEL_INTERVAL = 0.1;
 
+/** できた天体を浮かべる場所：目から前へ、下へ、右へ（m） */
+const VIEW_AHEAD = 0.55;
+const VIEW_BELOW = 0.12;
+const VIEW_RIGHT = 0.15;
+
 export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate }: Props) {
   const anchor = useRef<THREE.Group>(null);
+  const camera = useThree((s) => s.camera);
   const ring = useMemo(() => createProgressRing(), []);
   const sphere = useRef<THREE.Mesh>(null);
   const label = useMemo(() => createLabel(), []);
@@ -157,6 +166,24 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
     }
   });
 
+  /** 編集しやすい場所：目の前 VIEW_AHEAD 先の、少し下・少し右（左にパネルが出るため） */
+  const viewPosition = (): Vec3 => {
+    const a = anchor.current;
+    if (!a) return [center.current.x, center.current.y, center.current.z];
+    a.updateWorldMatrix(true, false);
+    const eye = a.worldToLocal(camera.getWorldPosition(new THREE.Vector3()));
+    const look = camera.getWorldDirection(new THREE.Vector3());
+    const forward = new THREE.Vector2(look.x, look.z);
+    if (forward.lengthSq() < 1e-6) forward.set(0, -1);
+    forward.normalize();
+    // 自分から見て右向き = (-forward.z, forward.x)
+    return [
+      eye.x + forward.x * VIEW_AHEAD - forward.y * VIEW_RIGHT,
+      eye.y - VIEW_BELOW,
+      eye.z + forward.y * VIEW_AHEAD + forward.x * VIEW_RIGHT,
+    ];
+  };
+
   /** 今の場所・大きさで天体を置く。表示する文を返す */
   const place = (): string => {
     const primary = simRef.current.bodies[0];
@@ -180,7 +207,7 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
       distance: placed.distance,
       speedRatio: 1,
     };
-    onCreate(body, [p.x, p.y, p.z]);
+    onCreate(body, [p.x, p.y, p.z], viewPosition());
     return `${body.name}ができました`;
   };
 

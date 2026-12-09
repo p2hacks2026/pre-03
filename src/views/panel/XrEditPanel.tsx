@@ -34,8 +34,11 @@ type Props = {
 const PANEL_POSITION: [number, number, number] = [-0.5, 0.05, 0.15];
 const PANEL_ROTATION_Y = 0.4;
 
-/** 下書きの中心から、パネルの中心までの横の距離（m） */
-const PANEL_BESIDE_DRAFT = 0.26;
+/**
+ * 下書きの中心から、パネルの中心までの横の距離（m）。
+ * パネルの幅の半分（0.185）＋ 下書きの見せる半径の最大（0.1）と白い網（×1.2）＋ すき間 で、大きくしてもかぶらないようにする
+ */
+const PANEL_BESIDE_DRAFT = 0.37;
 
 /** ボタン1回で変える量 */
 const RADIUS_STEP = 1.25;
@@ -104,10 +107,13 @@ export function XrEditPanel({
     }
     const eye = g.parent.worldToLocal(camera.getWorldPosition(new THREE.Vector3()));
     const [x, y, z] = draft.position;
-    const angle = Math.atan2(eye.x - x, eye.z - z); // 下書きから自分の方への向き
-    g.rotation.set(0, angle, 0);
-    // パネルの右向き（自分から見て右）は (cos, 0, -sin)。その反対（左）にずらす
-    g.position.set(x - Math.cos(angle) * PANEL_BESIDE_DRAFT, y + 0.02, z + Math.sin(angle) * PANEL_BESIDE_DRAFT);
+    const toEye = Math.atan2(eye.x - x, eye.z - z); // 下書きから自分の方への向き
+    // 自分から見て右向きは (cos, 0, -sin)。その反対（左）にずらす
+    const px = x - Math.cos(toEye) * PANEL_BESIDE_DRAFT;
+    const pz = z + Math.sin(toEye) * PANEL_BESIDE_DRAFT;
+    g.position.set(px, y + 0.02, pz);
+    // パネルそのものを自分の方へ向ける
+    g.rotation.set(0, Math.atan2(eye.x - px, eye.z - pz), 0);
   };
 
   const isDraft = !!draft && selected?.id === draft.id;

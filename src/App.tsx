@@ -41,7 +41,8 @@ export function App() {
   }, [editing, universe]);
 
   // 両手で作ったばかりの天体（下書き）。編集の間は一列に入れず、作った場所（目の前）に浮かべる
-  const [draft, setDraft] = useState<{ body: CelestialBody; position: Vec3 } | null>(null);
+  // from：できた場所（両手の間）。position：編集しやすい場所（目の前の少し先）
+  const [draft, setDraft] = useState<{ body: CelestialBody; from: Vec3; position: Vec3 } | null>(null);
   // 3Dパネルと両手の操作には、下書きも含めた一覧を見せる（数の上限も下書きを含めて数える）
   const editUniverse = useMemo<Universe>(
     () => (draft ? { ...universe, bodies: [...universe.bodies, draft.body] } : universe),
@@ -76,9 +77,9 @@ export function App() {
 
   // 両手で天体を作ったら、下書きとして目の前に浮かべ、その天体を選んで編集を始める。
   // 前の下書きが残っていたら、先に宇宙に入れる
-  const createDraft = (body: CelestialBody, position: Vec3) => {
+  const createDraft = (body: CelestialBody, from: Vec3, position: Vec3) => {
     commitDraft();
-    setDraft({ body, position });
+    setDraft({ body, from, position });
     setSelectedId(body.id);
     setEditing(true);
     setPlaying(false);
@@ -176,7 +177,7 @@ export function App() {
               {mode === 'xr' && (
                 <>
                   <HandControls hands={hands} playing={playing} onPlayingChange={changePlayingByHand} handLock={handLock} />
-                  {draft && <DraftBody body={draft.body} position={draft.position} />}
+                  {draft && <DraftBody key={draft.body.id} body={draft.body} from={draft.from} position={draft.position} />}
                   <XrEditPanel
                     universe={editUniverse}
                     simRef={simRef}
