@@ -136,6 +136,8 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
     if (xrPending.current || mode === next) return;
     if (mode === 'xr' && getXrSession() && !(await endAr())) return;
     if (next === 'pseudo-ar' && mode !== 'pseudo-ar') enableOrientation();
+    setXrEnded(false);
+    setXrError(null);
     setMode(next);
   };
 
