@@ -28,8 +28,8 @@ export type HandInfo = {
   palmCenter: RoomPoint | null;
   /** 手のひらの面に垂直な向き（長さ 1。表か裏かは左右で逆になる）。手が見えないときは null */
   palmNormal: RoomPoint | null;
-  /** 人差し指・中指・薬指・小指のまっすぐ度（1 に近いほど伸びている） */
-  straightness: number[];
+  /** 人差し指・中指・薬指・小指のまっすぐ度（1 に近いほど伸びている）。関節が取れなかった指は null */
+  straightness: (number | null)[];
 };
 
 export type Handedness = 'left' | 'right';
@@ -93,11 +93,13 @@ function normalize(a: RoomPoint): RoomPoint | null {
   return length > 0 ? { x: a.x / length, y: a.y / length, z: a.z / length } : null;
 }
 
-/** まっすぐ度：付け根から先までの直線距離 ÷ 関節をたどった長さ（伸ばすと 1 に近い） */
-function straightness(points: RoomPoint[]): number {
+/** まっすぐ度：付け根から先までの直線距離 ÷ 関節をたどった長さ（伸ばすと 1 に近い）。
+ *  関節が取れなかったときは null（0 にすると「曲がっている＝グー」と間違えるため） */
+function straightness(points: (RoomPoint | null)[]): number | null {
+  if (!points.every((p): p is RoomPoint => p !== null)) return null;
   let path = 0;
   for (let i = 1; i < points.length; i++) path += distance(points[i - 1], points[i]);
-  return path > 0 ? distance(points[0], points[points.length - 1]) / path : 0;
+  return path > 0 ? distance(points[0], points[points.length - 1]) / path : null;
 }
 
 /** 手が見えなくなったとき */
@@ -141,14 +143,16 @@ export function updateHand(state: HandState, hand: XRHand, frame: XRFrame, space
   }
 
   // パー・グー（4本の指のまっすぐ度）
-  state.straightness = FINGERS.map((finger) => {
-    const points = FINGER_JOINTS.map((j) => jointPosition(frame, hand, `${finger}-${j}` as XRHandJoint, space));
-    return points.every((p) => p !== null) ? straightness(points as RoomPoint[]) : 0;
-  });
+  // 関節が取れなかった指は null。1本でも null ならパー・グーとは決めない
+  state.straightness = FINGERS.map((finger) =>
+    straightness(FINGER_JOINTS.map((j) => jointPosition(frame, hand, `${finger}-${j}` as XRHandJoint, space))),
+  );
+  const s = state.straightness;
+  const allKnown = s.every((v) => v !== null);
   let raw: HandGesture = 'none';
-  if (state.pinching && state.straightness[0] > 0.5) raw = 'pinch';
-  else if (state.straightness.every((s) => s > OPEN_STRAIGHTNESS)) raw = 'open';
-  else if (state.straightness.every((s) => s < FIST_STRAIGHTNESS)) raw = 'fist';
+  if (state.pinching && s[0] !== null && s[0] > 0.5) raw = 'pinch';
+  else if (allKnown && s.every((v) => v! > OPEN_STRAIGHTNESS)) raw = 'open';
+  else if (allKnown && s.every((v) => v! < FIST_STRAIGHTNESS)) raw = 'fist';
 
   // 同じ形が続いたら確定
   if (raw === state.raw) state.rawSeconds += seconds;
