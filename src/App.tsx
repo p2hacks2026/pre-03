@@ -3,9 +3,13 @@ import { XR } from '@react-three/xr';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Camera } from 'three';
 import { BodyEditor } from './BodyEditor';
+import { BodyPresetPicker } from './BodyPresetPicker';
 import { MAX_BODIES, MAX_STARS } from './config';
+import { canAddBody } from './core/bodyEdits';
 import { createHands, type HandLockOwner } from './input/hands';
+import { PcSessionControls, type PcSession } from './PcSessionControls';
 import { initSimulation, type SimulationState } from './physics/simulation';
+import { appendPresetBody, createPresetBody } from './presets';
 import { sampleUniverse } from './sample';
 import type { BodyKind, CelestialBody, Universe, Vec3 } from './types';
 import { CreateBodyGesture } from './views/CreateBodyGesture';
@@ -43,12 +47,16 @@ function getArError(error: unknown): string {
 
 type AppProps = {
   initialUniverse: Universe;
+  initialViewMode?: ViewMode;
+  pcSession?: PcSession;
   /** 部屋の中での原点（メートル）。配置を解除したときは null。 */
   onStarOriginChange?: (position: Vec3 | null) => void;
 };
 
-export function App({ initialUniverse, onStarOriginChange }: AppProps) {
+export function App({ initialUniverse, initialViewMode, pcSession, onStarOriginChange }: AppProps) {
   const [universe, setUniverse] = useState(initialUniverse);
+  const [pcStage, setPcStage] = useState(pcSession?.startAt ?? 'place');
+  const [choosingPreset, setChoosingPreset] = useState(false);
   const { bodies } = universe;
   const nextBodyNumber = useRef(1);
 
@@ -159,7 +167,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   }), []);
 
   // ---- 恒星の配置（PC・スマホ）----
-  const [starPosition, setStarPosition] = useState<Vec3 | null>(null);
+  const [starPosition, setStarPosition] = useState<Vec3 | null>(pcSession && pcSession.startAt !== 'place' ? [0, 0, 0] : null);
   const [cameraError, setCameraError] = useState('');
   const [orientationEnabled, setOrientationEnabled] = useState(false);
   const [orientationError, setOrientationError] = useState('');
@@ -172,9 +180,11 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
     let cancelled = false;
     detectDevice().then((d) => {
       if (cancelled) return;
-      const initial = pickInitialMode(d);
+      const available = modeSupportOf(d);
+      const requestedMode = pcSession ? 'pc' : initialViewMode;
+      const initial = requestedMode && available[requestedMode] ? requestedMode : pickInitialMode(d);
       setDevice(d);
-      setSupport(modeSupportOf(d));
+      setSupport(available);
       setMode(initial);
       // 許可のいらない端末（Android など）は、そのまま向きセンサーを使う。iPhone はボタンを押してから
       if (initial === 'pseudo-ar' && !needsOrientationPermission()) requestOrientation().then(setOrientationEnabled);
@@ -276,6 +286,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   const placeStar = (position: Vec3) => {
     addPrimaryStarIfEmpty();
     setStarPosition(position);
+    if (pcSession && pcStage === 'place') setPcStage('edit');
     onStarOriginChange?.(position);
   };
 
@@ -285,6 +296,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
 
   const resetPlacement = () => {
     setStarPosition(null);
+    if (pcSession) setPcStage('place');
     onStarOriginChange?.(null);
   };
 
@@ -319,11 +331,12 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
 
   // 主星を置いたか（Quest は自動で置くので、天体があれば置いたことにする）
   const placed = mode === 'xr' ? bodies.length > 0 : starPosition !== null;
+  const inPcFlow = Boolean(pcSession && mode === 'pc');
 
   return (
     <main>
       <header className="app-bar">
-        <h1>{universe.name}</h1>
+        <h1>{universe.name || (pcStage === 'place' ? '恒星を配置する' : '宇宙をつくる')}</h1>
         <ModeSwitcher mode={mode} support={support} busy={xrBusy !== null} onChange={changeMode} />
       </header>
       {mode === 'xr' && (
@@ -350,12 +363,12 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
         </section>
       )}
       <div className="app-bar">
-        {placed && (
+        {placed && (!inPcFlow || pcStage === 'play') && (
           <button type="button" onClick={() => changePlaying(!playing)}>
             {playing ? '一時停止' : '再生'}
           </button>
         )}
-        {mode !== 'xr' && starPosition && (
+        {mode !== 'xr' && starPosition && (!inPcFlow || pcStage !== 'play') && (
           <button type="button" onClick={resetPlacement}>
             位置をやり直す
           </button>
@@ -366,7 +379,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
           </button>
         )}
       </div>
-      {mode !== 'xr' && <p role="status">
+      {mode !== 'xr' && (!inPcFlow || pcStage !== 'play' || !placed) && <p role="status">
         {!starPosition
           ? mode === 'pc'
             ? '床をクリックして、恒星を置いてください'
@@ -440,8 +453,31 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
           </button>
         )}
       </div>
-      {placed && (
+      {placed && (!inPcFlow || pcStage === 'edit') && (
         <BodyEditor bodies={bodies} onAdd={addBody} onRemove={removeBody} onDistanceChange={changeBodyDistance} />
+      )}
+      {inPcFlow && pcStage === 'edit' && placed && (
+        <button type="button" disabled={!canAddBody(bodies, 'star') && !canAddBody(bodies, 'planet')}
+          onClick={() => setChoosingPreset(true)}>＋ 既存の天体を追加</button>
+      )}
+      {inPcFlow && choosingPreset && (
+        <BodyPresetPicker primary={false} canAdd={(kind) => canAddBody(bodies, kind)} onCancel={() => setChoosingPreset(false)}
+          onConfirm={(preset) => {
+            const body = createPresetBody(preset);
+            updateBodies((current) => appendPresetBody(current, body));
+            setChoosingPreset(false);
+          }} />
+      )}
+      {pcSession && (
+        <div hidden={!inPcFlow}>
+          <PcSessionControls session={pcSession} stage={pcStage} universe={universe} onRestoreSaved={setUniverse}
+            onName={(name) => setUniverse((current) => ({ ...current, name }))} onPlay={() => setPcStage('play')}
+            onEdit={() => {
+              changePlaying(false);
+              simRef.current = initSimulation(bodies);
+              setPcStage('edit');
+            }} />
+        </div>
       )}
     </main>
   );
