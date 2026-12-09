@@ -9,7 +9,8 @@ import type { BodyPattern, CelestialBody, Universe, Vec3 } from '../../types';
 import { PanelButton, PanelText } from './PanelParts';
 
 // No.51（#56）Quest の中で天体を作る・編集する3Dパネル。Quest のモード（xr）のときだけ、宇宙の左に置く。
-// 天体の選択・特徴の表示・追加と削除・色・柄・大きさ・重さ・距離の変更・？ヘルプ。
+// 天体の選択・特徴の表示・追加と削除・色・柄・重さ・距離の変更・？ヘルプ。
+// 大きさはパネルではなく、両手のL字の枠で変える（FrameToResize）。
 // 編集の間は再生を止めて、天体を一列に並べる（App が受け持つ）。速さの変更は再生中の操作（#44 弾く）で行う。
 // 両手で作ったばかりの天体（下書き）があるときは、パネルをその左隣に、自分の方へ向けて出す。
 
@@ -41,7 +42,6 @@ const PANEL_ROTATION_Y = 0.4;
 const PANEL_BESIDE_DRAFT = 0.37;
 
 /** ボタン1回で変える量 */
-const RADIUS_STEP = 1.25;
 const MASS_STEP = 2;
 const DISTANCE_STEP = 0.25;
 
@@ -49,7 +49,8 @@ const PATTERNS: BodyPattern[] = ['none', 'stripe', 'spot'];
 
 const HELP_LINES = [
   '◀ ▶ で天体を選ぶ',
-  '色・柄・大きさ・重さ・距離をボタンで変える',
+  '色・柄・重さ・距離をボタンで変える',
+  '両手のL字で枠を作って天体を入れ、広げ狭めて大きさを変え、つまんで決める',
   '＋で天体を足す（10個まで・恒星は2個まで）',
   '両手を合わせて3秒 → 開く → つまむ でも作れる',
   '惑星をつまんで動かすと、距離が変わる',
@@ -196,9 +197,8 @@ export function XrEditPanel({
                     />
                   ))}
 
-                  {/* 大きさ・重さ */}
-                  <Stepper y={-0.06} x={-0.09} label="大きさ" onMinus={() => change({ radius: selected.radius / RADIUS_STEP })} onPlus={() => change({ radius: selected.radius * RADIUS_STEP })} />
-                  <Stepper y={-0.06} x={0.085} label="重さ" onMinus={() => change({ mass: selected.mass / MASS_STEP })} onPlus={() => change({ mass: selected.mass * MASS_STEP })} />
+                  {/* 重さ（大きさは、両手のL字の枠で変える。FrameToResize） */}
+                  <Stepper y={-0.06} x={-0.09} label="重さ" onMinus={() => change({ mass: selected.mass / MASS_STEP })} onPlus={() => change({ mass: selected.mass * MASS_STEP })} />
 
                   {/* 距離（主星は動かせない） */}
                   <Stepper

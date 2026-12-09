@@ -4,11 +4,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Camera } from 'three';
 import { BodyEditor } from './BodyEditor';
 import { MAX_BODIES, MAX_STARS } from './config';
-import { createHands } from './input/hands';
+import { createHands, type HandLockOwner } from './input/hands';
 import { initSimulation, type SimulationState } from './physics/simulation';
 import { sampleUniverse } from './sample';
 import type { BodyKind, CelestialBody, Universe, Vec3 } from './types';
 import { CreateBodyGesture } from './views/CreateBodyGesture';
+import { FrameToResize } from './views/FrameToResize';
 import { DeviceInfoView } from './views/DeviceInfoView';
 import { ModeSwitcher } from './views/ModeSwitcher';
 import { DraftBody } from './views/DraftBody';
@@ -55,8 +56,8 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
 
   // 両手の状態。パー・グー（HandControls）とつまむ操作（PinchToMove）で同じものを使う
   const hands = useMemo(createHands, []);
-  // 両手で天体を作っている間は true。ほかの手の操作を止める
-  const handLock = useRef(false);
+  // 今どの操作が手を使っているか（両手で作る・枠で大きさを変える）。使っている間は、ほかの手の操作を止める
+  const handLock = useRef<HandLockOwner | null>(null);
 
   // つまんで動かした惑星の距離を、宇宙のデータにも書き戻す（モードを切り替えても残るように）
   const changeDistance = (id: string, distance: number) => {
@@ -344,6 +345,16 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
                     onCommitDraft={commitDraft}
                   />
                   <CreateBodyGesture universe={editUniverse} hands={hands} simRef={simRef} handLock={handLock} onCreate={createDraft} />
+                  <FrameToResize
+                    universe={editUniverse}
+                    hands={hands}
+                    simRef={simRef}
+                    handLock={handLock}
+                    editing={editing}
+                    draft={draft && { id: draft.body.id, position: draft.position }}
+                    onSelect={setSelectedId}
+                    onBodiesChange={changeBodies}
+                  />
                   <PinchToMove
                     universe={universe}
                     hands={hands}

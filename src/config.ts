@@ -76,6 +76,17 @@ export const CREATE_MIN_SPREAD_METERS = 0.15;
 /** Quest で主星をつまんで宇宙の高さを変えるときの範囲（床からの m） */
 export const XR_HEIGHT_RANGE_METERS = { min: 0.4, max: 2.0 } as const;
 
+// 両手のL字の枠で天体の大きさを変える（#56）
+
+/** L字の親指のまっすぐ度がこれより大きければ、親指を伸ばしている */
+export const L_THUMB_STRAIGHTNESS = 0.85;
+
+/** 親指と人差し指の向きのそろい具合（cos）がこれより小さければ、L字に開いている（0.7 ≒ 45度以上） */
+export const L_MAX_THUMB_INDEX_COS = 0.7;
+
+/** つまんで大きさを決めるとき、この秒数前の大きさを使う（つまむ途中で枠が崩れて大きさが変わるため） */
+export const FRAME_CONFIRM_LOOKBACK_SECONDS = 0.25;
+
 /** メートルを距離の単位に直す。手の位置など、部屋の中の位置を宇宙の距離にするときだけ使う */
 export function fromMeters(meters: number): number {
   return meters / METERS_PER_DISTANCE;

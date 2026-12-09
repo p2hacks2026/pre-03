@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
-import { GESTURE_LABEL, loseHand, updateHand, type HandGesture, type Handedness, type Hands } from '../input/hands';
+import { GESTURE_LABEL, loseHand, updateHand, type HandGesture, type Handedness, type HandLockOwner, type Hands } from '../input/hands';
 
 // No.42（#45）パーで再生・グーで一時停止。Quest のモード（xr）のときだけ置く。
 // 宇宙の上に、今の手の形と再生の状態を出す板を浮かべる（AR の中では HTML が見えないため）。
@@ -12,7 +12,7 @@ type Props = {
   playing: boolean;
   onPlayingChange: (playing: boolean) => void;
   /** true の間はパー・グーで再生・一時停止しない（両手で天体を作っている間は手を開くため #67） */
-  handLock: RefObject<boolean>;
+  handLock: RefObject<HandLockOwner | null>;
 };
 
 const SIDES: Handedness[] = ['left', 'right'];

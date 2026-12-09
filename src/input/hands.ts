@@ -5,6 +5,8 @@
 import {
   FIST_STRAIGHTNESS,
   GESTURE_CONFIRM_SECONDS,
+  L_MAX_THUMB_INDEX_COS,
+  L_THUMB_STRAIGHTNESS,
   OPEN_STRAIGHTNESS,
   PINCH_OFF_METERS,
   PINCH_ON_METERS,
@@ -30,9 +32,17 @@ export type HandInfo = {
   palmNormal: RoomPoint | null;
   /** 人差し指・中指・薬指・小指のまっすぐ度（1 に近いほど伸びている）。関節が取れなかった指は null */
   straightness: (number | null)[];
+  /** 親指と人差し指でL字を作っているとき、その角（親指と人差し指の付け根の間）の位置。L字でなければ null */
+  lCorner: RoomPoint | null;
 };
 
 export type Handedness = 'left' | 'right';
+
+/**
+ * 今どの操作が手を使っているか（両手で作る・枠で大きさを変える）。null ならだれも使っていない。
+ * 使っている間は、ほかの操作（パー・グー、つまんで動かす、もう一方の操作）は反応しない
+ */
+export type HandLockOwner = 'create' | 'resize';
 
 /** 判定の途中の値も持つ片手の状態 */
 export type HandState = HandInfo & {
@@ -63,6 +73,7 @@ export function createHandState(): HandState {
     palmCenter: null,
     palmNormal: null,
     straightness: [],
+    lCorner: null,
     pinching: false,
     raw: 'none',
     rawSeconds: 0,
@@ -109,6 +120,7 @@ export function loseHand(state: HandState) {
   state.pinchPoint = null;
   state.palmCenter = null;
   state.palmNormal = null;
+  state.lCorner = null;
   state.gesture = 'none';
   state.raw = 'none';
   state.rawSeconds = 0;
@@ -153,6 +165,29 @@ export function updateHand(state: HandState, hand: XRHand, frame: XRFrame, space
   if (state.pinching && s[0] !== null && s[0] > 0.5) raw = 'pinch';
   else if (allKnown && s.every((v) => v! > OPEN_STRAIGHTNESS)) raw = 'open';
   else if (allKnown && s.every((v) => v! < FIST_STRAIGHTNESS)) raw = 'fist';
+
+  // L字：人差し指と親指を伸ばして開き、中指・薬指・小指は曲げている
+  state.lCorner = null;
+  const thumbBase = jointPosition(frame, hand, 'thumb-phalanx-proximal', space);
+  const thumbMid = jointPosition(frame, hand, 'thumb-phalanx-distal', space);
+  const thumbStraight = straightness([thumbBase, thumbMid, thumb]);
+  if (
+    !state.pinching &&
+    allKnown &&
+    s[0]! > OPEN_STRAIGHTNESS &&
+    s.slice(1).every((v) => v! < FIST_STRAIGHTNESS) &&
+    thumbStraight !== null &&
+    thumbStraight > L_THUMB_STRAIGHTNESS &&
+    thumbBase &&
+    indexBase
+  ) {
+    const thumbDir = normalize(sub(thumb, thumbBase));
+    const indexDir = normalize(sub(index, indexBase));
+    const cos = thumbDir && indexDir ? thumbDir.x * indexDir.x + thumbDir.y * indexDir.y + thumbDir.z * indexDir.z : 1;
+    if (cos < L_MAX_THUMB_INDEX_COS) {
+      state.lCorner = { x: (thumbBase.x + indexBase.x) / 2, y: (thumbBase.y + indexBase.y) / 2, z: (thumbBase.z + indexBase.z) / 2 };
+    }
+  }
 
   // 同じ形が続いたら確定
   if (raw === state.raw) state.rawSeconds += seconds;

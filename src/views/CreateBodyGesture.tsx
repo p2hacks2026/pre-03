@@ -11,7 +11,7 @@ import {
   PALMS_FACING,
   PALMS_TOGETHER_METERS,
 } from '../config';
-import type { Hands, RoomPoint } from '../input/hands';
+import type { HandLockOwner, Hands, RoomPoint } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
 import type { CelestialBody, Universe, Vec3 } from '../types';
 import { createLabel } from './HandControls';
@@ -29,7 +29,7 @@ type Props = {
   hands: Hands;
   simRef: RefObject<SimulationState>;
   /** 作っている間は true にして、ほかの手の操作（パー・グー、つまんで動かす）を止める */
-  handLock: RefObject<boolean>;
+  handLock: RefObject<HandLockOwner | null>;
   /**
    * 天体ができたときに呼ぶ（位置はどれも宇宙の置き場所の中の位置、m）。
    * from：できた場所（両手の間）。view：編集しやすい場所（目の前の少し先）
@@ -101,7 +101,8 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
     }
 
     if (phase.current === 'idle') {
-      if (a && b && palmsTogether(a, b, left.palmNormal, right.palmNormal)) {
+      // ほかの操作（枠で大きさを変える）が手を使っている間は始めない
+      if (!handLock.current && a && b && palmsTogether(a, b, left.palmNormal, right.palmNormal)) {
         phase.current = 'charging';
         progress.current = 0;
         lostSeconds.current = 0;
@@ -132,7 +133,9 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
         }
       }
     }
-    handLock.current = phase.current !== 'idle';
+    // 作っている間は手を使っていることにする。外すのは自分が立てたときだけ（ほかの操作のロックは消さない）
+    if (phase.current !== 'idle') handLock.current = 'create';
+    else if (handLock.current === 'create') handLock.current = null;
 
     // 輪（手を合わせている間）と、白い天体（開いている間）
     ring.mesh.visible = phase.current === 'charging';

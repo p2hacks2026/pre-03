@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { fromMeters, GRAB_REACH_METERS, METERS_PER_DISTANCE, toMeters, XR_HEIGHT_RANGE_METERS } from '../config';
-import type { Handedness, Hands } from '../input/hands';
+import type { HandLockOwner, Handedness, Hands } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
 import type { SimBody, Universe } from '../types';
 import { createLabel } from './HandControls';
@@ -21,7 +21,7 @@ type Props = {
   /** 離したときに呼ぶ。編集のデータ（CelestialBody.distance）を書き換える */
   onDistanceChange: (id: string, distance: number) => void;
   /** true の間は新しくつかまない（両手で天体を作っている間 #67） */
-  handLock: RefObject<boolean>;
+  handLock: RefObject<HandLockOwner | null>;
   /** 宇宙を置く高さ（m）。主星をつかんで動かすと書き換える */
   universeHeight: RefObject<number>;
 };
