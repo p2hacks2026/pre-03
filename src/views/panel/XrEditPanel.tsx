@@ -16,6 +16,9 @@ type Props = {
   universe: Universe;
   simRef: RefObject<SimulationState>;
   editing: boolean;
+  /** 選んでいる天体（両手で天体を作ったときは、その天体が選ばれた状態で開く） */
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
   /** 「止めて編集する」で true、「再生」で false */
   onEditingChange: (editing: boolean) => void;
   /** 天体の一覧を変える。今の一覧を受け取って新しい一覧を返す関数を渡す */
@@ -39,12 +42,12 @@ const HELP_LINES = [
   '＋で天体を足す（10個まで・恒星は2個まで）',
   '両手を合わせて3秒 → 開く → つまむ でも作れる',
   '惑星をつまんで動かすと、距離が変わる',
-  '▶ 再生 で動き出す（パーで再生・グーで止める）',
+  '主星をつまんで上下に動かすと、宇宙の高さが変わる',
+  '▶ 再生 で動き出す（編集中はパー・グーは効かない）',
   'ボタンは人差し指で押す。もう一度 ？ で閉じる',
 ];
 
-export function XrEditPanel({ universe, simRef, editing, onEditingChange, onBodiesChange }: Props) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+export function XrEditPanel({ universe, simRef, editing, selectedId, onSelect: setSelectedId, onEditingChange, onBodiesChange }: Props) {
   const [showHelp, setShowHelp] = useState(false);
   const marker = useRef<THREE.Mesh>(null);
 

@@ -7,7 +7,7 @@ import { sampleUniverse } from './sample';
 import type { CelestialBody, SimBody, Universe } from './types';
 import { CreateBodyGesture } from './views/CreateBodyGesture';
 import { ModeSwitcher } from './views/ModeSwitcher';
-import { ModeView } from './views/ModeViews';
+import { ModeView, XR_DEFAULT_HEIGHT } from './views/ModeViews';
 import { UniverseScene } from './views/UniverseScene';
 import { DeviceInfoView } from './views/DeviceInfoView';
 import { HandControls } from './views/HandControls';
@@ -31,14 +31,10 @@ export function App() {
     setUniverse((u) => ({ ...u, bodies: u.bodies.map((b) => (b.id === id ? { ...b, distance } : b)) }));
   };
 
-  // 両手で作った天体を、宇宙のデータと再生中の計算の両方に足す
-  const addBody = (body: CelestialBody, sim: SimBody) => {
-    setUniverse((u) => ({ ...u, bodies: [...u.bodies, body] }));
-    simRef.current = { ...simRef.current, bodies: [...simRef.current.bodies, sim] };
-  };
-
   // 編集の間（3Dパネル #56）は再生を止めて、天体を一列に並べる。編集で何か変えたら、並べ直す
   const [editing, setEditing] = useState(false);
+  // 3Dパネルで選んでいる天体
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   useEffect(() => {
     if (editing) simRef.current = initSimulation(universe.bodies);
   }, [editing, universe]);
@@ -46,11 +42,26 @@ export function App() {
     setEditing(next);
     setPlaying(!next);
   };
-  // 再生を始めたら、編集は終わり（パーで再生・上の「再生」ボタンのどちらでも）
+  // 上の「再生」ボタン（PC・スマホ）で再生を始めたら、編集は終わり
   const changePlaying = (next: boolean) => {
     if (next) setEditing(false);
     setPlaying(next);
   };
+  // パー・グー：編集の間は反応しない（編集を終えるのは3Dパネルの「▶ 再生」だけ）
+  const changePlayingByHand = (next: boolean) => {
+    if (!editing) setPlaying(next);
+  };
+
+  // 両手で作った天体を、宇宙のデータと再生中の計算の両方に足し、その天体を選んで編集を始める
+  const addBody = (body: CelestialBody, sim: SimBody) => {
+    setUniverse((u) => ({ ...u, bodies: [...u.bodies, body] }));
+    simRef.current = { ...simRef.current, bodies: [...simRef.current.bodies, sim] };
+    setSelectedId(body.id);
+    changeEditing(true);
+  };
+
+  // Quest で宇宙を置く高さ（m）。主星をつまんで上下に動かすと変わる。モードを切り替えても残す
+  const universeHeight = useRef(XR_DEFAULT_HEIGHT);
   const changeBodies = (change: (bodies: CelestialBody[]) => CelestialBody[]) => {
     setUniverse((u) => ({ ...u, bodies: change(u.bodies) }));
   };
@@ -126,15 +137,17 @@ export function App() {
           fallback={<p>3D表示にはWebGL対応のブラウザが必要です。</p>}
         >
           <XR store={xrStore}>
-            <ModeView mode={mode}>
+            <ModeView mode={mode} xrHeight={universeHeight}>
               <UniverseScene universe={universe} simRef={simRef} playing={playing} />
               {mode === 'xr' && (
                 <>
-                  <HandControls hands={hands} playing={playing} onPlayingChange={changePlaying} handLock={handLock} />
+                  <HandControls hands={hands} playing={playing} onPlayingChange={changePlayingByHand} handLock={handLock} />
                   <XrEditPanel
                     universe={universe}
                     simRef={simRef}
                     editing={editing}
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
                     onEditingChange={changeEditing}
                     onBodiesChange={changeBodies}
                   />
@@ -145,6 +158,7 @@ export function App() {
                     simRef={simRef}
                     onDistanceChange={changeDistance}
                     handLock={handLock}
+                    universeHeight={universeHeight}
                   />
                 </>
               )}

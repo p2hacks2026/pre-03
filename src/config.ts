@@ -64,6 +64,9 @@ export const HAND_LOST_GRACE_SECONDS = 0.5;
 /** 両手をこの距離（m）より開いたら、つまんで天体を置ける（合わせたままの誤反応を防ぐ）（#67） */
 export const CREATE_MIN_SPREAD_METERS = 0.15;
 
+/** Quest で主星をつまんで宇宙の高さを変えるときの範囲（床からの m） */
+export const XR_HEIGHT_RANGE_METERS = { min: 0.4, max: 2.0 } as const;
+
 /** メートルを距離の単位に直す。手の位置など、部屋の中の位置を宇宙の距離にするときだけ使う */
 export function fromMeters(meters: number): number {
   return meters / METERS_PER_DISTANCE;
