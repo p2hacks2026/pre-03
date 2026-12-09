@@ -12,6 +12,9 @@ export const METERS_PER_DISTANCE = 0.5;
 /** 疑似ARで画面中央の照準が示す主星の距離（メートル） */
 export const PLACE_STAR_AR_DISTANCE_METERS = 2;
 
+/** 銀河の名前の長さの上限（文字）。見出しや Quest のパネル、みんなの宇宙の一覧で1行に収まる長さ */
+export const MAX_UNIVERSE_NAME_LENGTH = 20;
+
 /** 銀河の名前を決めた直後に流す演出の長さ（ミリ秒） */
 export const BIG_BANG_DURATION_MS = 1500;
 
