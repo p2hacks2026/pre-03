@@ -1,9 +1,9 @@
 import { Canvas } from '@react-three/fiber';
 import { XR } from '@react-three/xr';
 import { useEffect, useRef, useState } from 'react';
-import { createInitialSimBodies } from './physics/orbit';
+import { initSimulation, type SimulationState } from './physics/simulation';
 import { sampleUniverse } from './sample';
-import type { SimBody, Universe } from './types';
+import type { Universe } from './types';
 import { ModeSwitcher } from './views/ModeSwitcher';
 import { ModeView } from './views/ModeViews';
 import { UniverseScene } from './views/UniverseScene';
@@ -15,7 +15,7 @@ import { exitXr, xrStore } from './views/xrStore';
 export function App() {
   // 宇宙のデータと再生の状態は、モードより上（ここ）で持つ。モードを切り替えても消えない
   const [universe] = useState<Universe>(sampleUniverse);
-  const simRef = useRef<SimBody[]>(createInitialSimBodies(universe.bodies));
+  const simRef = useRef<SimulationState>(initSimulation(universe.bodies));
   const [playing, setPlaying] = useState(true);
 
   const [support, setSupport] = useState<ModeSupport>({ pc: true, 'pseudo-ar': false, xr: false });
