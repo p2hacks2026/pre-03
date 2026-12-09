@@ -12,6 +12,7 @@ import { ModeSwitcher } from './views/ModeSwitcher';
 import { ModeView } from './views/ModeViews';
 import { getArStarPosition, needsOrientationPermission, requestOrientation, useCameraFeed } from './views/pseudoAr';
 import { UniverseScene } from './views/UniverseScene';
+import { HandControls } from './views/HandControls';
 import { detectDevice, modeSupportOf, onXrDeviceChange, pickInitialMode, type DeviceInfo, type ModeSupport, type ViewMode } from './views/viewMode';
 import { exitXr, xrStore } from './views/xrStore';
 
@@ -230,6 +231,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
           <XR store={xrStore}>
             <ModeView mode={mode} origin={starPosition} onPlace={placeStar} orientationEnabled={orientationEnabled}>
               <UniverseScene universe={universe} simRef={simRef} playing={playing} />
+              {mode === 'xr' && <HandControls playing={playing} onPlayingChange={setPlaying} />}
             </ModeView>
           </XR>
         </Canvas>

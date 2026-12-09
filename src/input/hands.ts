@@ -1,0 +1,115 @@
+// No.39（#42）手の認識。Quest のハンドトラッキング（WebXR）から、手の形と指先の位置を取る。
+// WebXR は片手25個の関節の3Dの位置（m）をくれるので、指のまっすぐ度と指先の距離で判定する。
+// 試作 prototype/quest/src/hands.js を移したもの。
+
+import {
+  FIST_STRAIGHTNESS,
+  GESTURE_CONFIRM_SECONDS,
+  OPEN_STRAIGHTNESS,
+  PINCH_OFF_METERS,
+  PINCH_ON_METERS,
+} from '../config';
+
+/** 手の形 */
+export type HandGesture = 'pinch' | 'open' | 'fist' | 'none';
+
+/** 部屋の中の位置（m） */
+export type RoomPoint = { x: number; y: number; z: number };
+
+/** 片手の状態。ほかの Issue（#43〜#45、#56）にはこれを渡す */
+export type HandInfo = {
+  /** 手が見えているか */
+  visible: boolean;
+  /** 確定した手の形（同じ形が GESTURE_CONFIRM_SECONDS 続いたもの） */
+  gesture: HandGesture;
+  /** 親指と人差し指の先の真ん中（つまむ位置）。手が見えないときは null */
+  pinchPoint: RoomPoint | null;
+  /** 人差し指・中指・薬指・小指のまっすぐ度（1 に近いほど伸びている）。関節が取れなかった指は null */
+  straightness: (number | null)[];
+};
+
+export type Handedness = 'left' | 'right';
+
+/** 判定の途中の値も持つ片手の状態 */
+export type HandState = HandInfo & {
+  pinching: boolean;
+  /** 今のフレームの手の形（確定前） */
+  raw: HandGesture;
+  /** raw が続いている秒数 */
+  rawSeconds: number;
+};
+
+export const GESTURE_LABEL: Record<HandGesture, string> = { pinch: 'つまむ', open: 'パー', fist: 'グー', none: '—' };
+
+const FINGERS = ['index-finger', 'middle-finger', 'ring-finger', 'pinky-finger'] as const;
+const FINGER_JOINTS = ['phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip'] as const;
+
+export function createHandState(): HandState {
+  return { visible: false, gesture: 'none', pinchPoint: null, straightness: [], pinching: false, raw: 'none', rawSeconds: 0 };
+}
+
+function jointPosition(frame: XRFrame, hand: XRHand, name: XRHandJoint, space: XRReferenceSpace): RoomPoint | null {
+  const joint = hand.get(name);
+  if (!joint) return null;
+  const pose = frame.getJointPose?.(joint, space);
+  return pose ? pose.transform.position : null;
+}
+
+function distance(a: RoomPoint, b: RoomPoint): number {
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+
+/** まっすぐ度：付け根から先までの直線距離 ÷ 関節をたどった長さ（伸ばすと 1 に近い）。
+ *  関節が取れなかったときは null（0 にすると「曲がっている＝グー」と間違えるため） */
+function straightness(points: (RoomPoint | null)[]): number | null {
+  if (!points.every((p): p is RoomPoint => p !== null)) return null;
+  let path = 0;
+  for (let i = 1; i < points.length; i++) path += distance(points[i - 1], points[i]);
+  return path > 0 ? distance(points[0], points[points.length - 1]) / path : null;
+}
+
+/** 手が見えなくなったとき */
+export function loseHand(state: HandState) {
+  state.visible = false;
+  state.pinching = false;
+  state.pinchPoint = null;
+  state.gesture = 'none';
+  state.raw = 'none';
+  state.rawSeconds = 0;
+}
+
+/** 1フレームぶん判定して state を書き換える。seconds は前のフレームからの秒数 */
+export function updateHand(state: HandState, hand: XRHand, frame: XRFrame, space: XRReferenceSpace, seconds: number) {
+  const thumb = jointPosition(frame, hand, 'thumb-tip', space);
+  const index = jointPosition(frame, hand, 'index-finger-tip', space);
+  if (!thumb || !index) {
+    loseHand(state);
+    return;
+  }
+  state.visible = true;
+
+  // つまむ（近づいたら ON、少し離れるまで OFF にしない）
+  const gap = distance(thumb, index);
+  state.pinching = state.pinching ? gap < PINCH_OFF_METERS : gap < PINCH_ON_METERS;
+  state.pinchPoint = { x: (thumb.x + index.x) / 2, y: (thumb.y + index.y) / 2, z: (thumb.z + index.z) / 2 };
+
+  // パー・グー（4本の指のまっすぐ度）
+  // 関節が取れなかった指は null。1本でも null ならパー・グーとは決めない
+  state.straightness = FINGERS.map((finger) =>
+    straightness(FINGER_JOINTS.map((j) => jointPosition(frame, hand, `${finger}-${j}` as XRHandJoint, space))),
+  );
+  const s = state.straightness;
+  const allKnown = s.every((v) => v !== null);
+  let raw: HandGesture = 'none';
+  if (state.pinching && s[0] !== null && s[0] > 0.5) raw = 'pinch';
+  else if (allKnown && s.every((v) => v! > OPEN_STRAIGHTNESS)) raw = 'open';
+  else if (allKnown && s.every((v) => v! < FIST_STRAIGHTNESS)) raw = 'fist';
+
+  // 同じ形が続いたら確定
+  if (raw === state.raw) state.rawSeconds += seconds;
+  else {
+    state.raw = raw;
+    state.rawSeconds = 0;
+  }
+  if (state.rawSeconds >= GESTURE_CONFIRM_SECONDS) state.gesture = raw;
+}

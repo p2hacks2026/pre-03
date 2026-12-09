@@ -37,3 +37,20 @@ export const TIME_SCALES = [1, 2, 5, 10] as const;
 export function toMeters(distance: number): number {
   return distance * METERS_PER_DISTANCE;
 }
+
+// 手の操作（Quest のハンドトラッキング。#42・#45）。Quest 3 で確かめた値（prototype/quest/README.md）
+
+/** 親指と人差し指の先がこれより近いと「つまむ」（m） */
+export const PINCH_ON_METERS = 0.02;
+
+/** つまんでいる間は、これより離れるまで離したことにしない（m。ちらつき防止） */
+export const PINCH_OFF_METERS = 0.035;
+
+/** 4本の指のまっすぐ度がすべてこれより大きければ「パー」（Quest 3 で 1.00） */
+export const OPEN_STRAIGHTNESS = 0.9;
+
+/** 4本の指のまっすぐ度がすべてこれより小さければ「グー」（Quest 3 で 0.40〜0.50） */
+export const FIST_STRAIGHTNESS = 0.7;
+
+/** 同じ手の形がこの秒数続いたら確定にする（関係ない手の動きで反応しないように） */
+export const GESTURE_CONFIRM_SECONDS = 0.3;
