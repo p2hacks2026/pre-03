@@ -4,13 +4,12 @@ import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client';
 import { type Camera, Euler, MathUtils, Quaternion, Vector3 } from 'three';
 import { PLACE_STAR_AR_DISTANCE_METERS, toMeters } from './config';
+import { BodyEditorPanel } from './components/BodyEditorPanel';
 import { sampleUniverse } from './sample';
-import type { Vec3 } from './types';
+import type { CelestialBody, Vec3 } from './types';
 import './style.css';
 
 type PlacementMode = 'pc' | 'ar';
-
-const primaryStar = sampleUniverse.bodies[0];
 
 /** 描画側へ渡す、部屋の中での原点（メートル）。 */
 export type StarPlacementHandler = (position: Vec3) => void;
@@ -32,11 +31,12 @@ const cameraAxis = new Vector3(0, 0, 1);
 type PlacementSceneProps = {
   mode: PlacementMode;
   starPosition: Vec3 | null;
+  bodies: CelestialBody[];
   onPlace: StarPlacementHandler;
   orientationEnabled: boolean;
 };
 
-function PlacementScene({ mode, starPosition, onPlace, orientationEnabled }: PlacementSceneProps) {
+function PlacementScene({ mode, starPosition, bodies, onPlace, orientationEnabled }: PlacementSceneProps) {
   const { camera, invalidate } = useThree();
 
   useLayoutEffect(() => {
@@ -93,12 +93,20 @@ function PlacementScene({ mode, starPosition, onPlace, orientationEnabled }: Pla
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
       )}
-      {starPosition && (
-        <mesh position={starPosition}>
-          <sphereGeometry args={[toMeters(primaryStar.radius), 32, 24]} />
-          <meshStandardMaterial color={primaryStar.color} roughness={0.55} />
-        </mesh>
-      )}
+      {starPosition &&
+        bodies.map((body, index) => {
+          // 共通ルール：編集中は主星（原点）から x 軸の右方向に distance の順で一列に並べる
+          const offsetX = index === 0 ? 0 : toMeters(body.distance);
+          return (
+            <mesh
+              key={body.id}
+              position={[starPosition[0] + offsetX, starPosition[1], starPosition[2]]}
+            >
+              <sphereGeometry args={[toMeters(body.radius), 32, 24]} />
+              <meshStandardMaterial color={body.color} roughness={0.55} />
+            </mesh>
+          );
+        })}
       {mode === 'pc' && (
         <gridHelper args={[10, 20, '#52698e', '#263755']} position={[0, -0.02, 0]} />
       )}
@@ -114,6 +122,7 @@ type AppProps = {
 export function App({ onStarOriginChange }: AppProps = {}) {
   const [mode, setMode] = useState<PlacementMode>('pc');
   const [starPosition, setStarPosition] = useState<Vec3 | null>(null);
+  const [bodies, setBodies] = useState<CelestialBody[]>(sampleUniverse.bodies);
   const [cameraError, setCameraError] = useState('');
   const [orientationEnabled, setOrientationEnabled] = useState(false);
   const [orientationError, setOrientationError] = useState('');
@@ -230,6 +239,7 @@ export function App({ onStarOriginChange }: AppProps = {}) {
           <PlacementScene
             mode={mode}
             starPosition={starPosition}
+            bodies={bodies}
             onPlace={placeStar}
             orientationEnabled={orientationEnabled}
           />
@@ -248,6 +258,9 @@ export function App({ onStarOriginChange }: AppProps = {}) {
           </button>
         )}
       </div>
+
+      {/* ④担当：天体の追加・編集パネル（No.08〜10, 14, 15） */}
+      <BodyEditorPanel bodies={bodies} onChangeBodies={setBodies} />
     </main>
   );
 }
