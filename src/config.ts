@@ -9,6 +9,12 @@ export const GM_SUN = (4 * Math.PI ** 2) / ORBIT_SECONDS ** 2;
 /** 部屋の中での大きさ：距離1 が何メートルか（仮の値。⑬で調整） */
 export const METERS_PER_DISTANCE = 0.5;
 
+/** 疑似ARで画面中央の照準が示す主星の距離（メートル） */
+export const PLACE_STAR_AR_DISTANCE_METERS = 2;
+
+/** 銀河の名前を決めた直後に流す演出の長さ（ミリ秒） */
+export const BIG_BANG_DURATION_MS = 1500;
+
 /** 天体の数の上限（恒星と惑星の合計） */
 export const MAX_BODIES = 10;
 

@@ -1,42 +1,101 @@
 import { OrbitControls } from '@react-three/drei';
+import { type ThreeEvent, useThree } from '@react-three/fiber';
 import { useXR } from '@react-three/xr';
-import type { ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect } from 'react';
+import type { Vec3 } from '../types';
+import { useDeviceOrientationCamera } from './pseudoAr';
 import type { ViewMode } from './viewMode';
 
 // モードごとの見せ方。宇宙そのもの（children）はどのモードでも同じものを使い、
-// ここでは視点の動かし方・背景・置く場所だけを切り替える。
+// ここでは視点の動かし方・背景・宇宙を置く場所（主星の位置）だけを切り替える。
+// PC・スマホの恒星の置き方は、こうすけの #63（恒星の配置）から移した。
 
-/** Quest で宇宙を置く場所（床から 1.2m、正面に 0.8m）。単位は m */
-const XR_UNIVERSE_POSITION: [number, number, number] = [0, 1.2, -0.8];
+/** Quest で宇宙を置く場所（床から 1.2m、正面に 0.8m）。単位は m。Quest では恒星をここに自動で置く */
+const XR_UNIVERSE_POSITION: Vec3 = [0, 1.2, -0.8];
 
 const SPACE_COLOR = '#05060f';
 
-export function ModeView({ mode, children }: { mode: ViewMode; children: ReactNode }) {
+type ModeViewProps = {
+  mode: ViewMode;
+  /** PC・スマホで主星を置いた場所（m）。まだ置いていなければ null（宇宙は描かない） */
+  origin: Vec3 | null;
+  /** PC で床をクリックしたとき、その場所に主星を置く */
+  onPlace: (position: Vec3) => void;
+  /** スマホで向きセンサーを使えるか */
+  orientationEnabled: boolean;
+  children: ReactNode;
+};
+
+export function ModeView({ mode, origin, onPlace, orientationEnabled, children }: ModeViewProps) {
   if (mode === 'xr') return <XrView>{children}</XrView>;
-  if (mode === 'pseudo-ar') return <PseudoArView>{children}</PseudoArView>;
-  return <PcView>{children}</PcView>;
+  if (mode === 'pseudo-ar') {
+    return (
+      <PseudoArView origin={origin} orientationEnabled={orientationEnabled}>
+        {children}
+      </PseudoArView>
+    );
+  }
+  return (
+    <PcView origin={origin} onPlace={onPlace}>
+      {children}
+    </PcView>
+  );
 }
 
-/** PC：マウスで視点を回す（視点の操作は #36 で作り込む） */
-function PcView({ children }: { children: ReactNode }) {
+/** 主星を置いた場所に宇宙を置く。まだ置いていなければ何も描かない */
+function AtOrigin({ origin, children }: { origin: Vec3 | null; children: ReactNode }) {
+  return origin ? <group position={origin}>{children}</group> : null;
+}
+
+/** PC：床をクリックして主星を置き、マウスで視点を回す（視点の操作は #36 で作り込む） */
+function PcView({ origin, onPlace, children }: { origin: Vec3 | null; onPlace: (p: Vec3) => void; children: ReactNode }) {
+  const camera = useThree((s) => s.camera);
+  useLayoutEffect(() => {
+    camera.position.set(0, 3, 6);
+    camera.lookAt(0, 0, 0);
+  }, [camera]);
+
+  const placeFromClick = (event: ThreeEvent<MouseEvent>) => {
+    event.stopPropagation();
+    if (event.delta > 2) return; // 視点を回すためのドラッグでは置かない
+    onPlace([event.point.x, 0, event.point.z]);
+  };
+
   return (
     <>
       <color attach="background" args={[SPACE_COLOR]} />
-      <OrbitControls makeDefault enablePan={false} minDistance={0.5} maxDistance={8} />
-      {children}
+      <ambientLight intensity={0.5} />
+      <directionalLight position={[3, 4, 5]} intensity={1.5} />
+      <OrbitControls makeDefault enablePan={false} minDistance={2} maxDistance={12} />
+      {!origin && (
+        <mesh rotation={[-Math.PI / 2, 0, 0]} onClick={placeFromClick}>
+          <planeGeometry args={[20, 20]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      )}
+      <gridHelper args={[10, 20, '#52698e', '#263755']} position={[0, -0.02, 0]} />
+      <AtOrigin origin={origin}>{children}</AtOrigin>
     </>
   );
 }
 
 /**
- * スマホ（疑似AR）：今は仮。①が #37（カメラ映像の背景）・#38（見回し）・#39（正面に戻す）をここに入れる
+ * スマホ（疑似AR）：背景は透明にして、後ろのカメラ映像（App の video）を見せる。
+ * 端末の向きでカメラを回す。主星は画面中央の照準（App のボタン）で置く
  */
-function PseudoArView({ children }: { children: ReactNode }) {
+function PseudoArView({ origin, orientationEnabled, children }: { origin: Vec3 | null; orientationEnabled: boolean; children: ReactNode }) {
+  const camera = useThree((s) => s.camera);
+  useLayoutEffect(() => {
+    camera.position.set(0, 0, 4);
+    camera.lookAt(0, 0, 0);
+  }, [camera]);
+  useDeviceOrientationCamera(camera, orientationEnabled);
+
   return (
     <>
-      <color attach="background" args={[SPACE_COLOR]} />
-      <OrbitControls makeDefault enablePan={false} minDistance={0.5} maxDistance={8} />
-      {children}
+      <ambientLight intensity={0.5} />
+      <directionalLight position={[3, 4, 5]} intensity={1.5} />
+      <AtOrigin origin={origin}>{children}</AtOrigin>
     </>
   );
 }
