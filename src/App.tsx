@@ -3,8 +3,10 @@ import { XR } from '@react-three/xr';
 import { useEffect, useRef, useState } from 'react';
 import type { Camera } from 'three';
 import { BodyEditor } from './BodyEditor';
+import { BodyPresetPicker } from './BodyPresetPicker';
 import { MAX_BODIES, MAX_STARS } from './config';
 import { initSimulation, type SimulationState } from './physics/simulation';
+import { createPresetBody, type BodyPreset } from './presets';
 import { sampleUniverse } from './sample';
 import type { BodyKind, CelestialBody, Universe, Vec3 } from './types';
 import { DeviceInfoView } from './views/DeviceInfoView';
@@ -23,6 +25,11 @@ import { exitXr, xrStore } from './views/xrStore';
 const primaryStar = sampleUniverse.bodies[0];
 const planetTemplate = sampleUniverse.bodies[1];
 
+function canAddBody(bodies: CelestialBody[], kind: BodyKind) {
+  return bodies.length > 0 && bodies.length < MAX_BODIES &&
+    (kind !== 'star' || bodies.filter((body) => body.kind === 'star').length < MAX_STARS);
+}
+
 type AppProps = {
   initialUniverse: Universe;
   /** 部屋の中での原点（メートル）。配置を解除したときは null。 */
@@ -31,7 +38,9 @@ type AppProps = {
 
 export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   const [universe, setUniverse] = useState(initialUniverse);
+  const [presetPicker, setPresetPicker] = useState<'primary' | 'addition' | null>(null);
   const { bodies } = universe;
+  const primary = bodies[0];
   const nextBodyNumber = useRef(1);
 
   // 再生の状態。止まっている間は、天体を主星から一列に並べる（initSimulation は distance だけ x 軸に置く。lineLayout と同じ並び）。
@@ -83,11 +92,6 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
     };
   }, []);
 
-  // Quest では恒星を決まった場所（ModeViews の XR_UNIVERSE_POSITION）に自動で置く
-  useEffect(() => {
-    if (mode === 'xr') addPrimaryStarIfEmpty();
-  }, [mode]);
-
   const changeMode = (next: ViewMode) => {
     if (mode === 'xr' && next !== 'xr') exitXr();
     if (next === 'pseudo-ar' && mode !== 'pseudo-ar') enableOrientation();
@@ -123,12 +127,8 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
     });
   };
 
-  const addPrimaryStarIfEmpty = () => {
-    updateBodies((current) => (current.length === 0 ? [primaryStar] : current));
-  };
-
   const placeStar = (position: Vec3) => {
-    addPrimaryStarIfEmpty();
+    if (!primary) return;
     setStarPosition(position);
     onStarOriginChange?.(position);
   };
@@ -142,25 +142,29 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
     onStarOriginChange?.(null);
   };
 
+  const appendBody = (body: CelestialBody) => {
+    updateBodies((current) => {
+      if (!canAddBody(current, body.kind)) return current;
+      const lastDistance = Math.max(...current.map((body) => body.distance));
+      return [...current, { ...body, distance: lastDistance + planetTemplate.distance }];
+    });
+  };
+
   const addBody = (kind: BodyKind) => {
     const number = nextBodyNumber.current++;
     const template = kind === 'star' ? primaryStar : planetTemplate;
     const name = kind === 'star' ? '恒星' : '惑星';
+    appendBody({ ...template, id: `body-${number}`, name: `${name}${number}` });
+  };
 
-    updateBodies((current) => {
-      if (current.length >= MAX_BODIES) return current;
-      if (kind === 'star' && current.filter((body) => body.kind === 'star').length >= MAX_STARS) {
-        return current;
-      }
-      const lastDistance = Math.max(...current.map((body) => body.distance));
-      const body = {
-        ...template,
-        id: `body-${number}`,
-        name: `${name}${number}`,
-        distance: lastDistance + planetTemplate.distance,
-      };
-      return [...current, body];
-    });
+  const choosePreset = (preset: BodyPreset) => {
+    const body = createPresetBody(preset);
+    if (presetPicker === 'primary') {
+      updateBodies((current) => current.length === 0 && body.kind === 'star' ? [{ ...body, distance: 0 }] : current);
+    } else if (presetPicker === 'addition') {
+      appendBody(body);
+    }
+    setPresetPicker(null);
   };
 
   const removeBody = (id: string) => {
@@ -181,6 +185,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
         <ModeSwitcher mode={mode} support={support} onChange={changeMode} />
       </header>
       <div className="app-bar">
+        {!primary && <button type="button" className="primary" onClick={() => setPresetPicker('primary')}>主星を選ぶ</button>}
         {placed && (
           <button type="button" onClick={() => setPlaying((p) => !p)}>
             {playing ? '一時停止' : '再生'}
@@ -197,13 +202,15 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
           </button>
         )}
         {mode === 'xr' && (
-          <button type="button" className="primary" onClick={enterAr}>
+          <button type="button" className="primary" disabled={!primary} onClick={enterAr}>
             ARで見る
           </button>
         )}
       </div>
       <p role="status">
-        {mode === 'xr'
+        {!primary
+          ? '宇宙の中心に置く恒星を選んでください。'
+          : mode === 'xr'
           ? '「ARで見る」で、部屋に宇宙が浮かびます'
           : !starPosition
             ? mode === 'pc'
@@ -235,15 +242,19 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
             </ModeView>
           </XR>
         </Canvas>
-        {mode === 'pseudo-ar' && !starPosition && (
+        {mode === 'pseudo-ar' && primary && !starPosition && (
           <button type="button" className="crosshair" aria-label="画面中央の照準の先に恒星を置く" onClick={placeWithArCrosshair}>
             <span />
           </button>
         )}
       </div>
       {placed && (
-        <BodyEditor bodies={bodies} onAdd={addBody} onRemove={removeBody} onDistanceChange={changeBodyDistance} />
+        <BodyEditor bodies={bodies} onAdd={addBody} onPickPreset={() => setPresetPicker('addition')}
+          onRemove={removeBody} onDistanceChange={changeBodyDistance} />
       )}
+      {presetPicker && <BodyPresetPicker primary={presetPicker === 'primary'}
+        canAdd={(kind) => presetPicker === 'primary' ? !primary && kind === 'star' : canAddBody(bodies, kind)}
+        onConfirm={choosePreset} onCancel={() => setPresetPicker(null)} />}
     </main>
   );
 }

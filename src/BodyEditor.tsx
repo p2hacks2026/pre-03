@@ -4,11 +4,12 @@ import type { BodyKind, CelestialBody } from './types';
 type BodyEditorProps = {
   bodies: CelestialBody[];
   onAdd: (kind: BodyKind) => void;
+  onPickPreset: () => void;
   onRemove: (id: string) => void;
   onDistanceChange: (id: string, distance: number) => void;
 };
 
-export function BodyEditor({ bodies, onAdd, onRemove, onDistanceChange }: BodyEditorProps) {
+export function BodyEditor({ bodies, onAdd, onPickPreset, onRemove, onDistanceChange }: BodyEditorProps) {
   const atBodyLimit = bodies.length >= MAX_BODIES;
   const atStarLimit = bodies.filter((body) => body.kind === 'star').length >= MAX_STARS;
   const editableBodies = bodies.slice(1);
@@ -17,6 +18,9 @@ export function BodyEditor({ bodies, onAdd, onRemove, onDistanceChange }: BodyEd
     <fieldset className="body-editor">
       <legend>天体の編集</legend>
       <div className="body-editor-actions">
+        <button type="button" disabled={atBodyLimit} onClick={onPickPreset}>
+          ＋ 既存の天体を追加
+        </button>
         <button type="button" disabled={atBodyLimit} onClick={() => onAdd('planet')}>
           惑星を追加
         </button>

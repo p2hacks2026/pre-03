@@ -201,6 +201,68 @@ button.active {
   font: inherit;
 }
 
+.preset-picker {
+  box-sizing: border-box;
+  width: min(calc(100% - 2rem), 29rem);
+  max-height: calc(100svh - 2rem);
+  padding: 1.25rem;
+  border: 1px solid #52698e;
+  border-radius: 0.75rem;
+  background: #131c31;
+  color: inherit;
+}
+
+.preset-picker::backdrop {
+  background: #080c18aa;
+}
+
+.preset-picker h2,
+.preset-detail h3 {
+  margin: 0 0 0.75rem;
+}
+
+.preset-options,
+.preset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.preset-options button[aria-pressed='true'] {
+  border-color: #a4c2ff;
+  background: #283c63;
+}
+
+.preset-detail {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-block: 1rem;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: #0e172b;
+}
+
+.preset-detail p {
+  margin: 0.25rem 0 0;
+}
+
+.preset-swatch {
+  flex: 0 0 2.5rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background-image: radial-gradient(circle at 32% 29%, #ffffff7a, transparent 45%), radial-gradient(circle at 30% 30%, transparent 10%, #0009 100%);
+}
+
+.preset-actions {
+  justify-content: flex-end;
+}
+
+.preset-picker button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .ar-mode {
   background: transparent;
 }
