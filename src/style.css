@@ -17,6 +17,126 @@ main {
 
 h1 {
   margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.universe-start,
+.big-bang {
+  box-sizing: border-box;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+}
+
+.universe-start form {
+  display: grid;
+  gap: 1rem;
+  width: min(100%, 24rem);
+}
+
+.universe-start label {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.universe-start input {
+  min-width: 0;
+  border: 1px solid #52698e;
+  border-radius: 0.5rem;
+  background: #101a31;
+  color: inherit;
+  padding: 0.65rem 0.8rem;
+  font: inherit;
+}
+
+.big-bang {
+  position: relative;
+  max-width: none;
+  overflow: hidden;
+  background: #080c18;
+}
+
+.big-bang-effects {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.big-bang-light {
+  position: absolute;
+  width: 115vmax;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0%, #b9f5ff 5%, #568afe 17%, #794dda 34%, transparent 68%);
+  animation: expand-light ease-out both;
+  animation-duration: inherit;
+}
+
+.big-bang-ring {
+  position: absolute;
+  width: 92vmax;
+  aspect-ratio: 1;
+  border: 2px solid #c2cbff;
+  border-radius: 50%;
+  box-shadow: 0 0 1.6rem #8265ff, inset 0 0 1rem #6088ff;
+  animation: expand-ring ease-out both;
+  animation-duration: inherit;
+}
+
+.big-bang-spark {
+  position: absolute;
+  width: clamp(0.6rem, 2vmin, 1.4rem);
+  height: 2px;
+  border-radius: 50%;
+  color: #7edbff;
+  background: currentColor;
+  box-shadow: 0 0 0.45rem currentColor;
+  animation: scatter-spark cubic-bezier(0.15, 0.65, 0.25, 1) both;
+  animation-duration: inherit;
+}
+
+.big-bang-spark:nth-of-type(3n) {
+  color: #e6abff;
+}
+
+.big-bang p {
+  position: absolute;
+  bottom: 1.5rem;
+  margin: 0;
+  color: #eef3ff;
+}
+
+@keyframes expand-light {
+  0% { transform: scale(0.01); opacity: 0.65; }
+  18% { opacity: 1; }
+  100% { transform: scale(1); opacity: 0; }
+}
+
+@keyframes expand-ring {
+  0% { transform: scale(0.02); opacity: 0; }
+  14% { opacity: 0.9; }
+  100% { transform: scale(1); opacity: 0; }
+}
+
+@keyframes scatter-spark {
+  0% { transform: rotate(var(--angle)) translateX(0) scaleX(0.2); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: rotate(var(--angle)) translateX(var(--distance)) scaleX(0.7); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .big-bang-light {
+    animation-name: none;
+    transform: scale(0.4);
+    opacity: 0.3;
+  }
+
+  .big-bang-ring,
+  .big-bang-spark {
+    display: none;
+  }
 }
 
 p {
