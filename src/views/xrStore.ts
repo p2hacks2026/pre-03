@@ -6,10 +6,13 @@ import { createXRStore } from '@react-three/xr';
 export const isXrEmulated = new URLSearchParams(window.location.search).has('emulate');
 
 export const xrStore = createXRStore({
-  emulate: isXrEmulated ? 'metaQuest3' : false,
+  emulate: isXrEmulated ? { type: 'metaQuest3', inject: true } : false,
+  // 開始は準備画面のボタンからだけ要求する。
+  offerSession: false,
+  enterGrantedSession: false,
 });
 
 /** AR に入っていれば抜ける（ほかのモードに切り替えるとき） */
 export function exitXr() {
-  xrStore.getState().session?.end();
+  return xrStore.getState().session?.end();
 }
