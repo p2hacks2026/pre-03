@@ -27,24 +27,25 @@ function dist(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }
 
-/** まっすぐ度：付け根から先までの直線距離 ÷ 関節をたどった長さ（伸ばすと1に近い） */
+/** まっすぐ度：付け根から先までの直線距離 ÷ 関節をたどった長さ（伸ばすと1に近い）。
+ *  関節が取れなかったときは null を返す（0 にすると「曲がっている＝グー」と間違えるため） */
 function straightness(points) {
+  if (!points.every(Boolean)) return null;
   let path = 0;
   for (let i = 1; i < points.length; i++) path += dist(points[i - 1], points[i]);
-  return path > 0 ? dist(points[0], points[points.length - 1]) / path : 0;
+  return path > 0 ? dist(points[0], points[points.length - 1]) / path : null;
+}
+
+/** 手が見えなくなったときに、前の判定が残らないように最初の状態に戻す */
+export function resetHand(state) {
+  return Object.assign(state, createHandState());
 }
 
 /** 1フレームぶん判定して state を書き換える */
 export function updateHand(state, hand, frame, refSpace) {
   const thumb = position(frame, hand.get('thumb-tip'), refSpace);
   const index = position(frame, hand.get('index-finger-tip'), refSpace);
-  if (!thumb || !index) {
-    state.visible = false;
-    state.pinching = false;
-    state.gesture = 'none';
-    state.pinchPoint = null;
-    return state;
-  }
+  if (!thumb || !index) return resetHand(state);
   state.visible = true;
 
   // つまむ（ヒステリシスつき）
@@ -53,14 +54,15 @@ export function updateHand(state, hand, frame, refSpace) {
   state.pinchPoint = { x: (thumb.x + index.x) / 2, y: (thumb.y + index.y) / 2, z: (thumb.z + index.z) / 2 };
 
   // パー・グー（4本の指のまっすぐ度）
-  state.straights = FINGERS.map((f) => {
-    const pts = JOINTS.map((j) => position(frame, hand.get(`${f}-${j}`), refSpace));
-    return pts.every(Boolean) ? straightness(pts) : 0;
-  });
+  // 関節が取れなかった指は null。1本でも null ならパー・グーとは決めない（other のまま）
+  state.straights = FINGERS.map((f) =>
+    straightness(JOINTS.map((j) => position(frame, hand.get(`${f}-${j}`), refSpace))),
+  );
+  const allKnown = state.straights.every((s) => s !== null);
   let raw = 'other';
-  if (state.pinching && state.straights[0] > 0.5) raw = 'pinch';
-  else if (state.straights.every((s) => s > OPEN_STRAIGHT)) raw = 'open';
-  else if (state.straights.every((s) => s < FIST_STRAIGHT)) raw = 'fist';
+  if (state.pinching && state.straights[0] !== null && state.straights[0] > 0.5) raw = 'pinch';
+  else if (allKnown && state.straights.every((s) => s > OPEN_STRAIGHT)) raw = 'open';
+  else if (allKnown && state.straights.every((s) => s < FIST_STRAIGHT)) raw = 'fist';
 
   // 同じ判定が続いたら確定
   if (raw === state.raw) state.count++;

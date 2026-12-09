@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { ORBIT_SECONDS, toMeters } from '../../../src/config';
 import { sampleUniverse } from '../../../src/sample';
-import { GESTURE_LABEL, createHandState, updateHand } from './hands';
+import { GESTURE_LABEL, createHandState, resetHand, updateHand } from './hands';
 
 // Quest 3 で、見本の宇宙を部屋に浮かべて手で触る試作。
 // ・ARで見る：パススルー（本物の部屋）に宇宙を重ねる
@@ -75,7 +75,8 @@ function Scene({ onInfo }) {
         seen[source.handedness] = true;
       }
     }
-    for (const side of ['left', 'right']) if (!seen[side]) hands[side].visible = false;
+    // 見えなくなった手は最初の状態に戻す（前のパー・グーが残らないように）
+    for (const side of ['left', 'right']) if (!seen[side]) resetHand(hands[side]);
 
     // つまんで動かす
     const group = universe.current;
@@ -99,8 +100,10 @@ function Scene({ onInfo }) {
 
     // パーで再生・グーで一時停止（どちらかの手）
     for (const side of ['left', 'right']) {
-      if (hands[side].gesture === 'open') c.playing = true;
-      if (hands[side].gesture === 'fist') c.playing = false;
+      const h = hands[side];
+      if (!h.visible) continue;
+      if (h.gesture === 'open') c.playing = true;
+      if (h.gesture === 'fist') c.playing = false;
     }
 
     // 惑星を動かす（今は円軌道。本番は②の重力の計算に置き換える）
@@ -120,7 +123,7 @@ function Scene({ onInfo }) {
       const line = (side, name) => {
         const h = hands[side];
         if (!h.visible) return `${name}：見えない`;
-        return `${name}：${GESTURE_LABEL[h.gesture]}　まっすぐ度 ${h.straights.map((s) => s.toFixed(2)).join(' ')}`;
+        return `${name}：${GESTURE_LABEL[h.gesture]}　まっすぐ度 ${h.straights.map((s) => (s === null ? '--' : s.toFixed(2))).join(' ')}`;
       };
       const text = [
         `${mode ?? 'XRの外'}　${c.fps.toFixed(0)} fps　${c.playing ? '再生中' : '一時停止'}`,
