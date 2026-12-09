@@ -2,7 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import { EARTH_MASS, toMeters } from '../../config';
-import { BODY_COLORS, canAddBody, PATTERN_LABEL, addBody, removeBody, updateBody } from '../../core/bodyEdits';
+import { BODY_COLORS, BODY_LIMIT, canAddBody, PATTERN_LABEL, addBody, removeBody, updateBody } from '../../core/bodyEdits';
 import { calcOrbitalPeriod } from '../../physics/orbit';
 import type { SimulationState } from '../../physics/simulation';
 import type { BodyPattern, CelestialBody, Universe, Vec3 } from '../../types';
@@ -51,7 +51,7 @@ const HELP_LINES = [
   '◀ ▶ で天体を選ぶ',
   '色・柄・重さ・距離をボタンで変える',
   '両手のL字で枠を作って天体を入れ、広げ狭めて大きさを変え、つまんで決める',
-  '＋で天体を足す（10個まで・恒星は2個まで）',
+  `＋で天体を足す（惑星は${BODY_LIMIT.planet}個・恒星は${BODY_LIMIT.star}個まで）`,
   '両手を合わせて3秒 → 開く → つまむ でも作れる',
   '惑星をつまんで動かすと、距離が変わる',
   '主星をつまんで上下に動かすと、宇宙の高さが変わる',

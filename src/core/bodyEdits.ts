@@ -1,4 +1,4 @@
-import { EARTH_MASS, MAX_BODIES, MAX_STARS } from '../config';
+import { EARTH_MASS, MAX_PLANETS, MAX_STARS } from '../config';
 import { sampleUniverse } from '../sample';
 import type { BodyKind, BodyPattern, CelestialBody } from '../types';
 
@@ -24,11 +24,12 @@ export const MASS_RANGE: Record<BodyKind, { min: number; max: number }> = {
 /** 主星からの距離の範囲 */
 export const DISTANCE_RANGE = { min: 0.3, max: 10 } as const;
 
+/** 種類ごとの上限（惑星 MAX_PLANETS 個・恒星 MAX_STARS 個。合計では数えない） */
+export const BODY_LIMIT: Record<BodyKind, number> = { planet: MAX_PLANETS, star: MAX_STARS };
+
 /** この種類の天体を、まだ足せるか */
 export function canAddBody(bodies: CelestialBody[], kind: BodyKind): boolean {
-  if (bodies.length >= MAX_BODIES) return false;
-  if (kind === 'star' && bodies.filter((b) => b.kind === 'star').length >= MAX_STARS) return false;
-  return true;
+  return bodies.filter((b) => b.kind === kind).length < BODY_LIMIT[kind];
 }
 
 /** 天体を1つ足す。上限に達していたら、そのまま返す */

@@ -85,7 +85,12 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, draf
     const now = state.clock.elapsedTime;
     const frame = editing && anchor.current ? readFrame(hands.left.lCorner, hands.right.lCorner) : null;
 
-    if (phase.current === 'idle' || phase.current === 'framing') {
+    if (!editing && phase.current === 'resizing') {
+      // 大きさを変えている途中で編集が終わった（再生を始めた）：今の大きさのまま終える。
+      // 再生が始まったあとに大きさを書き換えると、動き出した宇宙が並べ直されてしまうので、ここでは何も書き換えない。
+      // （枠で変えた大きさは APPLY_INTERVAL ごとにもう反映しているので、見えている大きさがそのまま残る）
+      release();
+    } else if (phase.current === 'idle' || phase.current === 'framing') {
       // 枠の中にある天体を探す。ほかの操作が手を使っている間は始めない
       const found = frame && !handLock.current ? findInside(frame) : null;
       if (found) {
