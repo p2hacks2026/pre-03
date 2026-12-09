@@ -2,11 +2,11 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { fromMeters, GRAB_REACH_METERS, METERS_PER_DISTANCE, toMeters } from '../config';
-import type { Handedness, Hands } from '../input/hands';
-import { calcCircularSpeed } from '../physics/orbit';
+import type { Handedness, HandLockOwner, Hands } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
 import type { SimBody, Universe, Vec3 } from '../types';
 import { createLabel } from './HandControls';
+import { placeOnOrbit } from './placeOnOrbit';
 
 // No.40（#43）つまんで距離を変える。Quest のモード（xr）のときだけ置く。
 // 惑星に指先を近づけると黄色い輪が出る。そこでつまむとつかめる（先につまんでから近づけてもよい）。
@@ -25,6 +25,8 @@ type Props = {
   keepOnLine: boolean;
   /** 離したときに呼ぶ。編集のデータ（CelestialBody.distance）を書き換える */
   onDistanceChange: (id: string, distance: number) => void;
+  /** 手の操作の持ち主。ほかの操作（両手で作る #67 など）が持っている間は新しくつかまない。つかんでいる間は 'move' にする */
+  handLock: RefObject<HandLockOwner | null>;
 };
 
 type Grab = {
@@ -41,17 +43,13 @@ type Nearest = { id: string; gap: number };
 const SIDES: Handedness[] = ['right', 'left'];
 const SIDE_LABEL: Record<Handedness, string> = { left: '左手', right: '右手' };
 
-/** 惑星が主星に近づきすぎたり、遠くへ行きすぎたりしないための範囲（距離の単位） */
-const MIN_DISTANCE = 0.3;
-const MAX_DISTANCE = 10;
-
 /** 手を見失っても、この秒数のうちに戻ってくれば、つかんだまま続ける */
 const LOST_GRACE_SECONDS = 0.5;
 
 /** 表示を書き換える間隔（秒） */
 const LABEL_INTERVAL = 0.2;
 
-export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceChange }: Props) {
+export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceChange, handLock }: Props) {
   // 宇宙の置き場所（親の group）。手の位置（部屋の中の位置）を宇宙の中の位置に直すのに使う
   const anchor = useRef<THREE.Group>(null);
   const grabMarker = useRef<THREE.Mesh>(null);
@@ -76,16 +74,10 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
   const release = (body: SimBody, primary: SimBody, id: string) => {
     const dx = body.position[0] - primary.position[0];
     const dz = body.position[2] - primary.position[2];
-    const distance = Math.hypot(dx, dz);
     const source = universe.bodies.find((b) => b.id === id);
-    const primaryMass = universe.bodies[0]?.mass ?? 1;
-    const speed = calcCircularSpeed(primaryMass, distance) * (source?.speedRatio ?? 1);
-    body.velocity = [
-      primary.velocity[0] + (dz / distance) * speed,
-      primary.velocity[1],
-      primary.velocity[2] - (dx / distance) * speed,
-    ];
-    onDistanceChange(id, distance);
+    const placed = placeOnOrbit(primary, universe.bodies[0]?.mass ?? 1, dx, dz, source?.speedRatio ?? 1);
+    body.velocity = placed.velocity;
+    onDistanceChange(id, placed.distance);
     grab.current = null;
   };
 
@@ -101,8 +93,8 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
       nearest[side] = p ? findNearestPlanet(universe, bodies, p) : null;
     }
 
-    // つまんでいる手が惑星の近くにあれば、つかむ
-    if (!grab.current) {
+    // つまんでいる手が惑星の近くにあれば、つかむ（ほかの操作が手を使っている間はつかまない）
+    if (!grab.current && !handLock.current) {
       for (const side of SIDES) {
         const n = nearest[side];
         const body = n ? bodies.find((b) => b.id === n.id) : undefined;
@@ -143,20 +135,15 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
         g.lostSeconds = 0;
         const p = toUniverse(g.side);
         if (p) {
-          if (keepOnLine) {
-            // 編集中：主星から +x の線の上だけを動かす（手の x 座標を線に写す）
-            const distance = clampDistance(p.x - primary.position[0]);
-            body.position = [primary.position[0] + distance, primary.position[1], primary.position[2]];
-          } else {
-            // 再生中：主星から水平方向の距離だけを手に合わせる（惑星は y = 0 の面を回る）
-            const dx = p.x - primary.position[0];
-            const dz = p.z - primary.position[2];
-            const r = Math.hypot(dx, dz);
-            const distance = clampDistance(r);
-            const ux = r > 0 ? dx / r : 1;
-            const uz = r > 0 ? dz / r : 0;
-            body.position = [primary.position[0] + ux * distance, primary.position[1], primary.position[2] + uz * distance];
-          }
+          const primaryMass = universe.bodies[0]?.mass ?? 1;
+          const dx = p.x - primary.position[0];
+          const dz = p.z - primary.position[2];
+          // 編集中：主星から +x の線の上だけを動かす（手の x 座標を線に写す）
+          // 再生中：主星から水平方向の距離だけを手に合わせる（惑星は y = 0 の面を回る）
+          const placed = keepOnLine
+            ? placeOnOrbit(primary, primaryMass, Math.max(0, dx), 0, 1)
+            : placeOnOrbit(primary, primaryMass, dx, dz, 1);
+          body.position = placed.position;
           body.velocity = [...primary.velocity];
         }
       }
@@ -164,6 +151,9 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
 
     // つかんでいる惑星は、物理計算（重力・衝突）から外す
     simRef.current.heldIds = grab.current ? [grab.current.id] : [];
+    // つかんでいる間は手の操作を持っておき、両手で作る操作などが始まらないようにする
+    if (grab.current) handLock.current = 'move';
+    else if (handLock.current === 'move') handLock.current = null;
 
     // 輪：つかんでいる惑星は白、つかめる惑星は黄色
     const grabbed = grab.current;
@@ -205,10 +195,6 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
       </mesh>
     </group>
   );
-}
-
-function clampDistance(distance: number) {
-  return Math.min(MAX_DISTANCE, Math.max(MIN_DISTANCE, distance));
 }
 
 /** 輪を、id の惑星に重ねる。id が null なら隠す */

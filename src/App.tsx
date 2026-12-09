@@ -4,10 +4,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Camera } from 'three';
 import { BodyEditor } from './BodyEditor';
 import { MAX_BODIES, MAX_STARS } from './config';
-import { createHands } from './input/hands';
+import { createHands, type HandLockOwner } from './input/hands';
 import { initSimulation, type SimulationState } from './physics/simulation';
 import { sampleUniverse } from './sample';
-import type { BodyKind, CelestialBody, Universe, Vec3 } from './types';
+import type { BodyKind, CelestialBody, SimBody, Universe, Vec3 } from './types';
+import { CreateBodyGesture } from './views/CreateBodyGesture';
 import { DeviceInfoView } from './views/DeviceInfoView';
 import { ModeSwitcher } from './views/ModeSwitcher';
 import { ModeView } from './views/ModeViews';
@@ -52,12 +53,22 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
 
   // 両手の状態。パー・グー（HandControls）とつまむ操作（PinchToMove）で同じものを使う
   const hands = useMemo(createHands, []);
+  // 手の操作を今使っているもの（両手で作る・つまんで動かす）。使っている間は、ほかの手の操作を止める
+  const handLock = useRef<HandLockOwner | null>(null);
 
   // つまんで動かした惑星の距離を、宇宙のデータにも書き戻す（モードを切り替えても残るように）
   // 再生中は動いている宇宙をそのまま続ける。止まっている（編集中）ときは、一列に並べ直す
   const changeDistance = (id: string, distance: number) => {
     keepSimulationOnce.current = playing;
     setUniverse((u) => ({ ...u, bodies: u.bodies.map((b) => (b.id === id ? { ...b, distance } : b)) }));
+  };
+
+  // 両手で作った天体を、宇宙のデータに足す。
+  // 再生中は計算にも足して、並べ直さずに続ける。止まっている（編集中）ときは、一列に並べ直す
+  const addCreatedBody = (body: CelestialBody, sim: SimBody) => {
+    keepSimulationOnce.current = playing;
+    setUniverse((u) => ({ ...u, bodies: [...u.bodies, body] }));
+    if (playing) simRef.current = { ...simRef.current, bodies: [...simRef.current.bodies, sim] };
   };
 
   // ---- モード ----
@@ -251,13 +262,15 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
               <UniverseScene universe={universe} simRef={simRef} playing={playing} />
               {mode === 'xr' && (
                 <>
-                  <HandControls hands={hands} playing={playing} onPlayingChange={setPlaying} />
+                  <HandControls hands={hands} playing={playing} onPlayingChange={setPlaying} handLock={handLock} />
+                  <CreateBodyGesture universe={universe} hands={hands} simRef={simRef} handLock={handLock} onCreate={addCreatedBody} />
                   <PinchToMove
                     universe={universe}
                     hands={hands}
                     simRef={simRef}
                     keepOnLine={!playing}
                     onDistanceChange={changeDistance}
+                    handLock={handLock}
                   />
                 </>
               )}
