@@ -4,12 +4,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createHands } from './input/hands';
 import { initSimulation, type SimulationState } from './physics/simulation';
 import { sampleUniverse } from './sample';
-import type { CelestialBody, SimBody, Universe } from './types';
+import type { CelestialBody, Universe, Vec3 } from './types';
 import { CreateBodyGesture } from './views/CreateBodyGesture';
 import { ModeSwitcher } from './views/ModeSwitcher';
 import { ModeView, XR_DEFAULT_HEIGHT } from './views/ModeViews';
 import { UniverseScene } from './views/UniverseScene';
 import { DeviceInfoView } from './views/DeviceInfoView';
+import { DraftBody } from './views/DraftBody';
 import { HandControls } from './views/HandControls';
 import { PinchToMove } from './views/PinchToMove';
 import { XrEditPanel } from './views/panel/XrEditPanel';
@@ -38,13 +39,34 @@ export function App() {
   useEffect(() => {
     if (editing) simRef.current = initSimulation(universe.bodies);
   }, [editing, universe]);
+
+  // 両手で作ったばかりの天体（下書き）。編集の間は一列に入れず、作った場所（目の前）に浮かべる
+  const [draft, setDraft] = useState<{ body: CelestialBody; position: Vec3 } | null>(null);
+  // 3Dパネルと両手の操作には、下書きも含めた一覧を見せる（数の上限も下書きを含めて数える）
+  const editUniverse = useMemo<Universe>(
+    () => (draft ? { ...universe, bodies: [...universe.bodies, draft.body] } : universe),
+    [universe, draft],
+  );
+  /** 下書きを宇宙（一列の、決めた距離の場所）に入れる */
+  const commitDraft = () => {
+    if (!draft) return;
+    const bodies = [...universe.bodies, draft.body];
+    setUniverse({ ...universe, bodies });
+    simRef.current = initSimulation(bodies);
+    setDraft(null);
+  };
+
   const changeEditing = (next: boolean) => {
+    if (!next) commitDraft();
     setEditing(next);
     setPlaying(!next);
   };
   // 上の「再生」ボタン（PC・スマホ）で再生を始めたら、編集は終わり
   const changePlaying = (next: boolean) => {
-    if (next) setEditing(false);
+    if (next) {
+      commitDraft();
+      setEditing(false);
+    }
     setPlaying(next);
   };
   // パー・グー：編集の間は反応しない（編集を終えるのは3Dパネルの「▶ 再生」だけ）
@@ -52,18 +74,27 @@ export function App() {
     if (!editing) setPlaying(next);
   };
 
-  // 両手で作った天体を、宇宙のデータと再生中の計算の両方に足し、その天体を選んで編集を始める
-  const addBody = (body: CelestialBody, sim: SimBody) => {
-    setUniverse((u) => ({ ...u, bodies: [...u.bodies, body] }));
-    simRef.current = { ...simRef.current, bodies: [...simRef.current.bodies, sim] };
+  // 両手で天体を作ったら、下書きとして目の前に浮かべ、その天体を選んで編集を始める。
+  // 前の下書きが残っていたら、先に宇宙に入れる
+  const createDraft = (body: CelestialBody, position: Vec3) => {
+    commitDraft();
+    setDraft({ body, position });
     setSelectedId(body.id);
-    changeEditing(true);
+    setEditing(true);
+    setPlaying(false);
   };
 
   // Quest で宇宙を置く高さ（m）。主星をつまんで上下に動かすと変わる。モードを切り替えても残す
   const universeHeight = useRef(XR_DEFAULT_HEIGHT);
+
+  // 3Dパネルでの変更。下書きへの変更は下書きに、それ以外は宇宙に振り分ける
   const changeBodies = (change: (bodies: CelestialBody[]) => CelestialBody[]) => {
-    setUniverse((u) => ({ ...u, bodies: change(u.bodies) }));
+    const next = change(editUniverse.bodies);
+    if (draft) {
+      const body = next.find((b) => b.id === draft.body.id);
+      setDraft(body ? { ...draft, body } : null); // 一覧から消えたら、下書きを取り消す
+    }
+    setUniverse((u) => ({ ...u, bodies: next.filter((b) => b.id !== draft?.body.id) }));
   };
 
   const [support, setSupport] = useState<ModeSupport>({ pc: true, 'pseudo-ar': false, xr: false });
@@ -107,7 +138,10 @@ export function App() {
   };
 
   const changeMode = (next: ViewMode) => {
-    if (mode === 'xr' && next !== 'xr') exitXr();
+    if (mode === 'xr' && next !== 'xr') {
+      commitDraft(); // 下書きは Quest の中でしか見えないので、出るときに宇宙に入れる
+      exitXr();
+    }
     setMode(next);
   };
 
@@ -142,16 +176,19 @@ export function App() {
               {mode === 'xr' && (
                 <>
                   <HandControls hands={hands} playing={playing} onPlayingChange={changePlayingByHand} handLock={handLock} />
+                  {draft && <DraftBody body={draft.body} position={draft.position} />}
                   <XrEditPanel
-                    universe={universe}
+                    universe={editUniverse}
                     simRef={simRef}
                     editing={editing}
                     selectedId={selectedId}
                     onSelect={setSelectedId}
                     onEditingChange={changeEditing}
                     onBodiesChange={changeBodies}
+                    draft={draft && { id: draft.body.id, position: draft.position }}
+                    onCommitDraft={commitDraft}
                   />
-                  <CreateBodyGesture universe={universe} hands={hands} simRef={simRef} handLock={handLock} onCreate={addBody} />
+                  <CreateBodyGesture universe={editUniverse} hands={hands} simRef={simRef} handLock={handLock} onCreate={createDraft} />
                   <PinchToMove
                     universe={universe}
                     hands={hands}

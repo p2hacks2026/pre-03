@@ -1,16 +1,17 @@
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import { EARTH_MASS, toMeters } from '../../config';
 import { BODY_COLORS, canAddBody, PATTERN_LABEL, addBody, removeBody, updateBody } from '../../core/bodyEdits';
 import { calcOrbitalPeriod } from '../../physics/orbit';
 import type { SimulationState } from '../../physics/simulation';
-import type { BodyPattern, CelestialBody, Universe } from '../../types';
+import type { BodyPattern, CelestialBody, Universe, Vec3 } from '../../types';
 import { PanelButton, PanelText } from './PanelParts';
 
 // No.51（#56）Quest の中で天体を作る・編集する3Dパネル。Quest のモード（xr）のときだけ、宇宙の左に置く。
 // 天体の選択・特徴の表示・追加と削除・色・柄・大きさ・重さ・距離の変更・？ヘルプ。
 // 編集の間は再生を止めて、天体を一列に並べる（App が受け持つ）。速さの変更は再生中の操作（#44 弾く）で行う。
+// 両手で作ったばかりの天体（下書き）があるときは、パネルをその左隣に、自分の方へ向けて出す。
 
 type Props = {
   universe: Universe;
@@ -23,11 +24,18 @@ type Props = {
   onEditingChange: (editing: boolean) => void;
   /** 天体の一覧を変える。今の一覧を受け取って新しい一覧を返す関数を渡す */
   onBodiesChange: (change: (bodies: CelestialBody[]) => CelestialBody[]) => void;
+  /** 下書きの天体の id と場所（宇宙の置き場所の中の位置、m）。ないときは null */
+  draft: { id: string; position: Vec3 } | null;
+  /** 下書きを宇宙（一列）に入れる */
+  onCommitDraft: () => void;
 };
 
 /** パネルの置き場所（宇宙の主星から見て左手前、少しこちらを向ける） */
 const PANEL_POSITION: [number, number, number] = [-0.5, 0.05, 0.15];
 const PANEL_ROTATION_Y = 0.4;
+
+/** 下書きの中心から、パネルの中心までの横の距離（m） */
+const PANEL_BESIDE_DRAFT = 0.26;
 
 /** ボタン1回で変える量 */
 const RADIUS_STEP = 1.25;
@@ -43,20 +51,35 @@ const HELP_LINES = [
   '両手を合わせて3秒 → 開く → つまむ でも作れる',
   '惑星をつまんで動かすと、距離が変わる',
   '主星をつまんで上下に動かすと、宇宙の高さが変わる',
+  '作った天体は目の前で編集し、「宇宙に入れる」で一列に入る',
   '▶ 再生 で動き出す（編集中はパー・グーは効かない）',
   'ボタンは人差し指で押す。もう一度 ？ で閉じる',
 ];
 
-export function XrEditPanel({ universe, simRef, editing, selectedId, onSelect: setSelectedId, onEditingChange, onBodiesChange }: Props) {
+export function XrEditPanel({
+  universe,
+  simRef,
+  editing,
+  selectedId,
+  onSelect: setSelectedId,
+  onEditingChange,
+  onBodiesChange,
+  draft,
+  onCommitDraft,
+}: Props) {
   const [showHelp, setShowHelp] = useState(false);
   const marker = useRef<THREE.Mesh>(null);
+  const panel = useRef<THREE.Group>(null);
+  const placedFor = useRef<string | null | undefined>(undefined);
+  const camera = useThree((s) => s.camera);
 
   const bodies = universe.bodies;
   const index = Math.max(0, bodies.findIndex((b) => b.id === selectedId));
   const selected = bodies[index];
 
-  // 選んでいる天体に白い網をかぶせる（編集の間だけ）
+  // 選んでいる天体に白い網をかぶせる（編集の間だけ）。パネルの置き場所も決める
   useFrame(() => {
+    placePanel();
     const m = marker.current;
     if (!m) return;
     const sim = selected && simRef.current.bodies.find((b) => b.id === selected.id);
@@ -66,6 +89,28 @@ export function XrEditPanel({ universe, simRef, editing, selectedId, onSelect: s
       m.scale.setScalar(toMeters(selected.radius) * 1.6);
     }
   });
+
+  /** 下書きがあれば左隣に、自分の方へ向けて置く（下書きが変わったときだけ決め直す。押している間に動かないように） */
+  const placePanel = () => {
+    const g = panel.current;
+    if (!g || !g.parent) return;
+    const key = draft ? `${draft.id}:${draft.position.join(',')}` : null;
+    if (key === placedFor.current) return;
+    placedFor.current = key;
+    if (!draft) {
+      g.position.set(...PANEL_POSITION);
+      g.rotation.set(0, PANEL_ROTATION_Y, 0);
+      return;
+    }
+    const eye = g.parent.worldToLocal(camera.getWorldPosition(new THREE.Vector3()));
+    const [x, y, z] = draft.position;
+    const angle = Math.atan2(eye.x - x, eye.z - z); // 下書きから自分の方への向き
+    g.rotation.set(0, angle, 0);
+    // パネルの右向き（自分から見て右）は (cos, 0, -sin)。その反対（左）にずらす
+    g.position.set(x - Math.cos(angle) * PANEL_BESIDE_DRAFT, y + 0.02, z + Math.sin(angle) * PANEL_BESIDE_DRAFT);
+  };
+
+  const isDraft = !!draft && selected?.id === draft.id;
 
   const select = (step: number) => {
     if (bodies.length === 0) return;
@@ -92,7 +137,8 @@ export function XrEditPanel({ universe, simRef, editing, selectedId, onSelect: s
         <meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.7} />
       </mesh>
 
-      <group position={PANEL_POSITION} rotation={[0, PANEL_ROTATION_Y, 0]}>
+      {/* 置き場所は placePanel で決める（props で渡すと、描き直すたびに戻ってしまうため） */}
+      <group ref={panel}>
         {!editing ? (
           <>
             <Background height={0.12} centerY={0.15} />
@@ -158,10 +204,19 @@ export function XrEditPanel({ universe, simRef, editing, selectedId, onSelect: s
                     onPlus={() => change({ distance: selected.distance + DISTANCE_STEP })}
                   />
 
-                  {/* 足す・消す */}
-                  <PanelButton position={[-0.11, -0.16]} width={0.1} label="＋惑星" disabled={!canAddBody(bodies, 'planet')} onPress={() => add('planet')} />
-                  <PanelButton position={[0, -0.16]} width={0.1} label="＋恒星" disabled={!canAddBody(bodies, 'star')} onPress={() => add('star')} />
-                  <PanelButton position={[0.11, -0.16]} width={0.1} label="削除" color="#6b2b2b" disabled={index === 0} onPress={remove} />
+                  {/* 足す・消す（下書きのときは、宇宙に入れる・取り消す） */}
+                  {isDraft ? (
+                    <>
+                      <PanelButton position={[-0.055, -0.16]} width={0.21} label="↓ 宇宙に入れる" color="#2b5a7a" onPress={onCommitDraft} />
+                      <PanelButton position={[0.11, -0.16]} width={0.1} label="取り消し" color="#6b2b2b" onPress={remove} />
+                    </>
+                  ) : (
+                    <>
+                      <PanelButton position={[-0.11, -0.16]} width={0.1} label="＋惑星" disabled={!canAddBody(bodies, 'planet')} onPress={() => add('planet')} />
+                      <PanelButton position={[0, -0.16]} width={0.1} label="＋恒星" disabled={!canAddBody(bodies, 'star')} onPress={() => add('star')} />
+                      <PanelButton position={[0.11, -0.16]} width={0.1} label="削除" color="#6b2b2b" disabled={index === 0} onPress={remove} />
+                    </>
+                  )}
                 </>
               )
             )}

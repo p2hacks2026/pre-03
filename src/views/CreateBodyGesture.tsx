@@ -13,14 +13,15 @@ import {
 } from '../config';
 import type { Hands, RoomPoint } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
-import type { CelestialBody, SimBody, Universe } from '../types';
+import type { CelestialBody, Universe, Vec3 } from '../types';
 import { createLabel } from './HandControls';
 import { placeOnOrbit } from './placeOnOrbit';
 
 // No.52（#67）両手を合わせて開くと、新しい天体が出てくる。Quest のモード（xr）のときだけ置く。
 // 1. 両手のひらを向かい合わせて近づける → 手の間の輪が CREATE_HOLD_SECONDS かけて満ちる
 // 2. 手を開くと、両手の真ん中に白い天体がふくらむ（手の間が広いほど大きい）
-// 3. 片手でつまむと、その大きさ・その場所の距離で宇宙に置かれて回り始める
+// 3. 片手でつまむと、その大きさの天体ができる。編集の間はその場（目の前）に浮かび、3Dパネルで編集できる（#56）。
+//    距離は、できた場所の主星からの水平な距離にする。宇宙に入るのは、パネルで「宇宙に入れる」か「▶ 再生」を押したとき
 // 手を下ろす（見えなくなる）と取り消し。
 
 type Props = {
@@ -29,8 +30,8 @@ type Props = {
   simRef: RefObject<SimulationState>;
   /** 作っている間は true にして、ほかの手の操作（パー・グー、つまんで動かす）を止める */
   handLock: RefObject<boolean>;
-  /** 天体を置いたときに呼ぶ */
-  onCreate: (body: CelestialBody, sim: SimBody) => void;
+  /** 天体ができたときに呼ぶ。position はできた場所（宇宙の置き場所の中の位置、m） */
+  onCreate: (body: CelestialBody, position: Vec3) => void;
 };
 
 type Phase = 'idle' | 'charging' | 'growing';
@@ -179,16 +180,8 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
       distance: placed.distance,
       speedRatio: 1,
     };
-    const sim: SimBody = {
-      id: body.id,
-      position: placed.position,
-      velocity: placed.velocity,
-      mass: body.mass,
-      radius: body.radius,
-      alive: true,
-    };
-    onCreate(body, sim);
-    return `${body.name}を置きました`;
+    onCreate(body, [p.x, p.y, p.z]);
+    return `${body.name}ができました`;
   };
 
   return (
