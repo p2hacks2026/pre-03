@@ -24,6 +24,9 @@ export const MAX_BODIES = 10;
 /** 恒星の数の上限（仮の値。動作確認ができたら増やす。⑫） */
 export const MAX_STARS = 2;
 
+/** 惑星の数の上限（恒星とは別に数える） */
+export const MAX_PLANETS = 10;
+
 /** 主星からこの距離より遠く離れたら「飛び出し」とする */
 export const ESCAPE_DISTANCE = 20;
 

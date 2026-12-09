@@ -56,12 +56,13 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
 
   // 両手の状態。パー・グー（HandControls）とつまむ操作（PinchToMove）で同じものを使う
   const hands = useMemo(createHands, []);
-  // 今どの操作が手を使っているか（両手で作る・枠で大きさを変える）。使っている間は、ほかの手の操作を止める
+  // 手の操作を今使っているもの（両手で作る・つまんで動かす・枠で大きさを変える）。使っている間は、ほかの手の操作を止める
   const handLock = useRef<HandLockOwner | null>(null);
 
   // つまんで動かした惑星の距離を、宇宙のデータにも書き戻す（モードを切り替えても残るように）
+  // 再生中は動いている宇宙をそのまま続ける。止まっている（編集中）ときは、一列に並べ直す
   const changeDistance = (id: string, distance: number) => {
-    keepSimulationOnce.current = true;
+    keepSimulationOnce.current = playing;
     setUniverse((u) => ({ ...u, bodies: u.bodies.map((b) => (b.id === id ? { ...b, distance } : b)) }));
   };
 
@@ -359,6 +360,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
                     universe={universe}
                     hands={hands}
                     simRef={simRef}
+                    keepOnLine={!playing}
                     onDistanceChange={changeDistance}
                     handLock={handLock}
                     universeHeight={universeHeight}

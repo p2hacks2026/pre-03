@@ -38,12 +38,6 @@ export type HandInfo = {
 
 export type Handedness = 'left' | 'right';
 
-/**
- * 今どの操作が手を使っているか（両手で作る・枠で大きさを変える）。null ならだれも使っていない。
- * 使っている間は、ほかの操作（パー・グー、つまんで動かす、もう一方の操作）は反応しない
- */
-export type HandLockOwner = 'create' | 'resize';
-
 /** 判定の途中の値も持つ片手の状態 */
 export type HandState = HandInfo & {
   pinching: boolean;
@@ -55,6 +49,13 @@ export type HandState = HandInfo & {
 
 /** 左右の手の状態 */
 export type Hands = Record<Handedness, HandState>;
+
+/**
+ * 今、手の操作を使っているもの。null ならだれも使っていない。使っている間は、ほかの操作（パー・グーも）は反応しない。
+ * create：両手で天体を作っている（#67）、move：惑星・主星をつまんで動かしている（#43）、resize：L字の枠で大きさを変えている。
+ * 持ち主だけが自分の値を消す（ほかの操作の値を上書きしない）。
+ */
+export type HandLockOwner = 'create' | 'move' | 'resize';
 
 export function createHands(): Hands {
   return { left: createHandState(), right: createHandState() };

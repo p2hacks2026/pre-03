@@ -7,7 +7,7 @@ import {
   EARTH_MASS,
   fromMeters,
   HAND_LOST_GRACE_SECONDS,
-  MAX_BODIES,
+  MAX_PLANETS,
   PALMS_FACING,
   PALMS_TOGETHER_METERS,
 } from '../config';
@@ -23,12 +23,14 @@ import { placeOnOrbit } from './placeOnOrbit';
 // 3. 片手でつまむと、その大きさの天体ができる。編集の間はその場（目の前）に浮かび、3Dパネルで編集できる（#56）。
 //    距離は、できた場所の主星からの水平な距離にする。宇宙に入るのは、パネルで「宇宙に入れる」か「▶ 再生」を押したとき
 // 手を下ろす（見えなくなる）と取り消し。
+// 作っている間と、置いたあとつまんだ指を離すまでは、手の操作を 'create' で持ち、ほかの操作（つまんで動かす・パー・グー）を止める。
+// ほかの操作（惑星をつかんでいる間など）が手を使っているときは、作り始めない。
 
 type Props = {
   universe: Universe;
   hands: Hands;
   simRef: RefObject<SimulationState>;
-  /** 作っている間は true にして、ほかの手の操作（パー・グー、つまんで動かす）を止める */
+  /** 手の操作の持ち主。作っている間は 'create' にして、ほかの手の操作（パー・グー、つまんで動かす、枠）を止める */
   handLock: RefObject<HandLockOwner | null>;
   /**
    * 天体ができたときに呼ぶ（位置はどれも宇宙の置き場所の中の位置、m）。
@@ -37,7 +39,8 @@ type Props = {
   onCreate: (body: CelestialBody, from: Vec3, view: Vec3) => void;
 };
 
-type Phase = 'idle' | 'charging' | 'growing';
+/** releasing：置いたあと、つまんだ指を離すのを待っている（離すまでに新しくつかんでしまわないように） */
+type Phase = 'idle' | 'charging' | 'growing' | 'releasing';
 
 /** 出てくる天体の半径（m）＝ 両手の間の距離 × この割合 */
 const RADIUS_PER_SPREAD = 0.25;
@@ -101,11 +104,16 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
     }
 
     if (phase.current === 'idle') {
-      // ほかの操作（枠で大きさを変える）が手を使っている間は始めない
+      // ほかの操作が手を使っている間は始めない
       if (!handLock.current && a && b && palmsTogether(a, b, left.palmNormal, right.palmNormal)) {
-        phase.current = 'charging';
-        progress.current = 0;
-        lostSeconds.current = 0;
+        if (planetCount() >= MAX_PLANETS) {
+          // 上限に達していたら、輪を出さずに知らせるだけ
+          if (!message.current) message.current = { text: `惑星は${MAX_PLANETS}個までです`, seconds: MESSAGE_SECONDS };
+        } else {
+          phase.current = 'charging';
+          progress.current = 0;
+          lostSeconds.current = 0;
+        }
       }
     } else if (phase.current === 'charging') {
       if (a && b && palmsTogether(a, b, left.palmNormal, right.palmNormal)) {
@@ -130,10 +138,14 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
         if (pinchStarted && spread > CREATE_MIN_SPREAD_METERS) {
           message.current = { text: place(), seconds: MESSAGE_SECONDS };
           reset();
+          phase.current = 'releasing';
         }
       }
+    } else if (phase.current === 'releasing') {
+      // 置くときにつまんだ指を離すまで待つ（そのまま近くの惑星をつかまないように）
+      if (!pinching) phase.current = 'idle';
     }
-    // 作っている間は手を使っていることにする。外すのは自分が立てたときだけ（ほかの操作のロックは消さない）
+    // 自分の値だけを書き換える（ほかの操作が持っているときは触らない）
     if (phase.current !== 'idle') handLock.current = 'create';
     else if (handLock.current === 'create') handLock.current = null;
 
@@ -186,19 +198,21 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
       eye.z + forward.y * VIEW_AHEAD + forward.x * VIEW_RIGHT,
     ];
   };
+  /** 作れるのは惑星だけなので、惑星の数で上限を判定する（恒星は MAX_STARS で別に数える） */
+  const planetCount = () => universe.bodies.filter((b) => b.kind === 'planet').length;
 
   /** 今の場所・大きさで天体を置く。表示する文を返す */
   const place = (): string => {
     const primary = simRef.current.bodies[0];
     const primaryBody = universe.bodies[0];
     if (!primary || !primaryBody) return '主星がないので置けません';
-    if (universe.bodies.length >= MAX_BODIES) return `天体は${MAX_BODIES}個までです`;
+    if (planetCount() >= MAX_PLANETS) return `惑星は${MAX_PLANETS}個までです`;
 
     const p = center.current;
     const dx = fromMeters(p.x) - primary.position[0];
     const dz = fromMeters(p.z) - primary.position[2];
     const placed = placeOnOrbit(primary, primaryBody.mass, dx, dz, 1);
-    const count = universe.bodies.filter((b) => b.kind === 'planet').length + 1;
+    const count = planetCount() + 1;
     const body: CelestialBody = {
       id: `body-${Date.now()}`,
       kind: 'planet',
