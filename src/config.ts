@@ -81,11 +81,23 @@ export const XR_HEIGHT_RANGE_METERS = { min: 0.4, max: 2.0 } as const;
 
 // 両手のL字の枠で天体の大きさを変える（#56）
 
-/** L字の親指のまっすぐ度がこれより大きければ、親指を伸ばしている */
-export const L_THUMB_STRAIGHTNESS = 0.85;
+/** L字の人差し指のまっすぐ度がこれより大きければ、伸ばしている（パーの判定より少しゆるい） */
+export const L_INDEX_STRAIGHTNESS = 0.85;
 
-/** 親指と人差し指の向きのそろい具合（cos）がこれより小さければ、L字に開いている（0.7 ≒ 45度以上） */
-export const L_MAX_THUMB_INDEX_COS = 0.7;
+/** L字の中指・薬指・小指のまっすぐ度がこれより小さければ、曲げている（グーの判定より少しゆるい。軽く曲げていればよい） */
+export const L_OTHER_MAX_STRAIGHTNESS = 0.8;
+
+/** L字の親指のまっすぐ度がこれより大きければ、親指を伸ばしている */
+export const L_THUMB_STRAIGHTNESS = 0.8;
+
+/** 親指と人差し指の向きのそろい具合（cos）がこれより小さければ、L字に開いている（0.8 ≒ 37度以上） */
+export const L_MAX_THUMB_INDEX_COS = 0.8;
+
+/** 一度L字になったら、それぞれの値をこれだけゆるめて判定する（形が少しくずれても途切れないように） */
+export const L_KEEP_MARGIN = 0.1;
+
+/** L字の枠が途切れても、この秒数のうちなら、枠を作っている途中のまま数え続ける */
+export const FRAME_FLICKER_SECONDS = 0.2;
 
 /** つまんで大きさを決めるとき、この秒数前の大きさを使う（つまむ途中で枠が崩れて大きさが変わるため） */
 export const FRAME_CONFIRM_LOOKBACK_SECONDS = 0.25;

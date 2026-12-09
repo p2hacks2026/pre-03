@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import {
   FRAME_CONFIRM_LOOKBACK_SECONDS,
+  FRAME_FLICKER_SECONDS,
   fromMeters,
   GESTURE_CONFIRM_SECONDS,
   HAND_LOST_GRACE_SECONDS,
@@ -17,6 +18,7 @@ import { createLabel } from './HandControls';
 
 // #56 両手のL字で作った枠で、天体の大きさを変える。Quest のモード（xr）で、編集の間だけ置く。
 // 1. 左手のL字と右手の逆L字を組んで枠を作り、枠の真ん中に天体を入れる（GESTURE_CONFIRM_SECONDS 続けると始まる）
+//    天体を枠で囲んでも、目と天体の間に枠をかざして「枠の中に見える」ようにしてもよい
 // 2. 両手を近づけたり離したりすると、天体が枠にぴったり収まる大きさに変わる
 // 3. どちらかの手で親指と人差し指をつまむと、その大きさで決まる。つままずに枠をくずすと、元の大きさに戻る
 
@@ -38,6 +40,8 @@ type Phase = 'idle' | 'framing' | 'resizing' | 'released';
 
 /** 枠に入っているか：枠の真ん中から天体の真ん中までが、枠の1辺のこの割合より近い */
 const INSIDE_RATIO = 0.5;
+/** 目から見て枠の中に見えるか：枠の真ん中から天体までの見える角度が、枠の半分の見える角度のこの倍より小さい */
+const VIEW_INSIDE_RATIO = 1.2;
 /** 枠が小さいときでも、この距離（m）までは枠に入っていることにする */
 const INSIDE_MIN_METERS = 0.05;
 /** 大きさを宇宙のデータに書き込む間隔（秒）。毎フレーム書くと画面の作り直しが重い */
@@ -58,6 +62,8 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, draf
   const phase = useRef<Phase>('idle');
   const framingSeconds = useRef(0);
   const lostSeconds = useRef(0);
+  /** 枠を作っている途中で、枠が途切れている秒数 */
+  const flickerSeconds = useRef(0);
   const target = useRef<{ id: string; isDraft: boolean; original: number; center: THREE.Vector3 } | null>(null);
   /** 枠がくずれていない間の大きさの記録（つまんだとき、少し前の大きさを使うため） */
   const history = useRef<{ time: number; radius: number }[]>([]);
@@ -95,6 +101,7 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, draf
       const found = frame && !handLock.current ? findInside(frame) : null;
       if (found) {
         framingSeconds.current += delta;
+        flickerSeconds.current = 0;
         phase.current = 'framing';
         if (framingSeconds.current >= GESTURE_CONFIRM_SECONDS) {
           phase.current = 'resizing';
@@ -106,6 +113,8 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, draf
           handLock.current = 'resize';
           onSelect(found.id);
         }
+      } else if (phase.current === 'framing' && (flickerSeconds.current += delta) < FRAME_FLICKER_SECONDS) {
+        // 一瞬途切れただけなら、数え直さずに待つ
       } else {
         phase.current = 'idle';
         framingSeconds.current = 0;
@@ -179,17 +188,33 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, draf
     return { center: pa.clone().add(pb).multiplyScalar(0.5), side: pa.distanceTo(pb) / Math.SQRT2 };
   };
 
-  /** 枠の真ん中に一番近く、枠に入っている天体 */
+  /**
+   * 枠に入っている天体。次のどちらかなら入っているとみなし、枠の真ん中に一番近く見えるものを選ぶ。
+   * - 天体を枠で囲んでいる（枠の真ん中から近い）
+   * - 目から見て、枠の中に見えている（枠を天体の手前にかざしている）
+   */
   const findInside = (frame: { center: THREE.Vector3; side: number }) => {
     const limit = Math.max(frame.side * INSIDE_RATIO, INSIDE_MIN_METERS);
+    const root = anchor.current;
+    if (!root) return null;
+    root.updateWorldMatrix(true, false);
+    const eye = root.worldToLocal(camera.getWorldPosition(new THREE.Vector3()));
+    const toFrame = frame.center.clone().sub(eye);
+    const frameDistance = toFrame.length();
+    // 枠の半分が目から見える角度
+    const frameHalfAngle = Math.atan2(Math.max(frame.side / 2, INSIDE_MIN_METERS), frameDistance);
     let best: { id: string; isDraft: boolean; original: number; center: THREE.Vector3 } | null = null;
-    let bestGap = limit;
+    let bestScore = Infinity;
     for (const body of universe.bodies) {
       const center = bodyCenter(body);
       if (!center) continue;
-      const gap = center.distanceTo(frame.center);
-      if (gap < bestGap) {
-        bestGap = gap;
+      const toBody = center.clone().sub(eye);
+      const angle = toFrame.angleTo(toBody); // 目から見た、枠の真ん中と天体のずれ
+      const around = center.distanceTo(frame.center) < limit;
+      // 枠より奥（または同じくらいの距離）にあって、枠の中に見えている
+      const seen = toBody.length() > frameDistance * 0.8 && angle < frameHalfAngle * VIEW_INSIDE_RATIO;
+      if ((around || seen) && angle < bestScore) {
+        bestScore = angle;
         best = { id: body.id, isDraft: body.id === draft?.id, original: body.radius, center };
       }
     }

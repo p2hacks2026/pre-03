@@ -5,7 +5,10 @@
 import {
   FIST_STRAIGHTNESS,
   GESTURE_CONFIRM_SECONDS,
+  L_INDEX_STRAIGHTNESS,
+  L_KEEP_MARGIN,
   L_MAX_THUMB_INDEX_COS,
+  L_OTHER_MAX_STRAIGHTNESS,
   L_THUMB_STRAIGHTNESS,
   OPEN_STRAIGHTNESS,
   PINCH_OFF_METERS,
@@ -168,6 +171,8 @@ export function updateHand(state: HandState, hand: XRHand, frame: XRFrame, space
   else if (allKnown && s.every((v) => v! < FIST_STRAIGHTNESS)) raw = 'fist';
 
   // L字：人差し指と親指を伸ばして開き、中指・薬指・小指は曲げている
+  // 前のフレームでL字だったら、少しゆるめて判定する（ふちの値で付いたり消えたりしないように）
+  const keep = state.lCorner ? L_KEEP_MARGIN : 0;
   state.lCorner = null;
   const thumbBase = jointPosition(frame, hand, 'thumb-phalanx-proximal', space);
   const thumbMid = jointPosition(frame, hand, 'thumb-phalanx-distal', space);
@@ -175,17 +180,17 @@ export function updateHand(state: HandState, hand: XRHand, frame: XRFrame, space
   if (
     !state.pinching &&
     allKnown &&
-    s[0]! > OPEN_STRAIGHTNESS &&
-    s.slice(1).every((v) => v! < FIST_STRAIGHTNESS) &&
+    s[0]! > L_INDEX_STRAIGHTNESS - keep &&
+    s.slice(1).every((v) => v! < L_OTHER_MAX_STRAIGHTNESS + keep) &&
     thumbStraight !== null &&
-    thumbStraight > L_THUMB_STRAIGHTNESS &&
+    thumbStraight > L_THUMB_STRAIGHTNESS - keep &&
     thumbBase &&
     indexBase
   ) {
     const thumbDir = normalize(sub(thumb, thumbBase));
     const indexDir = normalize(sub(index, indexBase));
     const cos = thumbDir && indexDir ? thumbDir.x * indexDir.x + thumbDir.y * indexDir.y + thumbDir.z * indexDir.z : 1;
-    if (cos < L_MAX_THUMB_INDEX_COS) {
+    if (cos < L_MAX_THUMB_INDEX_COS + keep) {
       state.lCorner = { x: (thumbBase.x + indexBase.x) / 2, y: (thumbBase.y + indexBase.y) / 2, z: (thumbBase.z + indexBase.z) / 2 };
     }
   }
