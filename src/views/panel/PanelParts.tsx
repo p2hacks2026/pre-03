@@ -1,0 +1,138 @@
+import type { ThreeEvent } from '@react-three/fiber';
+import { useEffect, useMemo, useState } from 'react';
+import * as THREE from 'three';
+
+// 3Dパネルの部品（ボタンと文字）。AR・VR の中では HTML が見えないので、文字をキャンバスに描いて板に貼る。
+// ボタンは @react-three/xr の指（人差し指で押す）・手の光線（つまむ）・PC のマウスのどれでも押せる（onClick）。
+
+/** 1m あたりのキャンバスの画素数。文字がにじまない程度に細かく */
+const PIXELS_PER_METER = 2400;
+
+/** 同じ押し方で2回押されないように（指で押すと光線のクリックも重なることがあるため）、この秒数は次を受け付けない */
+const PRESS_COOLDOWN_MS = 300;
+let lastPressAt = 0;
+
+type TextStyle = {
+  background: string;
+  color: string;
+  /** 文字の高さ（m） */
+  fontSize: number;
+  align: 'left' | 'center';
+};
+
+function useTextTexture(lines: string[], width: number, height: number, style: TextStyle) {
+  const key = lines.join('\n');
+  const texture = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width * PIXELS_PER_METER);
+    canvas.height = Math.round(height * PIXELS_PER_METER);
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = style.background;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = style.color;
+    const fontPx = style.fontSize * PIXELS_PER_METER;
+    ctx.font = `${fontPx}px sans-serif`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = style.align;
+    const x = style.align === 'center' ? canvas.width / 2 : fontPx * 0.4;
+    const lineHeight = fontPx * 1.3;
+    const top = canvas.height / 2 - (lineHeight * (lines.length - 1)) / 2;
+    lines.forEach((line, i) => ctx.fillText(line, x, top + i * lineHeight));
+    const t = new THREE.CanvasTexture(canvas);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, width, height, style.background, style.color, style.fontSize, style.align]);
+  useEffect(() => () => texture.dispose(), [texture]);
+  return texture;
+}
+
+type ButtonProps = {
+  position: [number, number];
+  width: number;
+  height?: number;
+  label: string;
+  /** ボタンの色。色を選ぶボタンは、その色にする */
+  color?: string;
+  textColor?: string;
+  /** 今選ばれている（枠を付ける） */
+  active?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+};
+
+/** 押せるボタン */
+export function PanelButton({
+  position,
+  width,
+  height = 0.04,
+  label,
+  color = '#2b3550',
+  textColor = '#ffffff',
+  active = false,
+  disabled = false,
+  onPress,
+}: ButtonProps) {
+  const [hover, setHover] = useState(false);
+  const background = disabled ? '#1c2233' : hover ? lighten(color) : color;
+  const texture = useTextTexture([label], width, height, {
+    background,
+    color: disabled ? '#667' : textColor,
+    fontSize: height * 0.5,
+    align: 'center',
+  });
+
+  const press = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    if (disabled) return;
+    const now = performance.now();
+    if (now - lastPressAt < PRESS_COOLDOWN_MS) return;
+    lastPressAt = now;
+    onPress();
+  };
+
+  return (
+    <group position={[position[0], position[1], 0.004]}>
+      {active && (
+        <mesh position={[0, 0, -0.001]}>
+          <planeGeometry args={[width + 0.008, height + 0.008]} />
+          <meshBasicMaterial color="#ffe14d" />
+        </mesh>
+      )}
+      <mesh
+        onClick={press}
+        onPointerEnter={() => setHover(true)}
+        onPointerLeave={() => setHover(false)}
+      >
+        <planeGeometry args={[width, height]} />
+        <meshBasicMaterial map={texture} />
+      </mesh>
+    </group>
+  );
+}
+
+type TextProps = {
+  position: [number, number];
+  width: number;
+  height: number;
+  lines: string[];
+  fontSize?: number;
+  align?: 'left' | 'center';
+  background?: string;
+};
+
+/** 文字だけの板 */
+export function PanelText({ position, width, height, lines, fontSize = 0.016, align = 'left', background = '#00000000' }: TextProps) {
+  const texture = useTextTexture(lines, width, height, { background, color: '#ffffff', fontSize, align });
+  return (
+    <mesh position={[position[0], position[1], 0.003]}>
+      <planeGeometry args={[width, height]} />
+      <meshBasicMaterial map={texture} transparent />
+    </mesh>
+  );
+}
+
+/** 色を少し明るくする（指を近づけたとき） */
+function lighten(color: string): string {
+  return '#' + new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.25).getHexString();
+}

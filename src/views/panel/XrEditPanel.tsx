@@ -1,0 +1,211 @@
+import { useFrame } from '@react-three/fiber';
+import { useRef, useState, type RefObject } from 'react';
+import * as THREE from 'three';
+import { EARTH_MASS, toMeters } from '../../config';
+import { BODY_COLORS, canAddBody, PATTERN_LABEL, addBody, removeBody, updateBody } from '../../core/bodyEdits';
+import { calcOrbitalPeriod } from '../../physics/orbit';
+import type { SimulationState } from '../../physics/simulation';
+import type { BodyPattern, CelestialBody, Universe } from '../../types';
+import { PanelButton, PanelText } from './PanelParts';
+
+// No.51（#56）Quest の中で天体を作る・編集する3Dパネル。Quest のモード（xr）のときだけ、宇宙の左に置く。
+// 天体の選択・特徴の表示・追加と削除・色・柄・大きさ・重さ・距離の変更・？ヘルプ。
+// 編集の間は再生を止めて、天体を一列に並べる（App が受け持つ）。速さの変更は再生中の操作（#44 弾く）で行う。
+
+type Props = {
+  universe: Universe;
+  simRef: RefObject<SimulationState>;
+  editing: boolean;
+  /** 「止めて編集する」で true、「再生」で false */
+  onEditingChange: (editing: boolean) => void;
+  /** 天体の一覧を変える。今の一覧を受け取って新しい一覧を返す関数を渡す */
+  onBodiesChange: (change: (bodies: CelestialBody[]) => CelestialBody[]) => void;
+};
+
+/** パネルの置き場所（宇宙の主星から見て左手前、少しこちらを向ける） */
+const PANEL_POSITION: [number, number, number] = [-0.5, 0.05, 0.15];
+const PANEL_ROTATION_Y = 0.4;
+
+/** ボタン1回で変える量 */
+const RADIUS_STEP = 1.25;
+const MASS_STEP = 2;
+const DISTANCE_STEP = 0.25;
+
+const PATTERNS: BodyPattern[] = ['none', 'stripe', 'spot'];
+
+const HELP_LINES = [
+  '◀ ▶ で天体を選ぶ',
+  '色・柄・大きさ・重さ・距離をボタンで変える',
+  '＋で天体を足す（10個まで・恒星は2個まで）',
+  '両手を合わせて3秒 → 開く → つまむ でも作れる',
+  '惑星をつまんで動かすと、距離が変わる',
+  '▶ 再生 で動き出す（パーで再生・グーで止める）',
+  'ボタンは人差し指で押す。もう一度 ？ で閉じる',
+];
+
+export function XrEditPanel({ universe, simRef, editing, onEditingChange, onBodiesChange }: Props) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showHelp, setShowHelp] = useState(false);
+  const marker = useRef<THREE.Mesh>(null);
+
+  const bodies = universe.bodies;
+  const index = Math.max(0, bodies.findIndex((b) => b.id === selectedId));
+  const selected = bodies[index];
+
+  // 選んでいる天体に白い網をかぶせる（編集の間だけ）
+  useFrame(() => {
+    const m = marker.current;
+    if (!m) return;
+    const sim = selected && simRef.current.bodies.find((b) => b.id === selected.id);
+    m.visible = editing && !!sim && sim.alive;
+    if (sim && selected) {
+      m.position.set(toMeters(sim.position[0]), toMeters(sim.position[1]), toMeters(sim.position[2]));
+      m.scale.setScalar(toMeters(selected.radius) * 1.6);
+    }
+  });
+
+  const select = (step: number) => {
+    if (bodies.length === 0) return;
+    setSelectedId(bodies[(index + step + bodies.length) % bodies.length].id);
+  };
+  const change = (patch: Partial<Omit<CelestialBody, 'id' | 'kind'>>) => {
+    if (selected) onBodiesChange((current) => updateBody(current, selected.id, patch));
+  };
+  const add = (kind: CelestialBody['kind']) => {
+    const id = `body-${Date.now()}`;
+    onBodiesChange((current) => addBody(current, kind, id));
+    setSelectedId(id);
+  };
+  const remove = () => {
+    if (!selected || index === 0) return;
+    onBodiesChange((current) => removeBody(current, selected.id));
+    setSelectedId(bodies[index - 1]?.id ?? null);
+  };
+
+  return (
+    <>
+      <mesh ref={marker} visible={false}>
+        <sphereGeometry args={[1, 16, 12]} />
+        <meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.7} />
+      </mesh>
+
+      <group position={PANEL_POSITION} rotation={[0, PANEL_ROTATION_Y, 0]}>
+        {!editing ? (
+          <>
+            <Background height={0.12} centerY={0.15} />
+            <PanelText position={[0, 0.18]} width={0.32} height={0.04} lines={['再生中']} align="center" fontSize={0.02} />
+            <PanelButton position={[0, 0.125]} width={0.3} label="■ 止めて編集する" onPress={() => onEditingChange(true)} />
+          </>
+        ) : (
+          <>
+            <Background height={0.5} centerY={-0.02} />
+            <PanelText position={[-0.03, 0.2]} width={0.26} height={0.04} lines={['天体の編集']} fontSize={0.02} />
+            <PanelButton position={[0.14, 0.2]} width={0.04} label="？" active={showHelp} onPress={() => setShowHelp((s) => !s)} />
+
+            {showHelp ? (
+              <PanelText position={[0, 0]} width={0.34} height={0.34} lines={HELP_LINES} fontSize={0.014} />
+            ) : (
+              selected && (
+                <>
+                  {/* 選ぶ */}
+                  <PanelButton position={[-0.14, 0.15]} width={0.04} label="◀" onPress={() => select(-1)} />
+                  <PanelText position={[0, 0.15]} width={0.22} height={0.04} lines={[selected.name]} align="center" fontSize={0.02} />
+                  <PanelButton position={[0.14, 0.15]} width={0.04} label="▶" onPress={() => select(1)} />
+
+                  {/* 特徴 */}
+                  <PanelText position={[0, 0.095]} width={0.34} height={0.06} lines={describe(selected, index, bodies)} fontSize={0.014} />
+
+                  {/* 色 */}
+                  {BODY_COLORS.map((color, i) => (
+                    <PanelButton
+                      key={color}
+                      position={[-0.13 + i * 0.052, 0.04]}
+                      width={0.042}
+                      label=""
+                      color={color}
+                      active={selected.color.toLowerCase() === color}
+                      onPress={() => change({ color })}
+                    />
+                  ))}
+
+                  {/* 柄 */}
+                  <PanelText position={[-0.125, -0.01]} width={0.07} height={0.04} lines={['柄']} />
+                  {PATTERNS.map((pattern, i) => (
+                    <PanelButton
+                      key={pattern}
+                      position={[-0.045 + i * 0.075, -0.01]}
+                      width={0.068}
+                      label={PATTERN_LABEL[pattern]}
+                      active={selected.pattern === pattern}
+                      onPress={() => change({ pattern })}
+                    />
+                  ))}
+
+                  {/* 大きさ・重さ */}
+                  <Stepper y={-0.06} x={-0.09} label="大きさ" onMinus={() => change({ radius: selected.radius / RADIUS_STEP })} onPlus={() => change({ radius: selected.radius * RADIUS_STEP })} />
+                  <Stepper y={-0.06} x={0.085} label="重さ" onMinus={() => change({ mass: selected.mass / MASS_STEP })} onPlus={() => change({ mass: selected.mass * MASS_STEP })} />
+
+                  {/* 距離（主星は動かせない） */}
+                  <Stepper
+                    y={-0.11}
+                    x={-0.09}
+                    label="距離"
+                    disabled={index === 0}
+                    onMinus={() => change({ distance: selected.distance - DISTANCE_STEP })}
+                    onPlus={() => change({ distance: selected.distance + DISTANCE_STEP })}
+                  />
+
+                  {/* 足す・消す */}
+                  <PanelButton position={[-0.11, -0.16]} width={0.1} label="＋惑星" disabled={!canAddBody(bodies, 'planet')} onPress={() => add('planet')} />
+                  <PanelButton position={[0, -0.16]} width={0.1} label="＋恒星" disabled={!canAddBody(bodies, 'star')} onPress={() => add('star')} />
+                  <PanelButton position={[0.11, -0.16]} width={0.1} label="削除" color="#6b2b2b" disabled={index === 0} onPress={remove} />
+                </>
+              )
+            )}
+
+            <PanelButton position={[0, -0.22]} width={0.32} height={0.045} label="▶ 再生" color="#2f7a46" onPress={() => onEditingChange(false)} />
+          </>
+        )}
+      </group>
+    </>
+  );
+}
+
+function Background({ height, centerY }: { height: number; centerY: number }) {
+  return (
+    <mesh position={[0, centerY, 0]}>
+      <planeGeometry args={[0.37, height]} />
+      <meshBasicMaterial color="#0b1020" transparent opacity={0.85} />
+    </mesh>
+  );
+}
+
+type StepperProps = { x: number; y: number; label: string; disabled?: boolean; onMinus: () => void; onPlus: () => void };
+
+/** 「大きさ －＋」のような、名前と2つのボタン */
+function Stepper({ x, y, label, disabled = false, onMinus, onPlus }: StepperProps) {
+  return (
+    <>
+      <PanelText position={[x - 0.045, y]} width={0.07} height={0.04} lines={[label]} fontSize={0.014} />
+      <PanelButton position={[x + 0.02, y]} width={0.04} label="－" disabled={disabled} onPress={onMinus} />
+      <PanelButton position={[x + 0.065, y]} width={0.04} label="＋" disabled={disabled} onPress={onPlus} />
+    </>
+  );
+}
+
+/** 選んだ天体の特徴（2行） */
+function describe(body: CelestialBody, index: number, bodies: CelestialBody[]): string[] {
+  const kind = index === 0 ? '主星' : body.kind === 'star' ? '恒星' : '惑星';
+  const mass =
+    body.kind === 'star' ? `太陽の${round(body.mass)}倍` : `地球の${round(body.mass / EARTH_MASS)}倍`;
+  const first = `${kind}・大きさ ${round(body.radius)}・重さ ${mass}`;
+  if (index === 0) return [first, '宇宙の中心'];
+  const period = calcOrbitalPeriod(bodies[0]?.mass ?? 1, body.distance, body.speedRatio);
+  return [first, `距離 ${round(body.distance)}・1周 約${Math.round(period)}秒`];
+}
+
+function round(value: number): string {
+  if (value >= 100) return value.toFixed(0);
+  if (value >= 10) return value.toFixed(1);
+  return value.toFixed(2).replace(/\.?0+$/, '');
+}

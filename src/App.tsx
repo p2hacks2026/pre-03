@@ -12,6 +12,7 @@ import { UniverseScene } from './views/UniverseScene';
 import { DeviceInfoView } from './views/DeviceInfoView';
 import { HandControls } from './views/HandControls';
 import { PinchToMove } from './views/PinchToMove';
+import { XrEditPanel } from './views/panel/XrEditPanel';
 import { detectDevice, modeSupportOf, onXrDeviceChange, pickInitialMode, type DeviceInfo, type ModeSupport, type ViewMode } from './views/viewMode';
 import { exitXr, xrStore } from './views/xrStore';
 
@@ -34,6 +35,24 @@ export function App() {
   const addBody = (body: CelestialBody, sim: SimBody) => {
     setUniverse((u) => ({ ...u, bodies: [...u.bodies, body] }));
     simRef.current = { ...simRef.current, bodies: [...simRef.current.bodies, sim] };
+  };
+
+  // 編集の間（3Dパネル #56）は再生を止めて、天体を一列に並べる。編集で何か変えたら、並べ直す
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if (editing) simRef.current = initSimulation(universe.bodies);
+  }, [editing, universe]);
+  const changeEditing = (next: boolean) => {
+    setEditing(next);
+    setPlaying(!next);
+  };
+  // 再生を始めたら、編集は終わり（パーで再生・上の「再生」ボタンのどちらでも）
+  const changePlaying = (next: boolean) => {
+    if (next) setEditing(false);
+    setPlaying(next);
+  };
+  const changeBodies = (change: (bodies: CelestialBody[]) => CelestialBody[]) => {
+    setUniverse((u) => ({ ...u, bodies: change(u.bodies) }));
   };
 
   const [support, setSupport] = useState<ModeSupport>({ pc: true, 'pseudo-ar': false, xr: false });
@@ -86,7 +105,7 @@ export function App() {
       <header className="app-bar">
         <h1>{universe.name}</h1>
         <ModeSwitcher mode={mode} support={support} onChange={changeMode} />
-        <button type="button" onClick={() => setPlaying((p) => !p)}>
+        <button type="button" onClick={() => changePlaying(!playing)}>
           {playing ? '一時停止' : '再生'}
         </button>
         {mode === 'xr' && (
@@ -111,7 +130,14 @@ export function App() {
               <UniverseScene universe={universe} simRef={simRef} playing={playing} />
               {mode === 'xr' && (
                 <>
-                  <HandControls hands={hands} playing={playing} onPlayingChange={setPlaying} handLock={handLock} />
+                  <HandControls hands={hands} playing={playing} onPlayingChange={changePlaying} handLock={handLock} />
+                  <XrEditPanel
+                    universe={universe}
+                    simRef={simRef}
+                    editing={editing}
+                    onEditingChange={changeEditing}
+                    onBodiesChange={changeBodies}
+                  />
                   <CreateBodyGesture universe={universe} hands={hands} simRef={simRef} handLock={handLock} onCreate={addBody} />
                   <PinchToMove
                     universe={universe}
