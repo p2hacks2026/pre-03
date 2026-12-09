@@ -13,6 +13,7 @@ import { placeOnOrbit } from './placeOnOrbit';
 // つかんだまま手を動かすと、主星からの距離が変わる。
 // 離すと、その距離でちょうど円を描く速さ（× speedRatio）で、また回り始める。
 // 編集中（keepOnLine）は、一列の並び（主星から +x 方向）を保ったまま、線に沿って距離だけ変える。
+// 編集中は一列の位置を距離（CelestialBody.distance）から描くので、つかんでいる間も距離をこまめに書き戻して、惑星が手についてくるようにする。
 // つかんでいる間、その惑星は重力・衝突の計算から外す（SimulationState.heldIds）。
 // 手を見失ったときは、少し待って戻らなければ取り消して、つかむ前の位置・速さに戻す。
 // 自分で指を離したときだけ、新しい距離に決める。
@@ -40,6 +41,10 @@ type Grab = {
   startVelocity: Vec3;
   /** 手を見失ってからの秒数（見えている間は 0） */
   lostSeconds: number;
+  /** 編集中：つかむ前の距離（取り消したときに書き戻す）と、最後に書き戻した距離・そこからの秒数 */
+  startDistance?: number;
+  appliedDistance?: number;
+  applySeconds: number;
   /** 主星をつかんだとき：つかんだときの手の高さと宇宙の高さ */
   startHandY?: number;
   startHeight?: number;
@@ -51,6 +56,9 @@ const SIDE_LABEL: Record<Handedness, string> = { left: '左手', right: '右手'
 
 /** 手を見失っても、この秒数のうちに戻ってくれば、つかんだまま続ける */
 const LOST_GRACE_SECONDS = 0.5;
+
+/** 編集中に、つかんでいる惑星の距離を書き戻す間隔（秒）。毎フレームだと画面全体の描き直しが重いので間引く */
+const APPLY_INTERVAL = 0.1;
 
 /** 表示を書き換える間隔（秒） */
 const LABEL_INTERVAL = 0.2;
@@ -111,6 +119,8 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
             startPosition: [...body.position],
             startVelocity: [...body.velocity],
             lostSeconds: 0,
+            startDistance: universe.bodies.find((b) => b.id === n.id)?.distance,
+            applySeconds: 0,
             ...(n.id === primary?.id && { startHandY: hands[side].pinchPoint?.y ?? 0, startHeight: universeHeight.current }),
           };
           break;
@@ -135,6 +145,8 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
       const cancel = () => {
         body.position = [...g.startPosition];
         body.velocity = [...g.startVelocity];
+        // 編集中に途中まで書き戻していた距離も、つかむ前に戻す
+        if (g.appliedDistance !== undefined && g.startDistance !== undefined) onDistanceChange(g.id, g.startDistance);
         grab.current = null;
       };
       if (!hand.visible) {
@@ -160,6 +172,14 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
             : placeOnOrbit(primary, primaryMass, dx, dz, 1);
           body.position = placed.position;
           body.velocity = [...primary.velocity];
+
+          // 編集中：距離を書き戻して、一列の表示（距離から描く）も手についてくるようにする
+          g.applySeconds += delta;
+          if (keepOnLine && g.applySeconds >= APPLY_INTERVAL && Math.abs(placed.distance - (g.appliedDistance ?? g.startDistance ?? 0)) > 0.01) {
+            g.applySeconds = 0;
+            g.appliedDistance = placed.distance;
+            onDistanceChange(g.id, placed.distance);
+          }
         }
       }
     }
