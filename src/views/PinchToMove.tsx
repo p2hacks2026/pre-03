@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { fromMeters, GRAB_REACH_METERS, METERS_PER_DISTANCE, toMeters } from '../config';
 import type { Handedness, Hands } from '../input/hands';
 import { calcCircularSpeed } from '../physics/orbit';
+import type { SimulationState } from '../physics/simulation';
 import type { SimBody, Universe } from '../types';
 import { createLabel } from './HandControls';
 
@@ -15,7 +16,7 @@ import { createLabel } from './HandControls';
 type Props = {
   universe: Universe;
   hands: Hands;
-  simRef: RefObject<SimBody[]>;
+  simRef: RefObject<SimulationState>;
   /** 離したときに呼ぶ。編集のデータ（CelestialBody.distance）を書き換える */
   onDistanceChange: (id: string, distance: number) => void;
 };
@@ -55,7 +56,7 @@ export function PinchToMove({ universe, hands, simRef, onDistanceChange }: Props
   };
 
   useFrame((_, delta) => {
-    const bodies = simRef.current;
+    const bodies = simRef.current.bodies;
     const primary = bodies[0];
     const reach = fromMeters(GRAB_REACH_METERS);
 

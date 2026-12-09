@@ -81,13 +81,17 @@ export function checkEvents(
             time: elapsedTime,
           });
         }
+
+        // 修正点1：Aが消えた場合、同じフレーム内でさらに別の天体Cと衝突しないよう内側ループを抜ける
+        if (!bodyA.alive) break;
       }
     }
   }
 
-  // 2. 飛び出し（escape）の判定（先頭の主星からの距離が ESCAPE_DISTANCE を超えたら）
+  // 2. 飛び出し（escape）の判定（先頭の主星が生きていて、そこから距離 ESCAPE_DISTANCE を超えたら）
+  // 修正点2：主星が消えている場合は判定しない（No.24で複数恒星対応時に再検討）
   const primaryStar = nextBodies[0];
-  if (primaryStar) {
+  if (primaryStar?.alive) {
     for (let i = 1; i < count; i++) {
       const body = nextBodies[i];
       if (!body.alive) continue;
