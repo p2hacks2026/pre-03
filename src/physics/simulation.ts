@@ -10,6 +10,8 @@ export type SimulationState = {
   bodies: SimBody[];      // 現在の各天体の位置・速度・生存状態
   elapsedTime: number;    // 再生を始めてからの経過時間（秒）
   events: SimEvent[];     // これまでに起きた出来事の履歴
+  /** 手でつかんでいる天体の id。この天体は重力・衝突の計算から外し、その場に止めておく（③ PinchToMove が書く） */
+  heldIds?: string[];
 };
 
 /**
@@ -50,7 +52,9 @@ export function stepSimulation(
   const subSteps = 4;
   const subDt = effectiveDt / subSteps;
 
-  let currentBodies = state.bodies;
+  // つかんでいる天体は計算に入れない（動かさない・ぶつからない・他の天体を引っぱらない）
+  const held = new Set(state.heldIds ?? []);
+  let currentBodies = held.size > 0 ? state.bodies.filter((b) => !held.has(b.id)) : state.bodies;
   let currentTime = state.elapsedTime;
   const allNewEvents: SimEvent[] = [];
 
@@ -73,8 +77,15 @@ export function stepSimulation(
     }
   }
 
+  // 外していた天体を元の並び順に戻す
+  if (held.size > 0) {
+    const stepped = new Map(currentBodies.map((b) => [b.id, b]));
+    currentBodies = state.bodies.map((b) => stepped.get(b.id) ?? b);
+  }
+
   return {
     nextState: {
+      ...state,
       bodies: currentBodies,
       elapsedTime: state.elapsedTime + effectiveDt,
       events: [...state.events, ...allNewEvents],
