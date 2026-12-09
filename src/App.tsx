@@ -7,15 +7,18 @@ import { MAX_BODIES, MAX_STARS } from './config';
 import { createHands, type HandLockOwner } from './input/hands';
 import { initSimulation, type SimulationState } from './physics/simulation';
 import { sampleUniverse } from './sample';
-import type { BodyKind, CelestialBody, SimBody, Universe, Vec3 } from './types';
+import type { BodyKind, CelestialBody, Universe, Vec3 } from './types';
 import { CreateBodyGesture } from './views/CreateBodyGesture';
+import { FrameToResize } from './views/FrameToResize';
 import { DeviceInfoView } from './views/DeviceInfoView';
 import { ModeSwitcher } from './views/ModeSwitcher';
-import { ModeView } from './views/ModeViews';
+import { DraftBody } from './views/DraftBody';
+import { ModeView, XR_DEFAULT_HEIGHT } from './views/ModeViews';
 import { getArStarPosition, needsOrientationPermission, requestOrientation, useCameraFeed } from './views/pseudoAr';
 import { UniverseScene } from './views/UniverseScene';
 import { HandControls } from './views/HandControls';
 import { PinchToMove } from './views/PinchToMove';
+import { XrEditPanel } from './views/panel/XrEditPanel';
 import { detectDevice, modeSupportOf, onXrDeviceChange, pickInitialMode, type DeviceInfo, type ModeSupport, type ViewMode } from './views/viewMode';
 import { exitXr, xrStore } from './views/xrStore';
 
@@ -65,7 +68,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
 
   // 両手の状態。パー・グー（HandControls）とつまむ操作（PinchToMove）で同じものを使う
   const hands = useMemo(createHands, []);
-  // 手の操作を今使っているもの（両手で作る・つまんで動かす）。使っている間は、ほかの手の操作を止める
+  // 手の操作を今使っているもの（両手で作る・つまんで動かす・枠で大きさを変える）。使っている間は、ほかの手の操作を止める
   const handLock = useRef<HandLockOwner | null>(null);
 
   // つまんで動かした惑星の距離を、宇宙のデータにも書き戻す（モードを切り替えても残るように）
@@ -75,12 +78,70 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
     setUniverse((u) => ({ ...u, bodies: u.bodies.map((b) => (b.id === id ? { ...b, distance } : b)) }));
   };
 
-  // 両手で作った天体を、宇宙のデータに足す。
-  // 再生中は計算にも足して、並べ直さずに続ける。止まっている（編集中）ときは、一列に並べ直す
-  const addCreatedBody = (body: CelestialBody, sim: SimBody) => {
-    keepSimulationOnce.current = playing;
-    setUniverse((u) => ({ ...u, bodies: [...u.bodies, body] }));
-    if (playing) simRef.current = { ...simRef.current, bodies: [...simRef.current.bodies, sim] };
+  // 編集の間（3Dパネル #56）は再生を止めて、天体を一列に並べる。編集で何か変えたら、並べ直す
+  const [editing, setEditing] = useState(false);
+  // 3Dパネルで選んでいる天体
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  useEffect(() => {
+    if (editing) simRef.current = initSimulation(universe.bodies);
+  }, [editing, universe]);
+
+  // 両手で作ったばかりの天体（下書き）。編集の間は一列に入れず、作った場所（目の前）に浮かべる
+  // from：できた場所（両手の間）。position：編集しやすい場所（目の前の少し先）
+  const [draft, setDraft] = useState<{ body: CelestialBody; from: Vec3; position: Vec3 } | null>(null);
+  // 3Dパネルと両手の操作には、下書きも含めた一覧を見せる（数の上限も下書きを含めて数える）
+  const editUniverse = useMemo<Universe>(
+    () => (draft ? { ...universe, bodies: [...universe.bodies, draft.body] } : universe),
+    [universe, draft],
+  );
+  /** 下書きを宇宙（一列の、決めた距離の場所）に入れる */
+  const commitDraft = () => {
+    if (!draft) return;
+    const bodies = [...universe.bodies, draft.body];
+    setUniverse({ ...universe, bodies });
+    simRef.current = initSimulation(bodies);
+    setDraft(null);
+  };
+
+  const changeEditing = (next: boolean) => {
+    if (!next) commitDraft();
+    setEditing(next);
+    setPlaying(!next);
+  };
+  // 上の「再生」ボタン（PC・スマホ）で再生を始めたら、編集は終わり
+  const changePlaying = (next: boolean) => {
+    if (next) {
+      commitDraft();
+      setEditing(false);
+    }
+    setPlaying(next);
+  };
+  // パー・グー：編集の間は反応しない（編集を終えるのは3Dパネルの「▶ 再生」だけ）
+  const changePlayingByHand = (next: boolean) => {
+    if (!editing) setPlaying(next);
+  };
+
+  // 両手で天体を作ったら、下書きとして目の前に浮かべ、その天体を選んで編集を始める。
+  // 前の下書きが残っていたら、先に宇宙に入れる
+  const createDraft = (body: CelestialBody, from: Vec3, position: Vec3) => {
+    commitDraft();
+    setDraft({ body, from, position });
+    setSelectedId(body.id);
+    setEditing(true);
+    setPlaying(false);
+  };
+
+  // Quest で宇宙を置く高さ（m）。主星をつまんで上下に動かすと変わる。モードを切り替えても残す
+  const universeHeight = useRef(XR_DEFAULT_HEIGHT);
+
+  // 3Dパネルでの変更。下書きへの変更は下書きに、それ以外は宇宙に振り分ける
+  const changeBodies = (change: (bodies: CelestialBody[]) => CelestialBody[]) => {
+    const next = change(editUniverse.bodies);
+    if (draft) {
+      const body = next.find((b) => b.id === draft.body.id);
+      setDraft(body ? { ...draft, body } : null); // 一覧から消えたら、下書きを取り消す
+    }
+    setUniverse((u) => ({ ...u, bodies: next.filter((b) => b.id !== draft?.body.id) }));
   };
 
   // ---- モード ----
@@ -163,7 +224,10 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
 
   const changeMode = async (next: ViewMode) => {
     if (xrPending.current || mode === next) return;
+    // ARの終了に失敗したら、モードも下書きもそのまま
     if (mode === 'xr' && getXrSession() && !(await endAr())) return;
+    // 下書きは Quest の中でしか見えないので、Quest のモードから出るときに宇宙に入れる
+    if (mode === 'xr' && next !== 'xr') commitDraft();
     if (next === 'pseudo-ar' && mode !== 'pseudo-ar') enableOrientation();
     setXrEnded(false);
     setXrError(null);
@@ -287,7 +351,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
       )}
       <div className="app-bar">
         {placed && (
-          <button type="button" onClick={() => setPlaying((p) => !p)}>
+          <button type="button" onClick={() => changePlaying(!playing)}>
             {playing ? '一時停止' : '再生'}
           </button>
         )}
@@ -322,12 +386,40 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
           fallback={<p>3D表示にはWebGL対応のブラウザが必要です。</p>}
         >
           <XR store={xrStore}>
-            <ModeView mode={mode} origin={starPosition} onPlace={placeStar} orientationEnabled={orientationEnabled}>
+            <ModeView
+              mode={mode}
+              xrHeight={universeHeight}
+              origin={starPosition}
+              onPlace={placeStar}
+              orientationEnabled={orientationEnabled}
+            >
               <UniverseScene universe={universe} simRef={simRef} playing={playing} />
               {mode === 'xr' && (
                 <>
-                  <HandControls hands={hands} playing={playing} onPlayingChange={setPlaying} handLock={handLock} />
-                  <CreateBodyGesture universe={universe} hands={hands} simRef={simRef} handLock={handLock} onCreate={addCreatedBody} />
+                  <HandControls hands={hands} playing={playing} onPlayingChange={changePlayingByHand} handLock={handLock} />
+                  {draft && <DraftBody key={draft.body.id} body={draft.body} from={draft.from} position={draft.position} />}
+                  <XrEditPanel
+                    universe={editUniverse}
+                    simRef={simRef}
+                    editing={editing}
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
+                    onEditingChange={changeEditing}
+                    onBodiesChange={changeBodies}
+                    draft={draft && { id: draft.body.id, position: draft.position }}
+                    onCommitDraft={commitDraft}
+                  />
+                  <CreateBodyGesture universe={editUniverse} hands={hands} simRef={simRef} handLock={handLock} onCreate={createDraft} />
+                  <FrameToResize
+                    universe={editUniverse}
+                    hands={hands}
+                    simRef={simRef}
+                    handLock={handLock}
+                    editing={editing}
+                    draft={draft && { id: draft.body.id, position: draft.position }}
+                    onSelect={setSelectedId}
+                    onBodiesChange={changeBodies}
+                  />
                   <PinchToMove
                     universe={universe}
                     hands={hands}
@@ -335,6 +427,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
                     keepOnLine={!playing}
                     onDistanceChange={changeDistance}
                     handLock={handLock}
+                    universeHeight={universeHeight}
                   />
                 </>
               )}

@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
-import { fromMeters, GRAB_REACH_METERS, METERS_PER_DISTANCE, toMeters } from '../config';
+import { fromMeters, GRAB_REACH_METERS, METERS_PER_DISTANCE, toMeters, XR_HEIGHT_RANGE_METERS } from '../config';
 import type { Handedness, HandLockOwner, Hands } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
 import type { SimBody, Universe, Vec3 } from '../types';
@@ -13,9 +13,11 @@ import { placeOnOrbit } from './placeOnOrbit';
 // つかんだまま手を動かすと、主星からの距離が変わる。
 // 離すと、その距離でちょうど円を描く速さ（× speedRatio）で、また回り始める。
 // 編集中（keepOnLine）は、一列の並び（主星から +x 方向）を保ったまま、線に沿って距離だけ変える。
+// 編集中は一列の位置を距離（CelestialBody.distance）から描くので、つかんでいる間も距離をこまめに書き戻して、惑星が手についてくるようにする。
 // つかんでいる間、その惑星は重力・衝突の計算から外す（SimulationState.heldIds）。
 // 手を見失ったときは、少し待って戻らなければ取り消して、つかむ前の位置・速さに戻す。
 // 自分で指を離したときだけ、新しい距離に決める。
+// 主星（中心の天体）をつまんで上下に動かすと、宇宙全体の高さが変わる。
 
 type Props = {
   universe: Universe;
@@ -27,6 +29,8 @@ type Props = {
   onDistanceChange: (id: string, distance: number) => void;
   /** 手の操作の持ち主。ほかの操作（両手で作る #67 など）が持っている間は新しくつかまない。つかんでいる間は 'move' にする */
   handLock: RefObject<HandLockOwner | null>;
+  /** 宇宙を置く高さ（m）。主星をつかんで動かすと書き換える */
+  universeHeight: RefObject<number>;
 };
 
 type Grab = {
@@ -37,6 +41,13 @@ type Grab = {
   startVelocity: Vec3;
   /** 手を見失ってからの秒数（見えている間は 0） */
   lostSeconds: number;
+  /** 編集中：つかむ前の距離（取り消したときに書き戻す）と、最後に書き戻した距離・そこからの秒数 */
+  startDistance?: number;
+  appliedDistance?: number;
+  applySeconds: number;
+  /** 主星をつかんだとき：つかんだときの手の高さと宇宙の高さ */
+  startHandY?: number;
+  startHeight?: number;
 };
 type Nearest = { id: string; gap: number };
 
@@ -46,10 +57,13 @@ const SIDE_LABEL: Record<Handedness, string> = { left: '左手', right: '右手'
 /** 手を見失っても、この秒数のうちに戻ってくれば、つかんだまま続ける */
 const LOST_GRACE_SECONDS = 0.5;
 
+/** 編集中に、つかんでいる惑星の距離を書き戻す間隔（秒）。毎フレームだと画面全体の描き直しが重いので間引く */
+const APPLY_INTERVAL = 0.1;
+
 /** 表示を書き換える間隔（秒） */
 const LABEL_INTERVAL = 0.2;
 
-export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceChange, handLock }: Props) {
+export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceChange, handLock, universeHeight }: Props) {
   // 宇宙の置き場所（親の group）。手の位置（部屋の中の位置）を宇宙の中の位置に直すのに使う
   const anchor = useRef<THREE.Group>(null);
   const grabMarker = useRef<THREE.Mesh>(null);
@@ -86,11 +100,11 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
     const primary = bodies[0];
     const reach = fromMeters(GRAB_REACH_METERS);
 
-    // 手ごとに、一番近い惑星を調べる（表示と、つかむ判定に使う）
+    // 手ごとに、一番近い惑星（または主星）を調べる（表示と、つかむ判定に使う）
     const nearest: Record<Handedness, Nearest | null> = { left: null, right: null };
     for (const side of SIDES) {
       const p = hands[side].visible ? toUniverse(side) : null;
-      nearest[side] = p ? findNearestPlanet(universe, bodies, p) : null;
+      nearest[side] = p ? findNearestBody(universe, bodies, p) : null;
     }
 
     // つまんでいる手が惑星の近くにあれば、つかむ（ほかの操作が手を使っている間はつかまない）
@@ -105,6 +119,9 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
             startPosition: [...body.position],
             startVelocity: [...body.velocity],
             lostSeconds: 0,
+            startDistance: universe.bodies.find((b) => b.id === n.id)?.distance,
+            applySeconds: 0,
+            ...(n.id === primary?.id && { startHandY: hands[side].pinchPoint?.y ?? 0, startHeight: universeHeight.current }),
           };
           break;
         }
@@ -115,11 +132,21 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
     const body = g ? bodies.find((b) => b.id === g.id) : undefined;
     if (g && (!body || !body.alive || !primary)) grab.current = null;
 
-    if (g && body && body.alive && primary) {
+    // 主星をつかんでいる：手を上下に動かした分だけ、宇宙全体の高さを変える
+    if (g && body && body === primary && g.startHandY !== undefined && g.startHeight !== undefined) {
+      const handY = hands[g.side].pinchPoint?.y;
+      if (handY !== undefined) {
+        const { min, max } = XR_HEIGHT_RANGE_METERS;
+        universeHeight.current = Math.min(max, Math.max(min, g.startHeight + (handY - g.startHandY)));
+      }
+      if (!hands[g.side].visible || !hands[g.side].pinching) grab.current = null;
+    } else if (g && body && body.alive && primary) {
       const hand = hands[g.side];
       const cancel = () => {
         body.position = [...g.startPosition];
         body.velocity = [...g.startVelocity];
+        // 編集中に途中まで書き戻していた距離も、つかむ前に戻す
+        if (g.appliedDistance !== undefined && g.startDistance !== undefined) onDistanceChange(g.id, g.startDistance);
         grab.current = null;
       };
       if (!hand.visible) {
@@ -145,12 +172,20 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
             : placeOnOrbit(primary, primaryMass, dx, dz, 1);
           body.position = placed.position;
           body.velocity = [...primary.velocity];
+
+          // 編集中：距離を書き戻して、一列の表示（距離から描く）も手についてくるようにする
+          g.applySeconds += delta;
+          if (keepOnLine && g.applySeconds >= APPLY_INTERVAL && Math.abs(placed.distance - (g.appliedDistance ?? g.startDistance ?? 0)) > 0.01) {
+            g.applySeconds = 0;
+            g.appliedDistance = placed.distance;
+            onDistanceChange(g.id, placed.distance);
+          }
         }
       }
     }
 
-    // つかんでいる惑星は、物理計算（重力・衝突）から外す
-    simRef.current.heldIds = grab.current ? [grab.current.id] : [];
+    // つかんでいる惑星は、物理計算（重力・衝突）から外す（主星は外さない。外すとほかの天体が引っぱられなくなる）
+    simRef.current.heldIds = grab.current && grab.current.id !== primary?.id ? [grab.current.id] : [];
     // つかんでいる間は手の操作を持っておき、両手で作る操作などが始まらないようにする
     if (grab.current) handLock.current = 'move';
     else if (handLock.current === 'move') handLock.current = null;
@@ -166,11 +201,13 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
     if (labelTimer.current >= LABEL_INTERVAL) {
       labelTimer.current = 0;
       const nameOf = (id: string) => universe.bodies.find((b) => b.id === id)?.name ?? id;
-      const first = grabbed
-        ? grabbed.lostSeconds > 0
-          ? `手を見失いました。すぐ戻らないと${nameOf(grabbed.id)}は元の位置に戻ります`
-          : `${nameOf(grabbed.id)}をつかんでいます（${keepOnLine ? '離すと距離が決まります' : '離すと回り始めます'}）`
-        : '惑星に指を近づけて、つまむとつかめます';
+      const first = !grabbed
+        ? '惑星をつまむと距離、主星をつまむと高さが変わります'
+        : grabbed.id === primary?.id
+          ? `上下に動かすと宇宙の高さが変わります（床から${Math.round(universeHeight.current * 100)}cm）`
+          : grabbed.lostSeconds > 0
+            ? `手を見失いました。すぐ戻らないと${nameOf(grabbed.id)}は元の位置に戻ります`
+            : `${nameOf(grabbed.id)}をつかんでいます（${keepOnLine ? '離すと距離が決まります' : '離すと回り始めます'}）`;
       const second = SIDES.map((s) => {
         const n = nearest[s];
         if (!hands[s].visible) return `${SIDE_LABEL[s]}：見えない`;
@@ -211,12 +248,12 @@ function placeMarker(marker: THREE.Mesh | null, universe: Universe, bodies: SimB
   marker.scale.setScalar(toMeters(radius) * 1.8);
 }
 
-/** つまむ位置に一番近い惑星と、その表面までの距離（距離の単位） */
-function findNearestPlanet(universe: Universe, bodies: SimBody[], p: THREE.Vector3): Nearest | null {
+/** つまむ位置に一番近い惑星か主星と、その表面までの距離（距離の単位）。主星以外の恒星はつかめない */
+function findNearestBody(universe: Universe, bodies: SimBody[], p: THREE.Vector3): Nearest | null {
   let best: Nearest | null = null;
   for (const body of bodies) {
     const source = universe.bodies.find((b) => b.id === body.id);
-    if (!body.alive || !source || source.kind !== 'planet') continue;
+    if (!body.alive || !source || (source.kind !== 'planet' && body !== bodies[0])) continue;
     const center = Math.hypot(p.x - body.position[0], p.y - body.position[1], p.z - body.position[2]);
     const gap = center - source.radius; // 表面までの距離
     if (!best || gap < best.gap) best = { id: body.id, gap };

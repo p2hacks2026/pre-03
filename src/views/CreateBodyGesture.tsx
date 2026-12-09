@@ -1,4 +1,4 @@
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import {
@@ -13,14 +13,15 @@ import {
 } from '../config';
 import type { HandLockOwner, Hands, RoomPoint } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
-import type { CelestialBody, SimBody, Universe } from '../types';
+import type { CelestialBody, Universe, Vec3 } from '../types';
 import { createLabel } from './HandControls';
 import { placeOnOrbit } from './placeOnOrbit';
 
 // No.52（#67）両手を合わせて開くと、新しい天体が出てくる。Quest のモード（xr）のときだけ置く。
 // 1. 両手のひらを向かい合わせて近づける → 手の間の輪が CREATE_HOLD_SECONDS かけて満ちる
 // 2. 手を開くと、両手の真ん中に白い天体がふくらむ（手の間が広いほど大きい）
-// 3. 片手でつまむと、その大きさ・その場所の距離で宇宙に置かれて回り始める
+// 3. 片手でつまむと、その大きさの天体ができる。編集の間はその場（目の前）に浮かび、3Dパネルで編集できる（#56）。
+//    距離は、できた場所の主星からの水平な距離にする。宇宙に入るのは、パネルで「宇宙に入れる」か「▶ 再生」を押したとき
 // 手を下ろす（見えなくなる）と取り消し。
 // 作っている間と、置いたあとつまんだ指を離すまでは、手の操作を 'create' で持ち、ほかの操作（つまんで動かす・パー・グー）を止める。
 // ほかの操作（惑星をつかんでいる間など）が手を使っているときは、作り始めない。
@@ -29,10 +30,13 @@ type Props = {
   universe: Universe;
   hands: Hands;
   simRef: RefObject<SimulationState>;
-  /** 手の操作の持ち主。作っている間は 'create' にして、ほかの手の操作（パー・グー、つまんで動かす）を止める */
+  /** 手の操作の持ち主。作っている間は 'create' にして、ほかの手の操作（パー・グー、つまんで動かす、枠）を止める */
   handLock: RefObject<HandLockOwner | null>;
-  /** 天体を置いたときに呼ぶ */
-  onCreate: (body: CelestialBody, sim: SimBody) => void;
+  /**
+   * 天体ができたときに呼ぶ（位置はどれも宇宙の置き場所の中の位置、m）。
+   * from：できた場所（両手の間）。view：編集しやすい場所（目の前の少し先）
+   */
+  onCreate: (body: CelestialBody, from: Vec3, view: Vec3) => void;
 };
 
 /** releasing：置いたあと、つまんだ指を離すのを待っている（離すまでに新しくつかんでしまわないように） */
@@ -48,8 +52,14 @@ const MESSAGE_SECONDS = 2;
 
 const LABEL_INTERVAL = 0.1;
 
+/** できた天体を浮かべる場所：目から前へ、下へ、右へ（m） */
+const VIEW_AHEAD = 0.55;
+const VIEW_BELOW = 0.12;
+const VIEW_RIGHT = 0.15;
+
 export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate }: Props) {
   const anchor = useRef<THREE.Group>(null);
+  const camera = useThree((s) => s.camera);
   const ring = useMemo(() => createProgressRing(), []);
   const sphere = useRef<THREE.Mesh>(null);
   const label = useMemo(() => createLabel(), []);
@@ -171,6 +181,23 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
     }
   });
 
+  /** 編集しやすい場所：目の前 VIEW_AHEAD 先の、少し下・少し右（左にパネルが出るため） */
+  const viewPosition = (): Vec3 => {
+    const a = anchor.current;
+    if (!a) return [center.current.x, center.current.y, center.current.z];
+    a.updateWorldMatrix(true, false);
+    const eye = a.worldToLocal(camera.getWorldPosition(new THREE.Vector3()));
+    const look = camera.getWorldDirection(new THREE.Vector3());
+    const forward = new THREE.Vector2(look.x, look.z);
+    if (forward.lengthSq() < 1e-6) forward.set(0, -1);
+    forward.normalize();
+    // 自分から見て右向き = (-forward.z, forward.x)
+    return [
+      eye.x + forward.x * VIEW_AHEAD - forward.y * VIEW_RIGHT,
+      eye.y - VIEW_BELOW,
+      eye.z + forward.y * VIEW_AHEAD + forward.x * VIEW_RIGHT,
+    ];
+  };
   /** 作れるのは惑星だけなので、惑星の数で上限を判定する（恒星は MAX_STARS で別に数える） */
   const planetCount = () => universe.bodies.filter((b) => b.kind === 'planet').length;
 
@@ -197,16 +224,8 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
       distance: placed.distance,
       speedRatio: 1,
     };
-    const sim: SimBody = {
-      id: body.id,
-      position: placed.position,
-      velocity: placed.velocity,
-      mass: body.mass,
-      radius: body.radius,
-      alive: true,
-    };
-    onCreate(body, sim);
-    return `${body.name}を置きました`;
+    onCreate(body, [p.x, p.y, p.z], viewPosition());
+    return `${body.name}ができました`;
   };
 
   return (
