@@ -1,14 +1,18 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
-import { createHandState, GESTURE_LABEL, loseHand, updateHand, type HandGesture, type Handedness } from '../input/hands';
+import { GESTURE_LABEL, loseHand, updateHand, type HandGesture, type Handedness, type HandLockOwner, type Hands } from '../input/hands';
 
 // No.42（#45）パーで再生・グーで一時停止。Quest のモード（xr）のときだけ置く。
 // 宇宙の上に、今の手の形と再生の状態を出す板を浮かべる（AR の中では HTML が見えないため）。
 
 type Props = {
+  /** 左右の手の状態。ここで毎フレーム書き換え、ほかの手の操作（つまむ #43 など）も同じものを読む */
+  hands: Hands;
   playing: boolean;
   onPlayingChange: (playing: boolean) => void;
+  /** ほかの手の操作（両手で作る #67・つまんで動かす #43・枠で大きさを変える）が使っている間は、パー・グーで再生・一時停止しない */
+  handLock: RefObject<HandLockOwner | null>;
 };
 
 const SIDES: Handedness[] = ['left', 'right'];
@@ -17,8 +21,7 @@ const SIDE_LABEL: Record<Handedness, string> = { left: '左手', right: '右手'
 /** 表示を書き換える間隔（秒）。毎フレーム書き換えると重いので間引く */
 const LABEL_INTERVAL = 0.2;
 
-export function HandControls({ playing, onPlayingChange }: Props) {
-  const hands = useMemo(() => ({ left: createHandState(), right: createHandState() }), []);
+export function HandControls({ hands, playing, onPlayingChange, handLock }: Props) {
   const lastGesture = useRef<Record<Handedness, HandGesture>>({ left: 'none', right: 'none' });
   const label = useMemo(() => createLabel(), []);
   const labelTimer = useRef(0);
@@ -47,6 +50,7 @@ export function HandControls({ playing, onPlayingChange }: Props) {
       const gesture = hands[side].gesture;
       if (gesture === lastGesture.current[side]) continue;
       lastGesture.current[side] = gesture;
+      if (handLock.current) continue;
       if (gesture === 'open' && !playingRef.current) onPlayingChange(true);
       if (gesture === 'fist' && playingRef.current) onPlayingChange(false);
     }
@@ -64,8 +68,8 @@ export function HandControls({ playing, onPlayingChange }: Props) {
   return <primitive object={label.mesh} position={[0, 0.3, 0]} />;
 }
 
-/** 文字をキャンバスに描いて板に貼る */
-function createLabel() {
+/** 文字をキャンバスに描いて板に貼る（AR の中では HTML が見えないため） */
+export function createLabel() {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 192;

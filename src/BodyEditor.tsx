@@ -1,10 +1,11 @@
 import { MAX_BODIES, MAX_STARS } from './config';
+import { canAddBody } from './core/bodyEdits';
 import type { BodyKind, CelestialBody } from './types';
 
 type BodyEditorProps = {
   bodies: CelestialBody[];
   onAdd: (kind: BodyKind) => void;
-  onPickPreset: () => void;
+  onPickPreset?: () => void;
   onRemove: (id: string) => void;
   onDistanceChange: (id: string, distance: number) => void;
 };
@@ -18,9 +19,11 @@ export function BodyEditor({ bodies, onAdd, onPickPreset, onRemove, onDistanceCh
     <fieldset className="body-editor">
       <legend>天体の編集</legend>
       <div className="body-editor-actions">
-        <button type="button" disabled={atBodyLimit} onClick={onPickPreset}>
-          ＋ 既存の天体を追加
-        </button>
+        {onPickPreset && (
+          <button type="button" disabled={!canAddBody(bodies, 'planet') && !canAddBody(bodies, 'star')} onClick={onPickPreset}>
+            ＋ 既存の天体を追加
+          </button>
+        )}
         <button type="button" disabled={atBodyLimit} onClick={() => onAdd('planet')}>
           惑星を追加
         </button>

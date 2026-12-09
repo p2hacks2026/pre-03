@@ -1,3 +1,4 @@
+import { addBody } from './core/bodyEdits';
 import { sampleUniverse } from './sample';
 import type { CelestialBody } from './types';
 
@@ -20,4 +21,10 @@ export function createPresetBody(preset: BodyPreset): CelestialBody {
   const id = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)),
     (byte) => byte.toString(16).padStart(2, '0')).join('');
   return { ...preset.body, id };
+}
+
+export function appendPresetBody(bodies: CelestialBody[], presetBody: CelestialBody): CelestialBody[] {
+  const updated = addBody(bodies, presetBody.kind, presetBody.id);
+  const slot = updated[bodies.length];
+  return slot ? [...bodies, { ...presetBody, distance: slot.distance }] : bodies;
 }
