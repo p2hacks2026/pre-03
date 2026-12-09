@@ -7,6 +7,9 @@ export type BodyKind = 'star' | 'planet';
 /** 天体の柄 */
 export type BodyPattern = 'none' | 'stripe' | 'spot';
 
+/** 宇宙の編集とシミュレーションの再生状態 */
+export type PlaybackState = 'editing' | 'playing' | 'paused';
+
 /** 編集で決める天体の情報（保存するデータ） */
 export type CelestialBody = {
   id: string;

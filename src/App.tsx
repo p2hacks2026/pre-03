@@ -6,7 +6,7 @@ import { BodyEditor } from './BodyEditor';
 import { MAX_BODIES, MAX_STARS } from './config';
 import { initSimulation, type SimulationState } from './physics/simulation';
 import { sampleUniverse } from './sample';
-import type { BodyKind, CelestialBody, Universe, Vec3 } from './types';
+import type { BodyKind, CelestialBody, PlaybackState, Universe, Vec3 } from './types';
 import { DeviceInfoView } from './views/DeviceInfoView';
 import { ModeSwitcher } from './views/ModeSwitcher';
 import { ModeView } from './views/ModeViews';
@@ -35,7 +35,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   const nextBodyNumber = useRef(1);
 
   const simRef = useRef<SimulationState>(initSimulation(bodies));
-  const [timeline, setTimeline] = useState<'editing' | 'playing' | 'paused'>('editing');
+  const [timeline, setTimeline] = useState<PlaybackState>('editing');
   const editing = timeline === 'editing';
   const playing = timeline === 'playing';
 
