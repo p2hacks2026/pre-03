@@ -68,6 +68,10 @@ export function createId() {
   return globalThis.crypto.randomUUID?.() ?? `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
+export function createDraftUniverse(bodies: CelestialBody[] = []): Universe {
+  return { id: createId(), name: '', ownerId: '', ownerName: '', isPublic: false, createdAt: new Date().toISOString(), bodies };
+}
+
 export const universeRepository = {
   list: () => read().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
   create(settings: UniverseSettings) {

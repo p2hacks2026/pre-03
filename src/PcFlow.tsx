@@ -8,19 +8,17 @@ import { createPresetBody, type BodyPreset } from './presets';
 import { sampleUniverse } from './sample';
 import type { Universe } from './types';
 import { BigBang } from './UniverseStart';
-import { createId, type SavedUniverse, universeRepository } from './universeRepository';
-import { ModeSwitcher } from './views/ModeSwitcher';
-import type { ModeSupport, ViewMode } from './views/viewMode';
+import { createDraftUniverse, type SavedUniverse, universeRepository } from './universeRepository';
 
 const safetyKey = 'my-universe:safety-confirmed';
 
 type Screen =
-  | { stage: 'title' | 'device' | 'safety' | 'ready' | 'mode' | 'bang' | 'primary' | 'library' }
+  | { stage: 'title' | 'safety' | 'ready' | 'mode' | 'bang' | 'primary' | 'library' }
   | { stage: 'detail'; record: SavedUniverse | Universe }
   | { stage: 'workspace'; universe: Universe; startAt: PcStage; recordId?: string };
 
 const titles = {
-  device: 'デバイスを選ぶ', safety: '利用上の注意', ready: '準備', mode: 'My宇宙', primary: '主星を選ぶ', library: '保存した宇宙',
+  safety: '利用上の注意', ready: '準備', mode: 'My宇宙', primary: '主星を選ぶ', library: '保存した宇宙',
 };
 
 const instructions = [
@@ -40,13 +38,14 @@ function preview(universe: Pick<Universe, 'bodies'>) {
   </div>;
 }
 
-export function PcFlow({ support, onOtherDevice }: { support: ModeSupport; onOtherDevice: (mode: ViewMode) => void }) {
+export function PcFlow({ immersive = false }: { immersive?: boolean }) {
   const [screen, setScreen] = useState<Screen>({ stage: 'title' });
   const [confirmed, setConfirmed] = useState(wasSafetyConfirmed);
   const [records, setRecords] = useState<SavedUniverse[]>([]);
   const [libraryError, setLibraryError] = useState('');
   const [dialogError, setDialogError] = useState('');
   const [dialog, setDialog] = useState<'help' | 'rename' | 'delete' | null>(null);
+  const [xrUniverse] = useState(() => createDraftUniverse());
   const finishBigBang = useCallback(() => setScreen((current) => current.stage === 'bang' ? { stage: 'primary' } : current), []);
 
   function show(next: typeof dialog) {
@@ -79,10 +78,7 @@ export function PcFlow({ support, onOtherDevice }: { support: ModeSupport; onOth
   }
 
   function pickPrimary(preset: BodyPreset) {
-    const universe: Universe = {
-      id: createId(), name: '', ownerId: '', ownerName: '', isPublic: false, createdAt: new Date().toISOString(),
-      bodies: [{ ...createPresetBody(preset), distance: 0 }],
-    };
+    const universe = createDraftUniverse([{ ...createPresetBody(preset), distance: 0 }]);
     setScreen({ stage: 'workspace', universe, startAt: 'place' });
   }
 
@@ -110,6 +106,7 @@ export function PcFlow({ support, onOtherDevice }: { support: ModeSupport; onOth
   }
 
   if (screen.stage === 'bang') return <BigBang onComplete={finishBigBang} onSkip={finishBigBang} />;
+  if (screen.stage === 'ready' && immersive) return <App initialUniverse={xrUniverse} xrWorkflow onPcHome={() => setScreen({ stage: 'mode' })} />;
   if (screen.stage === 'workspace') {
     const { recordId, startAt, universe } = screen;
     return <App initialUniverse={universe} pcSession={{ startAt, savedId: recordId === sampleUniverse.id ? undefined : recordId,
@@ -119,14 +116,13 @@ export function PcFlow({ support, onOtherDevice }: { support: ModeSupport; onOth
 
   if (screen.stage === 'title') return (
     <main className="universe-start"><div className="pc-flow-title"><h1>My宇宙</h1>
-      <button type="button" className="primary" onClick={() => setScreen({ stage: 'device' })}>START</button></div>
+      <button type="button" className="primary" onClick={() => setScreen({ stage: confirmed ? 'ready' : 'safety' })}>START</button></div>
     </main>
   );
 
   function back() {
     switch (screen.stage) {
-      case 'device': setScreen({ stage: 'title' }); break;
-      case 'safety': case 'ready': setScreen({ stage: 'device' }); break;
+      case 'safety': case 'ready': setScreen({ stage: 'title' }); break;
       case 'mode': setScreen({ stage: 'ready' }); break;
       case 'detail': goLibrary(); break;
       default: setScreen({ stage: 'mode' });
@@ -141,9 +137,6 @@ export function PcFlow({ support, onOtherDevice }: { support: ModeSupport; onOth
         <button type="button" onClick={() => setScreen({ stage: 'title' })}>ホーム</button>
         <button type="button" aria-label="操作説明" onClick={() => show('help')}>？</button>
       </header>
-
-      {screen.stage === 'device' && <ModeSwitcher mode="pc" support={support} busy={false}
-        onChange={(mode) => mode === 'pc' ? setScreen({ stage: confirmed ? 'ready' : 'safety' }) : onOtherDevice(mode)} />}
 
       {screen.stage === 'safety' && <section className="pc-flow-panel">
         <ul>{instructions.map((item) => <li key={item}>{item}</li>)}</ul>

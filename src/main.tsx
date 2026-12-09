@@ -3,13 +3,12 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { PcFlow } from './PcFlow';
 import { UniverseStart } from './UniverseStart';
-import { detectDevice, modeSupportOf, pickInitialMode, type DeviceInfo, type ViewMode } from './views/viewMode';
+import { detectDevice, pickInitialMode, type DeviceInfo } from './views/viewMode';
 import './style.css';
 import './pc-flow.css';
 
 function Entry() {
   const [device, setDevice] = useState<DeviceInfo>();
-  const [otherMode, setOtherMode] = useState<ViewMode>();
   useEffect(() => {
     let active = true;
     void detectDevice().then((detected) => { if (active) setDevice(detected); });
@@ -17,10 +16,11 @@ function Entry() {
   }, []);
 
   if (!device) return <main><p role="status">準備しています…</p></main>;
-  if (otherMode || device.mobileBrowser || pickInitialMode(device) !== 'pc') {
-    return <UniverseStart renderEditor={(universe) => <App initialUniverse={universe} initialViewMode={otherMode} />} />;
+  const mode = pickInitialMode(device);
+  if (mode !== 'xr' && (mode === 'pseudo-ar' || device.mobileBrowser)) {
+    return <UniverseStart renderEditor={(universe) => <App initialUniverse={universe} />} />;
   }
-  return <PcFlow support={modeSupportOf(device)} onOtherDevice={setOtherMode} />;
+  return <PcFlow immersive={mode === 'xr'} />;
 }
 
 createRoot(document.getElementById('root')!).render(
