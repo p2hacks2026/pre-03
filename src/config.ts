@@ -12,11 +12,19 @@ export const METERS_PER_DISTANCE = 0.5;
 /** 疑似ARで画面中央の照準が示す主星の距離（メートル） */
 export const PLACE_STAR_AR_DISTANCE_METERS = 2;
 
-/** 天体の数の上限（恒星と惑星の合計） */
-export const MAX_BODIES = 10;
-
-/** 恒星の数の上限（仮の値。動作確認ができたら増やす。⑫） */
+/** 操作検証プロトタイプの天体数の上限 */
+export const MAX_PLANETS = 10;
 export const MAX_STARS = 2;
+export const MAX_BODIES = MAX_PLANETS + MAX_STARS;
+
+/** 操作検証用の入力範囲。質量は恒星が太陽、惑星が地球を基準にする。 */
+export const BODY_LIMITS = {
+  radius: { min: 0.01, max: 1, step: 0.01 },
+  starMass: { min: 0.1, max: 10, step: 0.1 },
+  planetMass: { min: 0.01, max: 500, step: 0.01 },
+  distance: { min: 0.1, max: 10, step: 0.01 },
+  speed: { min: 0, max: 3, step: 0.05 },
+} as const;
 
 /** 主星からこの距離より遠く離れたら「飛び出し」とする */
 export const ESCAPE_DISTANCE = 20;
