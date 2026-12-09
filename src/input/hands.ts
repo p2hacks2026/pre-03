@@ -46,6 +46,13 @@ export type HandState = HandInfo & {
 /** 左右の手の状態 */
 export type Hands = Record<Handedness, HandState>;
 
+/**
+ * 今、手の操作を使っているもの。null ならだれも使っていない。
+ * create：両手で天体を作っている（#67）、move：惑星をつまんで動かしている（#43）。
+ * 持ち主だけが自分の値を消す（ほかの操作の値を上書きしない）。
+ */
+export type HandLockOwner = 'create' | 'move';
+
 export function createHands(): Hands {
   return { left: createHandState(), right: createHandState() };
 }

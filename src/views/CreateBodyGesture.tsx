@@ -7,11 +7,11 @@ import {
   EARTH_MASS,
   fromMeters,
   HAND_LOST_GRACE_SECONDS,
-  MAX_BODIES,
+  MAX_PLANETS,
   PALMS_FACING,
   PALMS_TOGETHER_METERS,
 } from '../config';
-import type { Hands, RoomPoint } from '../input/hands';
+import type { HandLockOwner, Hands, RoomPoint } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
 import type { CelestialBody, SimBody, Universe } from '../types';
 import { createLabel } from './HandControls';
@@ -22,18 +22,21 @@ import { placeOnOrbit } from './placeOnOrbit';
 // 2. 手を開くと、両手の真ん中に白い天体がふくらむ（手の間が広いほど大きい）
 // 3. 片手でつまむと、その大きさ・その場所の距離で宇宙に置かれて回り始める
 // 手を下ろす（見えなくなる）と取り消し。
+// 作っている間と、置いたあとつまんだ指を離すまでは、手の操作を 'create' で持ち、ほかの操作（つまんで動かす・パー・グー）を止める。
+// ほかの操作（惑星をつかんでいる間など）が手を使っているときは、作り始めない。
 
 type Props = {
   universe: Universe;
   hands: Hands;
   simRef: RefObject<SimulationState>;
-  /** 作っている間は true にして、ほかの手の操作（パー・グー、つまんで動かす）を止める */
-  handLock: RefObject<boolean>;
+  /** 手の操作の持ち主。作っている間は 'create' にして、ほかの手の操作（パー・グー、つまんで動かす）を止める */
+  handLock: RefObject<HandLockOwner | null>;
   /** 天体を置いたときに呼ぶ */
   onCreate: (body: CelestialBody, sim: SimBody) => void;
 };
 
-type Phase = 'idle' | 'charging' | 'growing';
+/** releasing：置いたあと、つまんだ指を離すのを待っている（離すまでに新しくつかんでしまわないように） */
+type Phase = 'idle' | 'charging' | 'growing' | 'releasing';
 
 /** 出てくる天体の半径（m）＝ 両手の間の距離 × この割合 */
 const RADIUS_PER_SPREAD = 0.25;
@@ -91,10 +94,16 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
     }
 
     if (phase.current === 'idle') {
-      if (a && b && palmsTogether(a, b, left.palmNormal, right.palmNormal)) {
-        phase.current = 'charging';
-        progress.current = 0;
-        lostSeconds.current = 0;
+      // ほかの操作が手を使っている間は始めない
+      if (!handLock.current && a && b && palmsTogether(a, b, left.palmNormal, right.palmNormal)) {
+        if (planetCount() >= MAX_PLANETS) {
+          // 上限に達していたら、輪を出さずに知らせるだけ
+          if (!message.current) message.current = { text: `惑星は${MAX_PLANETS}個までです`, seconds: MESSAGE_SECONDS };
+        } else {
+          phase.current = 'charging';
+          progress.current = 0;
+          lostSeconds.current = 0;
+        }
       }
     } else if (phase.current === 'charging') {
       if (a && b && palmsTogether(a, b, left.palmNormal, right.palmNormal)) {
@@ -119,10 +128,16 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
         if (pinchStarted && spread > CREATE_MIN_SPREAD_METERS) {
           message.current = { text: place(), seconds: MESSAGE_SECONDS };
           reset();
+          phase.current = 'releasing';
         }
       }
+    } else if (phase.current === 'releasing') {
+      // 置くときにつまんだ指を離すまで待つ（そのまま近くの惑星をつかまないように）
+      if (!pinching) phase.current = 'idle';
     }
-    handLock.current = phase.current !== 'idle';
+    // 自分の値だけを書き換える（ほかの操作が持っているときは触らない）
+    if (phase.current !== 'idle') handLock.current = 'create';
+    else if (handLock.current === 'create') handLock.current = null;
 
     // 輪（手を合わせている間）と、白い天体（開いている間）
     ring.mesh.visible = phase.current === 'charging';
@@ -156,18 +171,21 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
     }
   });
 
+  /** 作れるのは惑星だけなので、惑星の数で上限を判定する（恒星は MAX_STARS で別に数える） */
+  const planetCount = () => universe.bodies.filter((b) => b.kind === 'planet').length;
+
   /** 今の場所・大きさで天体を置く。表示する文を返す */
   const place = (): string => {
     const primary = simRef.current.bodies[0];
     const primaryBody = universe.bodies[0];
     if (!primary || !primaryBody) return '主星がないので置けません';
-    if (universe.bodies.length >= MAX_BODIES) return `天体は${MAX_BODIES}個までです`;
+    if (planetCount() >= MAX_PLANETS) return `惑星は${MAX_PLANETS}個までです`;
 
     const p = center.current;
     const dx = fromMeters(p.x) - primary.position[0];
     const dz = fromMeters(p.z) - primary.position[2];
     const placed = placeOnOrbit(primary, primaryBody.mass, dx, dz, 1);
-    const count = universe.bodies.filter((b) => b.kind === 'planet').length + 1;
+    const count = planetCount() + 1;
     const body: CelestialBody = {
       id: `body-${Date.now()}`,
       kind: 'planet',
