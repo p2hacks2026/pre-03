@@ -416,7 +416,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
             {playing ? '一時停止' : '再生'}
           </button>
         )}
-        {placed && showWorkspace && (playing || hintText) && (
+        {placed && showWorkspace && !inPcFlow && mode !== 'xr' && (playing || hintText) && (
           <button type="button" onClick={returnToEdit}>
             編集に戻る
           </button>
@@ -436,9 +436,6 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
         <div className="sim-hint" role="status" aria-live="polite">
           <strong>ヒント：</strong>
           <span>{hintText}</span>
-          <button type="button" onClick={returnToEdit}>
-            編集に戻る
-          </button>
         </div>
       )}
       {mode !== 'xr' && (!inPcFlow || pcStage !== 'play' || !placed) && (

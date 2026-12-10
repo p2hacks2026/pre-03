@@ -163,10 +163,10 @@ export function XrEditPanel({
         {!editing ? (
           hintText ? (
             <>
-              <Background height={0.22} centerY={0.11} />
-              <PanelText position={[0, 0.19]} width={0.33} height={0.035} lines={['！ 調整のヒント']} align="center" fontSize={0.018} />
-              <PanelText position={[0, 0.13]} width={0.33} height={0.07} lines={[hintText]} align="center" fontSize={0.014} />
-              <PanelButton position={[0, 0.05]} width={0.3} label="編集に戻る" color="#2b5a7a" onPress={handleReturnToEdit} />
+              <Background height={0.26} centerY={0.11} />
+              <PanelText position={[0, 0.21]} width={0.33} height={0.035} lines={['！ 調整のヒント']} align="center" fontSize={0.018} />
+              <PanelText position={[0, 0.13]} width={0.33} height={0.11} lines={[hintText]} align="left" fontSize={0.014} wrap />
+              <PanelButton position={[0, 0.03]} width={0.3} label="編集に戻る" color="#2b5a7a" onPress={handleReturnToEdit} />
             </>
           ) : (
             <>
