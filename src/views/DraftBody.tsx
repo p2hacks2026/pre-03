@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { useRef } from 'react';
+import { useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { RADIUS_RANGE } from '../core/bodyEdits';
 import type { CelestialBody, Vec3 } from '../types';
@@ -14,7 +14,7 @@ export const DRAFT_VIEW_RADIUS = { min: 0.03, max: 0.1 } as const;
 const MOVE_SECONDS = 0.6;
 
 /** 1秒に回る角度（ラジアン） */
-const SPIN_SPEED = 0.6;
+export const DRAFT_SPIN_SPEED = 0.6;
 
 /** 天体の大きさ（距離の単位）を、見せる半径（m）に直す。大きさの範囲の中での割合を、見せる範囲に当てはめる */
 export function draftViewRadius(radius: number): number {
@@ -29,9 +29,11 @@ type Props = {
   from: Vec3;
   /** 浮かべる場所（宇宙の置き場所の中の位置、m） */
   position: Vec3;
+  /** 見せる大きさの倍率（両手で握るとき、手の幅に合わせて小さくする。PlaceDraftGesture が書く）。ないときは 1 */
+  scaleRef?: RefObject<number>;
 };
 
-export function DraftBody({ body, from, position }: Props) {
+export function DraftBody({ body, from, position, scaleRef }: Props) {
   const mover = useRef<THREE.Group>(null);
   const spin = useRef<THREE.Group>(null);
   const elapsed = useRef(0);
@@ -45,28 +47,39 @@ export function DraftBody({ body, from, position }: Props) {
     start.current.set(...from);
     end.current.set(...position);
     mover.current?.position.lerpVectors(start.current, end.current, eased);
-    if (spin.current) spin.current.rotation.y += delta * SPIN_SPEED;
+    if (spin.current) {
+      spin.current.rotation.y += delta * DRAFT_SPIN_SPEED;
+      spin.current.scale.setScalar(scaleRef?.current ?? 1);
+    }
   });
-
-  const radius = draftViewRadius(body.radius);
 
   return (
     <group ref={mover} position={from}>
       <group ref={spin}>
-        <mesh>
-          <sphereGeometry args={[radius, 32, 16]} />
-          {body.kind === 'star' ? (
-            <meshBasicMaterial color={body.color} />
-          ) : (
-            <meshStandardMaterial color={body.color} emissive={body.color} emissiveIntensity={0.15} />
-          )}
-        </mesh>
-        {/* 編集中の印（白い網） */}
-        <mesh scale={1.2}>
-          <sphereGeometry args={[radius, 16, 12]} />
-          <meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.35} />
-        </mesh>
+        <DraftLook body={body} />
       </group>
     </group>
+  );
+}
+
+/** 下書きの天体の見た目（見せる大きさの球と、編集中の印の白い網）。指先に移したとき（PlaceDraftGesture）も同じものを使う */
+export function DraftLook({ body }: { body: CelestialBody }) {
+  const radius = draftViewRadius(body.radius);
+  return (
+    <>
+      <mesh>
+        <sphereGeometry args={[radius, 32, 16]} />
+        {body.kind === 'star' ? (
+          <meshBasicMaterial color={body.color} />
+        ) : (
+          <meshStandardMaterial color={body.color} emissive={body.color} emissiveIntensity={0.15} />
+        )}
+      </mesh>
+      {/* 編集中の印（白い網） */}
+      <mesh scale={1.2}>
+        <sphereGeometry args={[radius, 16, 12]} />
+        <meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.35} />
+      </mesh>
+    </>
   );
 }

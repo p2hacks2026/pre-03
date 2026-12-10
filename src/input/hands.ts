@@ -4,6 +4,7 @@
 
 import {
   FIST_STRAIGHTNESS,
+  FOLD_INDEX_STRAIGHTNESS,
   GESTURE_CONFIRM_SECONDS,
   L_INDEX_STRAIGHTNESS,
   L_KEEP_MARGIN,
@@ -13,6 +14,8 @@ import {
   OPEN_STRAIGHTNESS,
   PINCH_OFF_METERS,
   PINCH_ON_METERS,
+  POINT_INDEX_STRAIGHTNESS,
+  POINT_OTHER_MAX_STRAIGHTNESS,
 } from '../config';
 
 /** 手の形 */
@@ -29,6 +32,10 @@ export type HandInfo = {
   gesture: HandGesture;
   /** 親指と人差し指の先の真ん中（つまむ位置）。手が見えないときは null */
   pinchPoint: RoomPoint | null;
+  /** 人差し指の先。手が見えないときは null */
+  indexTip: RoomPoint | null;
+  /** 人差し指の向き（第一関節から指先へ、長さ 1）。取れないときは null */
+  indexDirection: RoomPoint | null;
   /** 手のひらの真ん中。手が見えないときは null */
   palmCenter: RoomPoint | null;
   /** 手のひらの面に垂直な向き（長さ 1。表か裏かは左右で逆になる）。手が見えないときは null */
@@ -58,7 +65,7 @@ export type Hands = Record<Handedness, HandState>;
  * create：両手で天体を作っている（#67）、move：惑星・主星をつまんで動かしている（#43）、resize：L字の枠で大きさを変えている。
  * 持ち主だけが自分の値を消す（ほかの操作の値を上書きしない）。
  */
-export type HandLockOwner = 'create' | 'move' | 'resize';
+export type HandLockOwner = 'create' | 'move' | 'resize' | 'place';
 
 export function createHands(): Hands {
   return { left: createHandState(), right: createHandState() };
@@ -74,6 +81,8 @@ export function createHandState(): HandState {
     visible: false,
     gesture: 'none',
     pinchPoint: null,
+    indexTip: null,
+    indexDirection: null,
     palmCenter: null,
     palmNormal: null,
     straightness: [],
@@ -122,6 +131,8 @@ export function loseHand(state: HandState) {
   state.visible = false;
   state.pinching = false;
   state.pinchPoint = null;
+  state.indexTip = null;
+  state.indexDirection = null;
   state.palmCenter = null;
   state.palmNormal = null;
   state.lCorner = null;
@@ -144,6 +155,9 @@ export function updateHand(state: HandState, hand: XRHand, frame: XRFrame, space
   const gap = distance(thumb, index);
   state.pinching = state.pinching ? gap < PINCH_OFF_METERS : gap < PINCH_ON_METERS;
   state.pinchPoint = { x: (thumb.x + index.x) / 2, y: (thumb.y + index.y) / 2, z: (thumb.z + index.z) / 2 };
+  state.indexTip = index;
+  const indexDistal = jointPosition(frame, hand, 'index-finger-phalanx-distal', space);
+  state.indexDirection = indexDistal ? normalize(sub(index, indexDistal)) : null;
 
   // 手のひら（手首と、人差し指・中指・小指の付け根から求める）
   const wrist = jointPosition(frame, hand, 'wrist', space);
@@ -202,4 +216,17 @@ export function updateHand(state: HandState, hand: XRHand, frame: XRFrame, space
     state.rawSeconds = 0;
   }
   if (state.rawSeconds >= GESTURE_CONFIRM_SECONDS) state.gesture = raw;
+}
+
+/** 人差し指だけを立てているか（親指はどちらでもよい） */
+export function indexPointing(state: HandInfo): boolean {
+  const [index, ...others] = state.straightness;
+  const known = others.filter((v): v is number => v !== null);
+  return index != null && index > POINT_INDEX_STRAIGHTNESS && known.length >= 2 && known.every((v) => v < POINT_OTHER_MAX_STRAIGHTNESS);
+}
+
+/** 人差し指をたたんだか */
+export function indexFolded(state: HandInfo): boolean {
+  const index = state.straightness[0];
+  return index != null && index < FOLD_INDEX_STRAIGHTNESS;
 }

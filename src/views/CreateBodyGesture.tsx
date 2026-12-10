@@ -37,6 +37,8 @@ type Props = {
    * from：できた場所（両手の間）。view：編集しやすい場所（目の前の少し先）
    */
   onCreate: (body: CelestialBody, from: Vec3, view: Vec3) => void;
+  /** false の間は作り始めない（編集中。両手で握って置く操作 PlaceDraftGesture とぶつからないように） */
+  enabled: boolean;
 };
 
 /** releasing：置いたあと、つまんだ指を離すのを待っている（離すまでに新しくつかんでしまわないように） */
@@ -57,7 +59,7 @@ const VIEW_AHEAD = 0.55;
 const VIEW_BELOW = 0.12;
 const VIEW_RIGHT = 0.15;
 
-export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate }: Props) {
+export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate, enabled }: Props) {
   const anchor = useRef<THREE.Group>(null);
   const camera = useThree((s) => s.camera);
   const ring = useMemo(() => createProgressRing(), []);
@@ -103,9 +105,12 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
       anchor.current.worldToLocal(center.current.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2));
     }
 
-    if (phase.current === 'idle') {
-      // ほかの操作が手を使っている間は始めない
-      if (!handLock.current && a && b && palmsTogether(a, b, left.palmNormal, right.palmNormal)) {
+    if (!enabled && (phase.current === 'charging' || phase.current === 'growing')) {
+      // 作っている途中で編集が始まった：取り消す（置いたあと指を離すのを待つ releasing はそのまま続ける）
+      reset();
+    } else if (phase.current === 'idle') {
+      // 編集中と、ほかの操作が手を使っている間は始めない
+      if (enabled && !handLock.current && a && b && palmsTogether(a, b, left.palmNormal, right.palmNormal)) {
         if (planetCount() >= MAX_PLANETS) {
           // 上限に達していたら、輪を出さずに知らせるだけ
           if (!message.current) message.current = { text: `惑星は${MAX_PLANETS}個までです`, seconds: MESSAGE_SECONDS };

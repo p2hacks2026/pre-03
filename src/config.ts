@@ -99,6 +99,32 @@ export const L_KEEP_MARGIN = 0.1;
 /** L字の枠が途切れても、この秒数のうちなら、枠を作っている途中のまま数え続ける */
 export const FRAME_FLICKER_SECONDS = 0.2;
 
+// 編集が終わった天体を、両手で握って人差し指で置く（#56）
+
+/** 握っているとみなす、両手のひらの真ん中どうしの距離（m）。指を組むと手のひらは少し離れる */
+export const CLASP_MAX_PALM_GAP_METERS = 0.12;
+
+/** 人差し指を立てているとき、ほかの指（中指・薬指・小指）は、取れた指のまっすぐ度がどれもこれより小さい */
+export const POINT_OTHER_MAX_STRAIGHTNESS = 0.8;
+
+/** 両手で握ったまま、この秒数続けると、天体が手に移る */
+export const CLASP_HOLD_SECONDS = 0.5;
+
+/** 下書きの天体から、この距離（m）以内で握ったときだけ反応する（天体を握るように） */
+export const CLASP_NEAR_DRAFT_METERS = 0.3;
+
+/** 握るとき：両手のひらの真ん中どうしの距離から、この分（手の厚み）を引いたものを、天体が入る幅とする（m） */
+export const CLASP_HAND_THICKNESS_METERS = 0.04;
+
+/** 指先の天体は、表面が指先からこの距離（m）浮いた位置に出す */
+export const CARRY_FLOAT_METERS = 0.05;
+
+/** 人差し指を立てている：人差し指のまっすぐ度がこれより大きい */
+export const POINT_INDEX_STRAIGHTNESS = 0.85;
+
+/** 人差し指をたたんだ：人差し指のまっすぐ度がこれより小さい */
+export const FOLD_INDEX_STRAIGHTNESS = 0.6;
+
 /** つまんで大きさを決めるとき、この秒数前の大きさを使う（つまむ途中で枠が崩れて大きさが変わるため） */
 export const FRAME_CONFIRM_LOOKBACK_SECONDS = 0.25;
 

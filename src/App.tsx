@@ -13,6 +13,7 @@ import { FrameToResize } from './views/FrameToResize';
 import { DeviceInfoView } from './views/DeviceInfoView';
 import { ModeSwitcher } from './views/ModeSwitcher';
 import { DraftBody } from './views/DraftBody';
+import { PlaceDraftGesture } from './views/PlaceDraftGesture';
 import { ModeView, XR_DEFAULT_HEIGHT } from './views/ModeViews';
 import { getArStarPosition, needsOrientationPermission, requestOrientation, useCameraFeed } from './views/pseudoAr';
 import { UniverseScene } from './views/UniverseScene';
@@ -94,13 +95,27 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
     () => (draft ? { ...universe, bodies: [...universe.bodies, draft.body] } : universe),
     [universe, draft],
   );
-  /** 下書きを宇宙（一列の、決めた距離の場所）に入れる */
-  const commitDraft = () => {
+  /** 下書きを宇宙（一列の、決めた距離の場所）に入れる。distance を渡すと、その距離に入れる（手で置いたとき） */
+  const commitDraft = (distance?: number) => {
     if (!draft) return;
-    const bodies = [...universe.bodies, draft.body];
+    const body = distance === undefined ? draft.body : { ...draft.body, distance };
+    const bodies = [...universe.bodies, body];
     setUniverse({ ...universe, bodies });
     simRef.current = initSimulation(bodies);
     setDraft(null);
+    setDraftInHand(false);
+  };
+  // 下書きを両手で握って、手の中に移している間は true（浮かべている下書きを隠す。PlaceDraftGesture）
+  const [draftInHand, setDraftInHand] = useState(false);
+  // 浮かべている下書きを見せる大きさの倍率（両手で握るとき、手の幅に合わせて小さくなる）
+  const draftScale = useRef(1);
+
+  // 手で置いた（人差し指をたたんだ）とき：その距離で宇宙に入れて、そのまま編集を終えて再生する
+  // （changeEditing(false) は中で下書きをもう一度入れてしまうので使わない）
+  const placeDraftByHand = (distance: number) => {
+    commitDraft(distance);
+    setEditing(false);
+    setPlaying(true);
   };
 
   const changeEditing = (next: boolean) => {
@@ -397,7 +412,16 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
               {mode === 'xr' && (
                 <>
                   <HandControls hands={hands} playing={playing} onPlayingChange={changePlayingByHand} handLock={handLock} />
-                  {draft && <DraftBody key={draft.body.id} body={draft.body} from={draft.from} position={draft.position} />}
+                  {draft && !draftInHand && <DraftBody key={draft.body.id} body={draft.body} from={draft.from} position={draft.position} scaleRef={draftScale} />}
+                  <PlaceDraftGesture
+                    hands={hands}
+                    simRef={simRef}
+                    handLock={handLock}
+                    draft={draft && { body: draft.body, position: draft.position }}
+                    onHoldChange={setDraftInHand}
+                    onPlace={placeDraftByHand}
+                    draftScale={draftScale}
+                  />
                   <XrEditPanel
                     universe={editUniverse}
                     simRef={simRef}
@@ -407,9 +431,16 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
                     onEditingChange={changeEditing}
                     onBodiesChange={changeBodies}
                     draft={draft && { id: draft.body.id, position: draft.position }}
-                    onCommitDraft={commitDraft}
+                    onCommitDraft={() => commitDraft()}
                   />
-                  <CreateBodyGesture universe={editUniverse} hands={hands} simRef={simRef} handLock={handLock} onCreate={createDraft} />
+                  <CreateBodyGesture
+                    universe={editUniverse}
+                    hands={hands}
+                    simRef={simRef}
+                    handLock={handLock}
+                    onCreate={createDraft}
+                    enabled={!editing}
+                  />
                   <FrameToResize
                     universe={editUniverse}
                     hands={hands}
