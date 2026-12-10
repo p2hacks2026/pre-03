@@ -2,13 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { MAX_UNIVERSE_NAME_LENGTH } from '../../config';
 import { XrFlowPanel } from './XrFlowPanel';
 
-export type BrowserNameRequest = { title: string; initialName: string; onConfirm: (name: string) => string | void; onCancel: () => void };
+export type BrowserNameRequest = {
+  title: string;
+  initialName: string;
+  onConfirm: (name: string) => string | void | Promise<string | void>;
+  onCancel: () => void;
+};
 
-export function XrNamePanel({ session, request, onBrowserInput, side }: {
+export function XrNamePanel({ session, request, onBrowserInput, side, saving }: {
   session: XRSession;
   request: BrowserNameRequest;
   onBrowserInput: (request: BrowserNameRequest) => Promise<boolean>;
   side: boolean;
+  saving: boolean;
 }) {
   const [name, setName] = useState(request.initialName);
   const [error, setError] = useState('');
@@ -48,7 +54,7 @@ export function XrNamePanel({ session, request, onBrowserInput, side }: {
     setError('');
   }
 
-  function confirm() {
+  async function confirm() {
     const currentName = input.current?.value ?? name;
     setName(currentName);
     const value = currentName.trim();
@@ -56,20 +62,20 @@ export function XrNamePanel({ session, request, onBrowserInput, side }: {
       setError(`名前は1〜${MAX_UNIVERSE_NAME_LENGTH}文字で入力してください。`);
       return;
     }
-    setError(request.onConfirm(value) ?? '');
+    setError((await request.onConfirm(value)) ?? '');
   }
 
   return <XrFlowPanel title={request.title} side={side} lines={[
     Array.from(name.trim()).slice(0, MAX_UNIVERSE_NAME_LENGTH).join('') || '名前を入力してください。',
-    error || (supported ? '入力後、キーボードを閉じて「決定」' : 'ブラウザの入力欄を使えます。'),
+    saving ? '宇宙を保存しています…' : error || (supported ? '入力後、キーボードを閉じて「決定」' : 'ブラウザの入力欄を使えます。'),
   ]} actions={[
-    ...(supported ? [{ label: '名前を入力', run: openKeyboard }] : []),
-    { label: 'ブラウザで入力', run: () => {
+    ...(supported ? [{ label: '名前を入力', run: openKeyboard, disabled: saving }] : []),
+    { label: 'ブラウザで入力', disabled: saving, run: () => {
       void onBrowserInput({ ...request, initialName: (input.current?.value ?? name).trim() }).then((ok) => {
         if (!ok) setError('ARを終了できませんでした。');
       });
     } },
-    { label: '決定', run: confirm },
-    { label: 'キャンセル', run: request.onCancel },
+    { label: '決定', run: () => void confirm(), disabled: saving },
+    { label: 'キャンセル', run: request.onCancel, disabled: saving },
   ]} />;
 }
