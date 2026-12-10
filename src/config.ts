@@ -99,6 +99,20 @@ export const L_KEEP_MARGIN = 0.1;
 /** L字の枠が途切れても、この秒数のうちなら、枠を作っている途中のまま数え続ける */
 export const FRAME_FLICKER_SECONDS = 0.2;
 
+// 手のひらを上に向けると、編集画面が開き、パネルが手の上に出る（#56）
+
+/** 手のひらが上を向いている：手のひらの向きと真上とのそろい具合（cos）がこれより大きい（0.7 ≒ 45度以内） */
+export const PALM_TO_EDIT_UP = 0.7;
+
+/** 手を開いている：取れた指のまっすぐ度が、どれもこれより大きい */
+export const PALM_TO_EDIT_OPEN_STRAIGHTNESS = 0.8;
+
+/** 手のひらを上に向けたまま、この秒数続けると開く */
+export const PALM_TO_EDIT_HOLD_SECONDS = 3;
+
+/** 手の上に出すパネルの下の縁と、手のひらとの間の高さ（m） */
+export const PANEL_ABOVE_HAND_GAP = 0.1;
+
 // 編集が終わった天体を、両手で握って人差し指で置く（#56）
 
 /** 握っているとみなす、両手のひらの真ん中どうしの距離（m）。指を組むと手のひらは少し離れる */

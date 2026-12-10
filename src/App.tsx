@@ -1,7 +1,7 @@
 import { Canvas } from '@react-three/fiber';
 import { XR } from '@react-three/xr';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { Camera } from 'three';
+import type { Camera, Vector3 } from 'three';
 import { BodyEditor } from './BodyEditor';
 import { MAX_BODIES, MAX_STARS } from './config';
 import { createHands, type HandLockOwner } from './input/hands';
@@ -13,6 +13,7 @@ import { FrameToResize } from './views/FrameToResize';
 import { DeviceInfoView } from './views/DeviceInfoView';
 import { ModeSwitcher } from './views/ModeSwitcher';
 import { DraftBody } from './views/DraftBody';
+import { PalmToEdit } from './views/PalmToEdit';
 import { PlaceDraftGesture } from './views/PlaceDraftGesture';
 import { FingerTouchContext } from './views/panel/PanelParts';
 import { ModeView, XR_DEFAULT_HEIGHT } from './views/ModeViews';
@@ -117,6 +118,16 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
     commitDraft(distance);
     setEditing(false);
     setPlaying(true);
+  };
+
+  // 手のひらを上に向けて開いたときの、パネルの場所（ワールド座標）。null ならいつもの場所。編集を終えたら戻す
+  const [panelAnchor, setPanelAnchor] = useState<Vector3 | null>(null);
+  useEffect(() => {
+    if (!editing) setPanelAnchor(null);
+  }, [editing]);
+  const openEditingAt = (position: Vector3) => {
+    setPanelAnchor(position);
+    if (!editing) changeEditing(true);
   };
 
   const changeEditing = (next: boolean) => {
@@ -413,6 +424,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
               {mode === 'xr' && (
                 <>
                   <HandControls hands={hands} playing={playing} onPlayingChange={changePlayingByHand} handLock={handLock} />
+                  <PalmToEdit hands={hands} handLock={handLock} onOpen={openEditingAt} />
                   {draft && !draftInHand && <DraftBody key={draft.body.id} body={draft.body} from={draft.from} position={draft.position} scaleRef={draftScale} />}
                   <PlaceDraftGesture
                     hands={hands}
@@ -435,6 +447,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
                       onBodiesChange={changeBodies}
                       draft={draft && { id: draft.body.id, position: draft.position }}
                       onCommitDraft={() => commitDraft()}
+                      anchor={panelAnchor}
                     />
                   </FingerTouchContext.Provider>
                   <CreateBodyGesture

@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
-import { EARTH_MASS, toMeters } from '../../config';
+import { EARTH_MASS, PANEL_ABOVE_HAND_GAP, toMeters } from '../../config';
 import { BODY_COLORS, BODY_LIMIT, canAddBody, PATTERN_LABEL, addBody, removeBody, updateBody } from '../../core/bodyEdits';
 import { calcOrbitalPeriod } from '../../physics/orbit';
 import type { SimulationState } from '../../physics/simulation';
@@ -29,6 +29,8 @@ type Props = {
   draft: { id: string; position: Vec3 } | null;
   /** 下書きを宇宙（一列）に入れる */
   onCommitDraft: () => void;
+  /** 手のひらを上に向けて開いたときの、手のひらの場所（ワールド座標）。下書きがないときはその上に出す（PalmToEdit） */
+  anchor?: THREE.Vector3 | null;
 };
 
 /** パネルの置き場所（宇宙の主星から見て左手前、少しこちらを向ける） */
@@ -40,6 +42,9 @@ const PANEL_ROTATION_Y = 0.4;
  * パネルの幅の半分（0.185）＋ 下書きの見せる半径の最大（0.1）と白い網（×1.2）＋ すき間 で、大きくしてもかぶらないようにする
  */
 const PANEL_BESIDE_DRAFT = 0.37;
+
+/** パネルの中心から、編集中のパネルの下の縁までの高さ（m）。背景（中心 -0.02、高さ 0.5）の下の縁 */
+const PANEL_BOTTOM_BELOW_CENTER = 0.27;
 
 /** ボタン1回で変える量 */
 const MASS_STEP = 2;
@@ -70,6 +75,7 @@ export function XrEditPanel({
   onBodiesChange,
   draft,
   onCommitDraft,
+  anchor = null,
 }: Props) {
   const [showHelp, setShowHelp] = useState(false);
   const marker = useRef<THREE.Mesh>(null);
@@ -98,9 +104,19 @@ export function XrEditPanel({
   const placePanel = () => {
     const g = panel.current;
     if (!g || !g.parent) return;
-    const key = draft ? `${draft.id}:${draft.position.join(',')}` : null;
+    const key = draft ? `${draft.id}:${draft.position.join(',')}` : anchor ? `anchor:${anchor.toArray().join(',')}` : null;
     if (key === placedFor.current) return;
     placedFor.current = key;
+    if (!draft && anchor) {
+      // 手の上：下の縁が手のひらから PANEL_ABOVE_HAND_GAP 上。出たときの場所に止めて、自分の方へ向ける（手を動かしても変えない）
+      const eye = g.parent.worldToLocal(camera.getWorldPosition(new THREE.Vector3()));
+      const above = anchor.clone();
+      above.y += PANEL_ABOVE_HAND_GAP + PANEL_BOTTOM_BELOW_CENTER;
+      const p = g.parent.worldToLocal(above);
+      g.position.copy(p);
+      g.rotation.set(0, Math.atan2(eye.x - p.x, eye.z - p.z), 0);
+      return;
+    }
     if (!draft) {
       g.position.set(...PANEL_POSITION);
       g.rotation.set(0, PANEL_ROTATION_Y, 0);

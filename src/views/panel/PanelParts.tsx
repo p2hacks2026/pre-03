@@ -95,6 +95,8 @@ export function PanelButton({
   const plane = useRef<THREE.Mesh>(null);
   /** 指先で押している途中か（左右それぞれ）。押してから離すまで、もう一度は押さない */
   const touching = useRef<Record<Handedness, boolean>>({ left: false, right: false });
+  // 前のフレームで見えていたか（出たばかりかを知るため）
+  const shown = useRef(false);
   const fingerHover = useRef(false);
   const local = useRef(new THREE.Vector3());
   const background = disabled ? '#1c2233' : hover ? lighten(color) : color;
@@ -121,7 +123,16 @@ export function PanelButton({
   // 指先で触れて押す：人差し指の先をボタンの面の座標に直し、面の範囲の中で、前から面に触れたら押す
   useFrame(() => {
     const mesh = plane.current;
-    if (!hands || !mesh || !shownInWorld(mesh)) return;
+    if (!hands || !mesh || !shownInWorld(mesh)) {
+      shown.current = false;
+      return;
+    }
+    // 出たばかりのボタンは、指先がいったん離れてから押せる（手の上にパネルが出たとき、そのまま押してしまわないように）
+    if (!shown.current) {
+      shown.current = true;
+      touching.current.left = true;
+      touching.current.right = true;
+    }
     mesh.updateWorldMatrix(true, false);
     let near = false;
     for (const side of SIDES) {
