@@ -3,10 +3,11 @@ import { XR } from '@react-three/xr';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Camera } from 'three';
 import { BodyEditorPanel } from './components/BodyEditorPanel';
+import { hintFor } from './core/hints';
 import { createHands, type HandLockOwner } from './input/hands';
 import { initSimulation, type SimulationState } from './physics/simulation';
 import { sampleUniverse } from './sample';
-import type { CelestialBody, Universe, Vec3 } from './types';
+import type { CelestialBody, SimEvent, Universe, Vec3 } from './types';
 import { CreateBodyGesture } from './views/CreateBodyGesture';
 import { DeviceInfoView } from './views/DeviceInfoView';
 import { DraftBody } from './views/DraftBody';
@@ -57,6 +58,22 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   // 天体を足したり変えたりしたら、一列に並べ直す
   const simRef = useRef<SimulationState>(initSimulation(bodies));
   const [playing, setPlaying] = useState(false);
+  const [hintText, setHintText] = useState<string | null>(null);
+
+  const handleSimEvents = (newEvents: SimEvent[]) => {
+    const latest = newEvents[newEvents.length - 1];
+    if (latest) {
+      setHintText(hintFor(latest, universe.bodies));
+    }
+  };
+
+  /** 再生画面から「編集に戻る」：初期配置に戻し、ユーザー変更速度(speedRatio)のみ保持し、衝突結果を破棄する */
+  const returnToEdit = () => {
+    setPlaying(false);
+    setHintText(null);
+    simRef.current = initSimulation(universe.bodies);
+  };
+
   // ただし、つまんで距離を変えたとき（PinchToMove）は、動いている宇宙をそのまま続けたいので並べ直さない
   const keepSimulationOnce = useRef(false);
   useEffect(() => {
@@ -114,6 +131,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
     if (next) {
       commitDraft();
       setEditing(false);
+      setHintText(null);
     }
     setPlaying(next);
   };
@@ -290,6 +308,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
 
   const resetPlacement = () => {
     setPlaying(false);
+    setHintText(null);
     setStarPosition(null);
     onStarOriginChange?.(null);
   };
@@ -332,6 +351,11 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
             {playing ? '一時停止' : '再生'}
           </button>
         )}
+        {placed && playing && (
+          <button type="button" onClick={returnToEdit}>
+            編集に戻る
+          </button>
+        )}
         {mode !== 'xr' && starPosition && !playing && (
           <button type="button" onClick={resetPlacement}>
             位置をやり直す
@@ -343,6 +367,15 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
           </button>
         )}
       </div>
+      {playing && hintText && (
+        <div className="sim-hint" role="status" aria-live="polite">
+          <strong>ヒント：</strong>
+          <span>{hintText}</span>
+          <button type="button" onClick={returnToEdit}>
+            編集に戻る
+          </button>
+        </div>
+      )}
       {mode !== 'xr' && (
         <p role="status">
           {!starPosition
@@ -372,7 +405,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
               onPlace={placeStar}
               orientationEnabled={orientationEnabled}
             >
-              <UniverseScene universe={universe} simRef={simRef} playing={playing} />
+              <UniverseScene universe={universe} simRef={simRef} playing={playing} onEvents={handleSimEvents} />
               {mode === 'xr' && (
                 <>
                   <HandControls hands={hands} playing={playing} onPlayingChange={changePlayingByHand} handLock={handLock} />
