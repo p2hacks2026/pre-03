@@ -2,32 +2,30 @@ import { Canvas } from '@react-three/fiber';
 import { XR } from '@react-three/xr';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Camera } from 'three';
-import { BodyEditor } from './BodyEditor';
-import { MAX_BODIES, MAX_STARS } from './config';
+import { BodyEditorPanel } from './components/BodyEditorPanel';
 import { createHands, type HandLockOwner } from './input/hands';
 import { initSimulation, type SimulationState } from './physics/simulation';
 import { sampleUniverse } from './sample';
-import type { BodyKind, CelestialBody, Universe, Vec3 } from './types';
+import type { CelestialBody, Universe, Vec3 } from './types';
 import { CreateBodyGesture } from './views/CreateBodyGesture';
-import { FrameToResize } from './views/FrameToResize';
 import { DeviceInfoView } from './views/DeviceInfoView';
-import { ModeSwitcher } from './views/ModeSwitcher';
 import { DraftBody } from './views/DraftBody';
+import { FrameToResize } from './views/FrameToResize';
+import { HandControls } from './views/HandControls';
+import { ModeSwitcher } from './views/ModeSwitcher';
 import { ModeView, XR_DEFAULT_HEIGHT } from './views/ModeViews';
+import { PinchToMove } from './views/PinchToMove';
 import { getArStarPosition, needsOrientationPermission, requestOrientation, useCameraFeed } from './views/pseudoAr';
 import { UniverseScene } from './views/UniverseScene';
-import { HandControls } from './views/HandControls';
-import { PinchToMove } from './views/PinchToMove';
 import { XrEditPanel } from './views/panel/XrEditPanel';
 import { detectDevice, modeSupportOf, onXrDeviceChange, pickInitialMode, type DeviceInfo, type ModeSupport, type ViewMode } from './views/viewMode';
 import { exitXr, xrStore } from './views/xrStore';
 
 // 宇宙の編集画面（銀河の名前とビッグバン #66 のあと）。
-// 恒星の配置（#63）・天体の追加と削除（#64）と、モードの切り替え（#6）をまとめる。
+// 恒星の配置（#63）・天体の編集（#64 + #68）と、モードの切り替え（#6）をまとめる。
 // 宇宙のデータと再生の状態はここで持つので、モードを切り替えても消えない。
 
 const primaryStar = sampleUniverse.bodies[0];
-const planetTemplate = sampleUniverse.bodies[1];
 const getXrSession = () => xrStore.getState().session;
 
 function getArError(error: unknown): string {
@@ -48,9 +46,12 @@ type AppProps = {
 };
 
 export function App({ initialUniverse, onStarOriginChange }: AppProps) {
-  const [universe, setUniverse] = useState(initialUniverse);
+  // 新規作成時は見本惑星を自動で入れず、空の宇宙からスタートする
+  const [universe, setUniverse] = useState<Universe>(() => ({
+    ...initialUniverse,
+    bodies: initialUniverse.bodies.length > 0 ? [initialUniverse.bodies[0]] : [],
+  }));
   const { bodies } = universe;
-  const nextBodyNumber = useRef(1);
 
   // 再生の状態。止まっている間は、天体を主星から一列に並べる（initSimulation は distance だけ x 軸に置く。lineLayout と同じ並び）。
   // 天体を足したり変えたりしたら、一列に並べ直す
@@ -97,9 +98,9 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   /** 下書きを宇宙（一列の、決めた距離の場所）に入れる */
   const commitDraft = () => {
     if (!draft) return;
-    const bodies = [...universe.bodies, draft.body];
-    setUniverse({ ...universe, bodies });
-    simRef.current = initSimulation(bodies);
+    const nextBodies = [...universe.bodies, draft.body];
+    setUniverse({ ...universe, bodies: nextBodies });
+    simRef.current = initSimulation(nextBodies);
     setDraft(null);
   };
 
@@ -261,12 +262,16 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
     }
   };
 
-  // ---- 天体の編集（#63・#64）----
+  // ---- 天体の編集（#63・#64・#68統合）----
   const updateBodies = (update: (bodies: CelestialBody[]) => CelestialBody[]) => {
     setUniverse((current) => {
       const updatedBodies = update(current.bodies);
       return updatedBodies === current.bodies ? current : { ...current, bodies: updatedBodies };
     });
+  };
+
+  const setBodies = (nextBodies: CelestialBody[]) => {
+    setUniverse((current) => ({ ...current, bodies: nextBodies }));
   };
 
   const addPrimaryStarIfEmpty = () => {
@@ -284,37 +289,9 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   };
 
   const resetPlacement = () => {
+    setPlaying(false);
     setStarPosition(null);
     onStarOriginChange?.(null);
-  };
-
-  const addBody = (kind: BodyKind) => {
-    const number = nextBodyNumber.current++;
-    const template = kind === 'star' ? primaryStar : planetTemplate;
-    const name = kind === 'star' ? '恒星' : '惑星';
-
-    updateBodies((current) => {
-      if (current.length >= MAX_BODIES) return current;
-      if (kind === 'star' && current.filter((body) => body.kind === 'star').length >= MAX_STARS) {
-        return current;
-      }
-      const lastDistance = Math.max(...current.map((body) => body.distance));
-      const body = {
-        ...template,
-        id: `body-${number}`,
-        name: `${name}${number}`,
-        distance: lastDistance + planetTemplate.distance,
-      };
-      return [...current, body];
-    });
-  };
-
-  const removeBody = (id: string) => {
-    updateBodies((current) => current.filter((body) => body.id !== id));
-  };
-
-  const changeBodyDistance = (id: string, distance: number) => {
-    updateBodies((current) => current.map((body) => (body.id === id ? { ...body, distance } : body)));
   };
 
   // 主星を置いたか（Quest は自動で置くので、天体があれば置いたことにする）
@@ -355,7 +332,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
             {playing ? '一時停止' : '再生'}
           </button>
         )}
-        {mode !== 'xr' && starPosition && (
+        {mode !== 'xr' && starPosition && !playing && (
           <button type="button" onClick={resetPlacement}>
             位置をやり直す
           </button>
@@ -366,13 +343,15 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
           </button>
         )}
       </div>
-      {mode !== 'xr' && <p role="status">
-        {!starPosition
-          ? mode === 'pc'
-            ? '床をクリックして、恒星を置いてください'
-            : '画面中央の照準を押して、恒星を置いてください'
-          : '恒星を配置しました。「位置をやり直す」で置き直せます。'}
-      </p>}
+      {mode !== 'xr' && (
+        <p role="status">
+          {!starPosition
+            ? mode === 'pc'
+              ? '床をクリックして、恒星を置いてください'
+              : '画面中央の照準を押して、恒星を置いてください'
+            : '恒星を配置しました。「位置をやり直す」で置き直せます。'}
+        </p>
+      )}
       {cameraError && <p role="alert">{cameraError}</p>}
       {mode === 'pseudo-ar' && orientationError && <p role="status">{orientationError}</p>}
       <DeviceInfoView info={device} mode={mode} />
@@ -440,8 +419,10 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
           </button>
         )}
       </div>
-      {placed && (
-        <BodyEditor bodies={bodies} onAdd={addBody} onRemove={removeBody} onDistanceChange={changeBodyDistance} />
+
+      {/* 主星配置後にのみ編集パネルを表示（#64の仮パネルを統合） */}
+      {placed && !playing && (
+        <BodyEditorPanel bodies={bodies} onChangeBodies={setBodies} />
       )}
     </main>
   );
