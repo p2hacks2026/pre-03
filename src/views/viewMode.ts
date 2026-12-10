@@ -78,12 +78,12 @@ export async function detectDevice(): Promise<DeviceInfo> {
 }
 
 /**
- * AR に入れそうか（Quest のモードは enterAR() を呼ぶので、VR だけの端末は含めない）。
- * Quest では問い合わせが失敗した場合も、開始を試せるようにする。
- * 非対応の Quest ブラウザーでも準備画面を開き、そこで PC 表示へ案内する。
+ * AR の開始を試せるか。
+ * Quest Browser は起動直後の問い合わせが false を返すことがあるため、WebXR があれば開始を試せるようにする。
+ * WebXR がない場合は準備画面で PC 表示へ案内する。
  */
 function canEnterAr(d: DeviceInfo): boolean {
-  return d.immersiveAr || (d.arSupport === 'unconfirmed' && d.headset);
+  return d.immersiveAr || (d.hasWebXr && d.headset);
 }
 
 /**
