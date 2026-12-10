@@ -1,5 +1,6 @@
-import { type CSSProperties, type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
-import { BIG_BANG_DURATION_MS, MAX_UNIVERSE_NAME_LENGTH } from './config';
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useState } from 'react';
+import { BIG_BANG_DURATION_MS } from './config';
+import { GalaxyNameForm } from './GalaxyNameForm';
 import type { Universe } from './types';
 
 type StartScreen =
@@ -14,12 +15,7 @@ export function UniverseStart({ renderEditor }: { renderEditor: (universe: Unive
       : current);
   }, []);
 
-  const startUniverse = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const name = String(new FormData(event.currentTarget).get('galaxyName') ?? '').trim();
-    // 入力欄の maxLength に加えて、ここでも確かめる（絵文字などは maxLength では2文字に数えられることがあるため、見た目の文字数で数える）
-    if (!name || Array.from(name).length > MAX_UNIVERSE_NAME_LENGTH) return;
-
+  const startUniverse = (name: string) => {
     const universe: Universe = {
       id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
         byte.toString(16).padStart(2, '0'),
@@ -37,19 +33,7 @@ export function UniverseStart({ renderEditor }: { renderEditor: (universe: Unive
   if (screen.stage === 'name') {
     return (
       <main className="universe-start">
-        <form onSubmit={startUniverse}>
-          <label htmlFor="galaxy-name">銀河の名前</label>
-          <input
-            id="galaxy-name"
-            name="galaxyName"
-            required
-            pattern=".*\S.*"
-            maxLength={MAX_UNIVERSE_NAME_LENGTH}
-            aria-describedby="galaxy-name-hint"
-          />
-          <small id="galaxy-name-hint">{MAX_UNIVERSE_NAME_LENGTH}文字まで</small>
-          <button type="submit">宇宙をつくる</button>
-        </form>
+        <GalaxyNameForm action="宇宙をつくる" onConfirm={startUniverse} />
       </main>
     );
   }
@@ -61,7 +45,7 @@ export function UniverseStart({ renderEditor }: { renderEditor: (universe: Unive
   return renderEditor(screen.universe);
 }
 
-export function BigBang({ onComplete }: { onComplete: () => void }) {
+export function BigBang({ onComplete, onSkip }: { onComplete: () => void; onSkip?: () => void }) {
   useEffect(() => {
     const timeout = window.setTimeout(onComplete, BIG_BANG_DURATION_MS);
     return () => window.clearTimeout(timeout);
@@ -85,6 +69,7 @@ export function BigBang({ onComplete }: { onComplete: () => void }) {
         ))}
       </div>
       <p role="status">宇宙が広がっています</p>
+      {onSkip && <button type="button" className="pc-bang-skip" onClick={onSkip}>スキップ</button>}
     </main>
   );
 }

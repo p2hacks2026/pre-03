@@ -1,0 +1,75 @@
+import { useEffect, useRef, useState } from 'react';
+import { MAX_UNIVERSE_NAME_LENGTH } from '../../config';
+import { XrFlowPanel } from './XrFlowPanel';
+
+export type BrowserNameRequest = { title: string; initialName: string; onConfirm: (name: string) => string | void; onCancel: () => void };
+
+export function XrNamePanel({ session, request, onBrowserInput, side }: {
+  session: XRSession;
+  request: BrowserNameRequest;
+  onBrowserInput: (request: BrowserNameRequest) => Promise<boolean>;
+  side: boolean;
+}) {
+  const [name, setName] = useState(request.initialName);
+  const [error, setError] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const supported = (session as XRSession & { isSystemKeyboardSupported?: boolean }).isSystemKeyboardSupported === true;
+
+  useEffect(() => {
+    // Quest のキーボードを閉じて AR に戻ったときにも、確定後の入力値を読み取る。
+    const syncAfterKeyboard = () => {
+      if (session.visibilityState === 'visible' && input.current) setName(input.current.value);
+    };
+    session.addEventListener('visibilitychange', syncAfterKeyboard);
+    return () => {
+      session.removeEventListener('visibilitychange', syncAfterKeyboard);
+      input.current?.remove();
+      input.current = null;
+    };
+  }, [session]);
+
+  function openKeyboard() {
+    if (!supported) return;
+    const field = input.current ?? document.createElement('input');
+    if (!input.current) {
+      field.type = 'text';
+      field.value = name;
+      field.setAttribute('aria-label', '銀河の名前');
+      Object.assign(field.style, { position: 'fixed', top: '0', left: '0', opacity: '0', pointerEvents: 'none' });
+      const syncName = () => setName(field.value);
+      field.addEventListener('input', syncName);
+      field.addEventListener('change', syncName);
+      field.addEventListener('compositionend', syncName);
+      field.addEventListener('blur', syncName);
+      document.body.append(field);
+      input.current = field;
+    }
+    field.focus({ preventScroll: true });
+    setError('');
+  }
+
+  function confirm() {
+    const currentName = input.current?.value ?? name;
+    setName(currentName);
+    const value = currentName.trim();
+    if (!value || Array.from(value).length > MAX_UNIVERSE_NAME_LENGTH) {
+      setError(`名前は1〜${MAX_UNIVERSE_NAME_LENGTH}文字で入力してください。`);
+      return;
+    }
+    setError(request.onConfirm(value) ?? '');
+  }
+
+  return <XrFlowPanel title={request.title} side={side} lines={[
+    Array.from(name.trim()).slice(0, MAX_UNIVERSE_NAME_LENGTH).join('') || '名前を入力してください。',
+    error || (supported ? '入力後、キーボードを閉じて「決定」' : 'ブラウザの入力欄を使えます。'),
+  ]} actions={[
+    ...(supported ? [{ label: '名前を入力', run: openKeyboard }] : []),
+    { label: 'ブラウザで入力', run: () => {
+      void onBrowserInput({ ...request, initialName: (input.current?.value ?? name).trim() }).then((ok) => {
+        if (!ok) setError('ARを終了できませんでした。');
+      });
+    } },
+    { label: '決定', run: confirm },
+    { label: 'キャンセル', run: request.onCancel },
+  ]} />;
+}
