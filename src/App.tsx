@@ -2,9 +2,7 @@ import { Canvas } from '@react-three/fiber';
 import { XR } from '@react-three/xr';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Camera } from 'three';
-import { BodyEditor } from './BodyEditor';
-import { BodyPresetPicker } from './BodyPresetPicker';
-import { MAX_BODIES, MAX_STARS } from './config';
+import { BodyEditorPanel } from './components/BodyEditorPanel';
 import { canAddBody } from './core/bodyEdits';
 import { GalaxyNameForm } from './GalaxyNameForm';
 import { createHands, type HandLockOwner } from './input/hands';
@@ -13,18 +11,18 @@ import { PcSessionControls, type PcSession } from './PcSessionControls';
 import { initSimulation, type SimulationState } from './physics/simulation';
 import { appendPresetBody, createPresetBody } from './presets';
 import { sampleUniverse } from './sample';
-import type { BodyKind, CelestialBody, Universe, Vec3 } from './types';
+import type { CelestialBody, Universe, Vec3 } from './types';
 import { createDraftUniverse } from './universeRepository';
 import { CreateBodyGesture } from './views/CreateBodyGesture';
-import { FrameToResize } from './views/FrameToResize';
 import { DeviceInfoView } from './views/DeviceInfoView';
-import { ModeSwitcher } from './views/ModeSwitcher';
 import { DraftBody } from './views/DraftBody';
+import { FrameToResize } from './views/FrameToResize';
+import { HandControls } from './views/HandControls';
+import { ModeSwitcher } from './views/ModeSwitcher';
 import { ModeView, XR_DEFAULT_HEIGHT } from './views/ModeViews';
+import { PinchToMove } from './views/PinchToMove';
 import { getArStarPosition, needsOrientationPermission, requestOrientation, useCameraFeed } from './views/pseudoAr';
 import { UniverseScene } from './views/UniverseScene';
-import { HandControls } from './views/HandControls';
-import { PinchToMove } from './views/PinchToMove';
 import { XrEditPanel } from './views/panel/XrEditPanel';
 import type { BrowserNameRequest } from './views/panel/XrNamePanel';
 import { XrUniverseFlow } from './views/panel/XrUniverseFlow';
@@ -32,11 +30,10 @@ import { detectDevice, modeSupportOf, onXrDeviceChange, pickInitialMode, type De
 import { exitXr, xrStore } from './views/xrStore';
 
 // 宇宙の編集画面（銀河の名前とビッグバン #66 のあと）。
-// 恒星の配置（#63）・天体の追加と削除（#64）と、モードの切り替え（#6）をまとめる。
+// 恒星の配置（#63）・天体の編集（#64 + #68）と、モードの切り替え（#6）をまとめる。
 // 宇宙のデータと再生の状態はここで持つので、モードを切り替えても消えない。
 
 const primaryStar = sampleUniverse.bodies[0];
-const planetTemplate = sampleUniverse.bodies[1];
 const getXrSession = () => xrStore.getState().session;
 
 function getArError(error: unknown): string {
@@ -62,13 +59,11 @@ type AppProps = {
 export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, onStarOriginChange }: AppProps) {
   const [universe, setUniverse] = useState(initialUniverse);
   const [pcStage, setPcStage] = useState(pcSession?.startAt ?? 'place');
-  const [choosingPreset, setChoosingPreset] = useState(false);
   const [xrWorkspaceOpen, setXrWorkspaceOpen] = useState(false);
   const [xrPreview, setXrPreview] = useState(false);
   const [browserName, setBrowserName] = useState<BrowserNameRequest | null>(null);
   const [browserNameError, setBrowserNameError] = useState('');
   const { bodies } = universe;
-  const nextBodyNumber = useRef(1);
 
   // 再生の状態。止まっている間は、天体を主星から一列に並べる（initSimulation は distance だけ x 軸に置く。lineLayout と同じ並び）。
   // 天体を足したり変えたりしたら、一列に並べ直す
@@ -115,9 +110,9 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
   /** 下書きを宇宙（一列の、決めた距離の場所）に入れる */
   const commitDraft = () => {
     if (!draft) return;
-    const bodies = [...universe.bodies, draft.body];
-    setUniverse({ ...universe, bodies });
-    simRef.current = initSimulation(bodies);
+    const nextBodies = [...universe.bodies, draft.body];
+    setUniverse({ ...universe, bodies: nextBodies });
+    simRef.current = initSimulation(nextBodies);
     setDraft(null);
   };
 
@@ -284,12 +279,16 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
     }
   };
 
-  // ---- 天体の編集（#63・#64）----
+  // ---- 天体の編集（#63・#64・#68統合）----
   const updateBodies = (update: (bodies: CelestialBody[]) => CelestialBody[]) => {
     setUniverse((current) => {
       const updatedBodies = update(current.bodies);
       return updatedBodies === current.bodies ? current : { ...current, bodies: updatedBodies };
     });
+  };
+
+  const setBodies = (nextBodies: CelestialBody[]) => {
+    setUniverse((current) => ({ ...current, bodies: nextBodies }));
   };
 
   const addPrimaryStarIfEmpty = () => {
@@ -308,38 +307,10 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
   };
 
   const resetPlacement = () => {
+    setPlaying(false);
     setStarPosition(null);
     if (pcSession) setPcStage('place');
     onStarOriginChange?.(null);
-  };
-
-  const addBody = (kind: BodyKind) => {
-    const number = nextBodyNumber.current++;
-    const template = kind === 'star' ? primaryStar : planetTemplate;
-    const name = kind === 'star' ? '恒星' : '惑星';
-
-    updateBodies((current) => {
-      if (current.length >= MAX_BODIES) return current;
-      if (kind === 'star' && current.filter((body) => body.kind === 'star').length >= MAX_STARS) {
-        return current;
-      }
-      const lastDistance = Math.max(...current.map((body) => body.distance));
-      const body = {
-        ...template,
-        id: `body-${number}`,
-        name: `${name}${number}`,
-        distance: lastDistance + planetTemplate.distance,
-      };
-      return [...current, body];
-    });
-  };
-
-  const removeBody = (id: string) => {
-    updateBodies((current) => current.filter((body) => body.id !== id));
-  };
-
-  const changeBodyDistance = (id: string, distance: number) => {
-    updateBodies((current) => current.map((body) => (body.id === id ? { ...body, distance } : body)));
   };
 
   // 主星を置いたか（Quest は自動で置くので、天体があれば置いたことにする）
@@ -418,7 +389,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
             {playing ? '一時停止' : '再生'}
           </button>
         )}
-        {mode !== 'xr' && starPosition && (!inPcFlow || pcStage !== 'play') && (
+        {mode !== 'xr' && starPosition && !playing && (!inPcFlow || pcStage !== 'play') && (
           <button type="button" onClick={resetPlacement}>
             位置をやり直す
           </button>
@@ -434,7 +405,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
           ? mode === 'pc'
             ? '床をクリックして、恒星を置いてください'
             : '画面中央の照準を押して、恒星を置いてください'
-          : '恒星を配置しました。「位置をやり直す」で置き直せます。'}
+          : playing ? '恒星を配置しました。' : '恒星を配置しました。「位置をやり直す」で置き直せます。'}
       </p>}
       {cameraError && <p role="alert">{cameraError}</p>}
       {mode === 'pseudo-ar' && orientationError && <p role="status">{orientationError}</p>}
@@ -523,20 +494,9 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
           </button>
         )}
       </div>
-      {placed && showWorkspace && (!inPcFlow || pcStage === 'edit') && (
-        <BodyEditor bodies={bodies} onAdd={addBody} onRemove={removeBody} onDistanceChange={changeBodyDistance} />
-      )}
-      {inPcFlow && pcStage === 'edit' && placed && (
-        <button type="button" disabled={!canAddBody(bodies, 'star') && !canAddBody(bodies, 'planet')}
-          onClick={() => setChoosingPreset(true)}>＋ 既存の天体を追加</button>
-      )}
-      {inPcFlow && choosingPreset && (
-        <BodyPresetPicker primary={false} canAdd={(kind) => canAddBody(bodies, kind)} onCancel={() => setChoosingPreset(false)}
-          onConfirm={(preset) => {
-            const body = createPresetBody(preset);
-            updateBodies((current) => appendPresetBody(current, body));
-            setChoosingPreset(false);
-          }} />
+      {/* 主星配置後にのみ編集パネルを表示（#64の仮パネルを統合） */}
+      {placed && showWorkspace && !playing && (!inPcFlow || pcStage === 'edit') && (
+        <BodyEditorPanel bodies={bodies} onChangeBodies={setBodies} />
       )}
       {pcSession && (
         <div hidden={!inPcFlow}>
