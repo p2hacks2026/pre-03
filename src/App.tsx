@@ -365,9 +365,10 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
           <h2 id="ar-preparation-title">Quest ARの準備</h2>
           <p role="status">
             {xrBusy === 'starting' ? 'ARを開始しています…' : xrBusy === 'ending' ? 'ARを終了しています…' :
-              xrSession ? 'ARを利用中です。' : xrEnded ? 'ARを終了しました。もう一度ARを開始するか、PC表示で続けられます。' :
+              xrSession ? 'ARを利用中です。' : !device ? 'ARの対応状況を確認しています…' :
               !support.xr ? 'このブラウザーではARを利用できません。Quest のブラウザーで開き直すか、PC表示で続けてください。' :
-              device?.immersiveAr ? 'ARを利用できます。「ARをはじめる」でブラウザーの案内に従ってください。' :
+              xrEnded ? 'ARを終了しました。もう一度ARを開始するか、PC表示で続けられます。' :
+              device.immersiveAr ? 'ARを利用できます。「ARをはじめる」でブラウザーの案内に従ってください。' :
               'ARの対応を確認できませんでした。Quest のブラウザーでARの開始を試せます。'}
           </p>
           {xrError && <p className="xr-error" role="alert">{xrError}</p>}
