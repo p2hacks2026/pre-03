@@ -29,6 +29,10 @@ type Props = {
   draft: { id: string; position: Vec3 } | null;
   /** 下書きを宇宙（一列）に入れる */
   onCommitDraft: () => void;
+  /** 衝突・飲み込み・飛び出し発生時の調整ヒント（#32） */
+  hintText?: string | null;
+  /** ヒントから「編集に戻る」を押したときの処理（#32） */
+  onReturnToEdit?: () => void;
 };
 
 /** パネルの置き場所（宇宙の主星から見て左手前、少しこちらを向ける） */
@@ -36,8 +40,8 @@ const PANEL_POSITION: [number, number, number] = [-0.5, 0.05, 0.15];
 const PANEL_ROTATION_Y = 0.4;
 
 /**
- * 下書きの中心から、パネルの中心までの横の距離（m）。
- * パネルの幅の半分（0.185）＋ 下書きの見せる半径の最大（0.1）と白い網（×1.2）＋ すき間 で、大きくしてもかぶらないようにする
+- 下書きの中心から、パネルの中心までの横の距離（m）。
+- パネルの幅の半分（0.185）＋ 下書きの見せる半径の最大（0.1）と白い網（×1.2）＋ すき間 で、大きくしてもかぶらないようにする
  */
 const PANEL_BESIDE_DRAFT = 0.37;
 
@@ -70,6 +74,8 @@ export function XrEditPanel({
   onBodiesChange,
   draft,
   onCommitDraft,
+  hintText,
+  onReturnToEdit,
 }: Props) {
   const [showHelp, setShowHelp] = useState(false);
   const marker = useRef<THREE.Mesh>(null);
@@ -137,6 +143,14 @@ export function XrEditPanel({
     setSelectedId(bodies[index - 1]?.id ?? null);
   };
 
+  const handleReturnToEdit = () => {
+    if (onReturnToEdit) {
+      onReturnToEdit();
+    } else {
+      onEditingChange(true);
+    }
+  };
+
   return (
     <>
       <mesh ref={marker} visible={false}>
@@ -147,11 +161,20 @@ export function XrEditPanel({
       {/* 置き場所は placePanel で決める（props で渡すと、描き直すたびに戻ってしまうため） */}
       <group ref={panel}>
         {!editing ? (
-          <>
-            <Background height={0.12} centerY={0.15} />
-            <PanelText position={[0, 0.18]} width={0.32} height={0.04} lines={['再生中']} align="center" fontSize={0.02} />
-            <PanelButton position={[0, 0.125]} width={0.3} label="■ 止めて編集する" onPress={() => onEditingChange(true)} />
-          </>
+          hintText ? (
+            <>
+              <Background height={0.22} centerY={0.11} />
+              <PanelText position={[0, 0.19]} width={0.33} height={0.035} lines={['！ 調整のヒント']} align="center" fontSize={0.018} />
+              <PanelText position={[0, 0.13]} width={0.33} height={0.07} lines={[hintText]} align="center" fontSize={0.014} />
+              <PanelButton position={[0, 0.05]} width={0.3} label="編集に戻る" color="#2b5a7a" onPress={handleReturnToEdit} />
+            </>
+          ) : (
+            <>
+              <Background height={0.12} centerY={0.15} />
+              <PanelText position={[0, 0.18]} width={0.32} height={0.04} lines={['再生中']} align="center" fontSize={0.02} />
+              <PanelButton position={[0, 0.125]} width={0.3} label="■ 止めて編集する" onPress={() => onEditingChange(true)} />
+            </>
+          )
         ) : (
           <>
             <Background height={0.5} centerY={-0.02} />
