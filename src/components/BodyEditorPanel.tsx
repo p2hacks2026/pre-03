@@ -106,14 +106,18 @@ const DEFAULT_STEP = sampleUniverse.bodies[1].distance;
 
 /**
  * 新しい天体を置く「空いている距離」を探す。
- * 一番外側の外側に置けるならそこに置き、10に達している場合は 0.3〜10.0 の空いている距離を探す。
- * どこにも置けない場合は null を返す（同じ場所に重ねないため）。
+ * 追加する天体の半径（newRadius）と既存天体の半径の合計（+ 余裕 0.05）より離れているかで判定し、
+ * 置いた瞬間の衝突を防ぐ。
  */
-function findAvailableDistance(bodies: CelestialBody[]): number | null {
+function findAvailableDistance(bodies: CelestialBody[], newRadius: number): number | null {
   if (bodies.length === 0) return 0;
 
   const isOccupied = (d: number) =>
-    bodies.some((b, idx) => idx > 0 && Math.abs(b.distance - d) < 0.05);
+    bodies.some((b, idx) => {
+      if (idx === 0) return false;
+      const minSafeGap = b.radius + newRadius + 0.05;
+      return Math.abs(b.distance - d) < minSafeGap;
+    });
 
   const farthest = Math.max(0, ...bodies.map((b) => b.distance));
   const candidateOuter = Number((farthest + DEFAULT_STEP).toFixed(1));
@@ -121,7 +125,7 @@ function findAvailableDistance(bodies: CelestialBody[]): number | null {
     return candidateOuter;
   }
 
-  // 外側に置けない場合は、0.3 から 10.0 まで 0.1 刻みで空いている場所を探す
+  // 外側に置けない場合は、0.3 から 10.0 まで 0.1 刻みで半径の合計が重ならない場所を探す
   for (let d = DISTANCE_RANGE.min; d <= DISTANCE_RANGE.max + 1e-9; d += 0.1) {
     const rounded = Number(d.toFixed(1));
     if (!isOccupied(rounded)) {
@@ -156,16 +160,19 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
   const planetCount = bodies.filter((b) => b.kind === 'planet').length;
   const canAddStar = canAddBody(bodies, 'star');
   const canAddPlanet = canAddBody(bodies, 'planet');
-  const nextDistance = findAvailableDistance(bodies);
 
-  const getAddBlockReason = (kind: BodyKind): string | null => {
+  // 現在選択中（プレビュー中 or カスタム作成中）の天体半径を基準に空き距離を判定
+  const targetRadius = selectedPreset ? selectedPreset.radius : customRadius;
+  const nextDistance = findAvailableDistance(bodies, targetRadius);
+
+  const getAddBlockReason = (kind: BodyKind, radius: number): string | null => {
     if (disabled) return '再生中は天体を追加できません';
     if (!canAddBody(bodies, kind)) {
       return kind === 'star'
         ? `恒星は最大 ${BODY_LIMIT.star} 個までです`
         : `惑星は最大 ${BODY_LIMIT.planet} 個までです`;
     }
-    if (nextDistance === null) {
+    if (findAvailableDistance(bodies, radius) === null) {
       return `距離 ${DISTANCE_RANGE.min}〜${DISTANCE_RANGE.max} の間に空いている場所がないため追加できません`;
     }
     return null;
@@ -180,7 +187,8 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
     mass: number;
     pattern: BodyPattern;
   }) => {
-    if (getAddBlockReason(template.kind) !== null || nextDistance === null) return;
+    const availableDistance = findAvailableDistance(bodies, template.radius);
+    if (getAddBlockReason(template.kind, template.radius) !== null || availableDistance === null) return;
 
     const id = `body-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const draftBody: CelestialBody = {
@@ -191,7 +199,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
       radius: template.radius,
       mass: template.mass,
       pattern: template.pattern,
-      distance: nextDistance,
+      distance: availableDistance,
       speedRatio: 1,
     };
 
@@ -285,7 +293,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
           {PRESET_BODIES.map((preset) => {
             const isSelected = selectedPreset?.id === preset.id;
-            const blockReason = getAddBlockReason(preset.kind);
+            const blockReason = getAddBlockReason(preset.kind, preset.radius);
             return (
               <button
                 key={preset.id}
@@ -347,9 +355,9 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
               </span>
               <span>模様: {PATTERN_LABEL[selectedPreset.pattern]}</span>
             </div>
-            {getAddBlockReason(selectedPreset.kind) ? (
+            {getAddBlockReason(selectedPreset.kind, selectedPreset.radius) ? (
               <p style={{ margin: 0, color: '#fca5a5', fontSize: '0.85rem' }}>
-                {getAddBlockReason(selectedPreset.kind)}
+                {getAddBlockReason(selectedPreset.kind, selectedPreset.radius)}
               </p>
             ) : (
               <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
@@ -510,9 +518,9 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
             </label>
           )}
 
-          {getAddBlockReason(customKind) ? (
+          {getAddBlockReason(customKind, customRadius) ? (
             <p style={{ margin: 0, color: '#fca5a5', fontSize: '0.85rem' }}>
-              {getAddBlockReason(customKind)}
+              {getAddBlockReason(customKind, customRadius)}
             </p>
           ) : (
             <button
