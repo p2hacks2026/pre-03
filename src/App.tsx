@@ -70,6 +70,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   /** 再生画面から「編集に戻る」：初期配置に戻し、ユーザー変更速度(speedRatio)のみ保持し、衝突結果を破棄する */
   const returnToEdit = () => {
     setPlaying(false);
+    setEditing(mode === 'xr');
     setHintText(null);
     simRef.current = initSimulation(universe.bodies);
   };
@@ -82,6 +83,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
       return;
     }
     simRef.current = initSimulation(bodies);
+    setHintText(null);
   }, [bodies]);
 
   // 両手の状態。パー・グー（HandControls）とつまむ操作（PinchToMove）で同じものを使う
@@ -101,7 +103,10 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   // 3Dパネルで選んでいる天体
   const [selectedId, setSelectedId] = useState<string | null>(null);
   useEffect(() => {
-    if (editing) simRef.current = initSimulation(universe.bodies);
+    if (editing) {
+      simRef.current = initSimulation(universe.bodies);
+      setHintText(null);
+    }
   }, [editing, universe]);
 
   // 両手で作ったばかりの天体（下書き）。編集の間は一列に入れず、作った場所（目の前）に浮かべる
@@ -118,6 +123,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
     const nextBodies = [...universe.bodies, draft.body];
     setUniverse({ ...universe, bodies: nextBodies });
     simRef.current = initSimulation(nextBodies);
+    setHintText(null);
     setDraft(null);
   };
 
@@ -126,12 +132,11 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
     setEditing(next);
     setPlaying(!next);
   };
-  // 上の「再生」ボタン（PC・スマホ）で再生を始めたら、編集は終わり
+  // 上の「再生」ボタン（PC・スマホ）で再生を始めたら、編集は終わり（一時停止→再開時はヒントを維持する）
   const changePlaying = (next: boolean) => {
     if (next) {
       commitDraft();
       setEditing(false);
-      setHintText(null);
     }
     setPlaying(next);
   };
@@ -351,7 +356,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
             {playing ? '一時停止' : '再生'}
           </button>
         )}
-        {placed && playing && (
+        {placed && (playing || hintText) && (
           <button type="button" onClick={returnToEdit}>
             編集に戻る
           </button>
@@ -367,7 +372,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
           </button>
         )}
       </div>
-      {playing && hintText && (
+      {hintText && (
         <div className="sim-hint" role="status" aria-live="polite">
           <strong>ヒント：</strong>
           <span>{hintText}</span>
@@ -420,6 +425,8 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
                     onBodiesChange={changeBodies}
                     draft={draft && { id: draft.body.id, position: draft.position }}
                     onCommitDraft={commitDraft}
+                    hintText={hintText}
+                    onReturnToEdit={returnToEdit}
                   />
                   <CreateBodyGesture universe={editUniverse} hands={hands} simRef={simRef} handLock={handLock} onCreate={createDraft} />
                   <FrameToResize
