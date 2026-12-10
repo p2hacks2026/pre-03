@@ -1,12 +1,17 @@
 import { useState } from 'react';
+import { EARTH_MASS } from '../config';
 import {
-  DEFAULT_DISTANCE_STEP,
-  EARTH_MASS,
-  MAX_BODY_DISTANCE,
-  MAX_PLANETS,
-  MAX_STARS,
-  MIN_BODY_DISTANCE,
-} from '../config';
+  BODY_COLORS,
+  BODY_LIMIT,
+  canAddBody,
+  DISTANCE_RANGE,
+  MASS_RANGE,
+  PATTERN_LABEL,
+  RADIUS_RANGE,
+  removeBody,
+  updateBody,
+} from '../core/bodyEdits';
+import { sampleUniverse } from '../sample';
 import type { BodyKind, BodyPattern, CelestialBody } from '../types';
 
 type BodyEditorPanelProps = {
@@ -27,7 +32,7 @@ type PresetDefinition = {
   description: string;
 };
 
-/** No.08 & #11: 既存の天体プリセット一覧（特徴説明付き） */
+/** 既存の天体プリセット一覧（特徴説明付き） */
 const PRESET_BODIES: PresetDefinition[] = [
   {
     id: 'preset-sun',
@@ -97,64 +102,77 @@ const PRESET_BODIES: PresetDefinition[] = [
   },
 ];
 
-const PATTERN_LABELS: Record<BodyPattern, string> = {
-  none: 'なし（単色）',
-  stripe: 'しましま',
-  spot: '斑点',
-};
+const DEFAULT_STEP = sampleUniverse.bodies[1].distance;
 
-/** 距離を共通ルールの範囲内（MIN_BODY_DISTANCE 〜 MAX_BODY_DISTANCE）に収める */
-function clampDistance(value: number): number {
-  const rounded = Number(value.toFixed(1));
-  return Math.min(MAX_BODY_DISTANCE, Math.max(MIN_BODY_DISTANCE, rounded));
+/**
+ * 新しい天体を置く「空いている距離」を探す。
+ * 一番外側の外側に置けるならそこに置き、10に達している場合は 0.3〜10.0 の空いている距離を探す。
+ * どこにも置けない場合は null を返す（同じ場所に重ねないため）。
+ */
+function findAvailableDistance(bodies: CelestialBody[]): number | null {
+  if (bodies.length === 0) return 0;
+
+  const isOccupied = (d: number) =>
+    bodies.some((b, idx) => idx > 0 && Math.abs(b.distance - d) < 0.05);
+
+  const farthest = Math.max(0, ...bodies.map((b) => b.distance));
+  const candidateOuter = Number((farthest + DEFAULT_STEP).toFixed(1));
+  if (candidateOuter <= DISTANCE_RANGE.max && !isOccupied(candidateOuter)) {
+    return candidateOuter;
+  }
+
+  // 外側に置けない場合は、0.3 から 10.0 まで 0.1 刻みで空いている場所を探す
+  for (let d = DISTANCE_RANGE.min; d <= DISTANCE_RANGE.max + 1e-9; d += 0.1) {
+    const rounded = Number(d.toFixed(1));
+    if (!isOccupied(rounded)) {
+      return rounded;
+    }
+  }
+
+  return null;
 }
 
 export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: BodyEditorPanelProps) {
-  // ⑥ プリセット選択プレビュー用の状態
+  // プリセット選択プレビュー用の状態
   const [selectedPreset, setSelectedPreset] = useState<PresetDefinition | null>(null);
 
-  // オリジナル天体作成フォームの状態
+  // オリジナル天体作成フォームの状態（main の共通範囲に合わせる）
   const [customKind, setCustomKind] = useState<BodyKind>('planet');
   const [customName, setCustomName] = useState('オリジナル惑星');
-  const [customColor, setCustomColor] = useState('#66e3a4');
+  const [customColor, setCustomColor] = useState<string>(BODY_COLORS[3]);
   const [customRadius, setCustomRadius] = useState(0.05);
   const [customEarthMassRatio, setCustomEarthMassRatio] = useState(1);
   const [customStarMassRatio, setCustomStarMassRatio] = useState(1);
   const [customPattern, setCustomPattern] = useState<BodyPattern>('none');
 
-  // ③ 配置済み天体の再編集対象 ID
+  // 配置済み天体の再編集対象 ID
   const [editingBodyId, setEditingBodyId] = useState<string | null>(null);
 
-  // ⑦ 削除確認対象 ID
+  // 削除確認対象 ID
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  // ① 種類ごとの数と上限チェック（惑星10個・恒星2個まで）
+  // 種類ごとの数と上限チェック（bodyEdits.ts の共通関数を使用）
   const starCount = bodies.filter((b) => b.kind === 'star').length;
   const planetCount = bodies.filter((b) => b.kind === 'planet').length;
-  const isMaxStars = starCount >= MAX_STARS;
-  const isMaxPlanets = planetCount >= MAX_PLANETS;
+  const canAddStar = canAddBody(bodies, 'star');
+  const canAddPlanet = canAddBody(bodies, 'planet');
+  const nextDistance = findAvailableDistance(bodies);
 
-  const canAddKind = (kind: BodyKind): boolean => {
-    if (disabled) return false;
-    return kind === 'star' ? !isMaxStars : !isMaxPlanets;
-  };
-
-  const getLimitReason = (kind: BodyKind): string | null => {
+  const getAddBlockReason = (kind: BodyKind): string | null => {
     if (disabled) return '再生中は天体を追加できません';
-    if (kind === 'star' && isMaxStars) return `恒星は最大 ${MAX_STARS} 個までです`;
-    if (kind === 'planet' && isMaxPlanets) return `惑星は最大 ${MAX_PLANETS} 個までです`;
+    if (!canAddBody(bodies, kind)) {
+      return kind === 'star'
+        ? `恒星は最大 ${BODY_LIMIT.star} 個までです`
+        : `惑星は最大 ${BODY_LIMIT.planet} 個までです`;
+    }
+    if (nextDistance === null) {
+      return `距離 ${DISTANCE_RANGE.min}〜${DISTANCE_RANGE.max} の間に空いている場所がないため追加できません`;
+    }
     return null;
   };
 
-  // ⑤ 新しい天体を追加するときの初期距離（共通ルールの範囲内に収める）
-  const getNextDistance = (): number => {
-    if (bodies.length === 0) return 0;
-    const maxDist = Math.max(...bodies.map((b) => b.distance));
-    return clampDistance(maxDist + DEFAULT_DISTANCE_STEP);
-  };
-
-  // 天体を追加する共通処理
-  const addBody = (template: {
+  // 天体を追加する共通処理（bodyEdits.ts の updateBody を通して範囲を保証）
+  const handleAddBody = (template: {
     kind: BodyKind;
     name: string;
     color: string;
@@ -162,28 +180,30 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
     mass: number;
     pattern: BodyPattern;
   }) => {
-    if (!canAddKind(template.kind)) return;
+    if (getAddBlockReason(template.kind) !== null || nextDistance === null) return;
 
-    const newBody: CelestialBody = {
-      id: `body-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    const id = `body-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const draftBody: CelestialBody = {
+      id,
       kind: template.kind,
       name: template.name.trim() || (template.kind === 'star' ? '新しい恒星' : '新しい惑星'),
       color: template.color,
       radius: template.radius,
       mass: template.mass,
       pattern: template.pattern,
-      distance: bodies.length === 0 ? 0 : getNextDistance(),
-      speedRatio: 1, // ② 初期速度は自動（1倍）を設定
+      distance: nextDistance,
+      speedRatio: 1,
     };
 
-    onChangeBodies([...bodies, newBody]);
+    const nextBodies = updateBody([...bodies, draftBody], id, draftBody);
+    onChangeBodies(nextBodies);
   };
 
   const handleAddCustomBody = () => {
     const internalMass =
       customKind === 'star' ? customStarMassRatio : customEarthMassRatio * EARTH_MASS;
 
-    addBody({
+    handleAddBody({
       kind: customKind,
       name: customName,
       color: customColor,
@@ -193,17 +213,20 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
     });
   };
 
-  const updateBody = (id: string, patch: Partial<CelestialBody>) => {
+  const handleUpdateBody = (id: string, patch: Partial<Omit<CelestialBody, 'id' | 'kind'>>) => {
     if (disabled) return;
-    onChangeBodies(bodies.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+    onChangeBodies(updateBody(bodies, id, patch));
   };
 
-  const confirmRemoveBody = (id: string) => {
+  const handleConfirmRemove = (id: string) => {
     if (disabled) return;
-    onChangeBodies(bodies.filter((b) => b.id !== id));
+    onChangeBodies(removeBody(bodies, id));
     if (editingBodyId === id) setEditingBodyId(null);
     setConfirmDeleteId(null);
   };
+
+  const planetMinRatio = Number((MASS_RANGE.planet.min / EARTH_MASS).toFixed(1));
+  const planetMaxRatio = Number((MASS_RANGE.planet.max / EARTH_MASS).toFixed(0));
 
   return (
     <section
@@ -229,12 +252,12 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
       >
         <h2 style={{ margin: 0, fontSize: '1.1rem' }}>天体を作る・編集する</h2>
         <span style={{ fontSize: '0.85rem', color: '#a8b8d8' }}>
-          惑星 {planetCount} / {MAX_PLANETS} 個 ・ 恒星 {starCount} / {MAX_STARS} 個
+          惑星 {planetCount} / {BODY_LIMIT.planet} 個 ・ 恒星 {starCount} / {BODY_LIMIT.star} 個
         </span>
       </header>
 
-      {/* ① 上限に達している場合は理由を分かりやすく表示 */}
-      {(isMaxPlanets || isMaxStars) && (
+      {/* 上限または空き距離がない場合の理由表示 */}
+      {(!canAddPlanet || !canAddStar || nextDistance === null) && (
         <p
           role="status"
           style={{
@@ -247,24 +270,27 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
             fontSize: '0.85rem',
           }}
         >
-          {isMaxPlanets && `※ 惑星が上限（${MAX_PLANETS}個）に達しているため、新しい惑星は追加できません。`}
-          {isMaxPlanets && isMaxStars && <br />}
-          {isMaxStars && `※ 恒星が上限（${MAX_STARS}個）に達しているため、新しい恒星は追加できません。`}
+          {!canAddPlanet && `※ 惑星が上限（${BODY_LIMIT.planet}個）に達しているため、新しい惑星は追加できません。`}
+          {!canAddPlanet && (!canAddStar || nextDistance === null) && <br />}
+          {!canAddStar && `※ 恒星が上限（${BODY_LIMIT.star}個）に達しているため、新しい恒星は追加できません。`}
+          {!canAddStar && nextDistance === null && <br />}
+          {nextDistance === null &&
+            `※ 距離 ${DISTANCE_RANGE.min}〜${DISTANCE_RANGE.max} に空いている場所がないため、既存の天体の距離を空けてください。`}
         </p>
       )}
 
-      {/* ⑥ 既存の天体から選ぶ（候補選択 → 特徴確認 → 追加） */}
+      {/* 既存の天体から選ぶ（候補選択 → 特徴確認 → 追加） */}
       <div style={{ display: 'grid', gap: '10px' }}>
         <h3 style={{ margin: 0, fontSize: '0.95rem' }}>既存の天体から追加（候補を選んで特徴を確認）</h3>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
           {PRESET_BODIES.map((preset) => {
             const isSelected = selectedPreset?.id === preset.id;
-            const limitReason = getLimitReason(preset.kind);
+            const blockReason = getAddBlockReason(preset.kind);
             return (
               <button
                 key={preset.id}
                 type="button"
-                title={limitReason ?? `${preset.name}の特徴を見る`}
+                title={blockReason ?? `${preset.name}の特徴を見る`}
                 onClick={() => setSelectedPreset(isSelected ? null : preset)}
                 style={{
                   padding: '6px 12px',
@@ -273,7 +299,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                   background: isSelected ? '#1e3a6e' : '#223357',
                   color: '#ffffff',
                   cursor: 'pointer',
-                  opacity: limitReason ? 0.65 : 1,
+                  opacity: blockReason ? 0.65 : 1,
                 }}
               >
                 {preset.label}
@@ -319,18 +345,18 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                   ? `太陽の ${selectedPreset.mass} 倍`
                   : `地球の ${(selectedPreset.mass / EARTH_MASS).toFixed(2)} 倍`}
               </span>
-              <span>模様: {PATTERN_LABELS[selectedPreset.pattern]}</span>
+              <span>模様: {PATTERN_LABEL[selectedPreset.pattern]}</span>
             </div>
-            {getLimitReason(selectedPreset.kind) ? (
+            {getAddBlockReason(selectedPreset.kind) ? (
               <p style={{ margin: 0, color: '#fca5a5', fontSize: '0.85rem' }}>
-                {getLimitReason(selectedPreset.kind)}
+                {getAddBlockReason(selectedPreset.kind)}
               </p>
             ) : (
               <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
                 <button
                   type="button"
                   onClick={() => {
-                    addBody(selectedPreset);
+                    handleAddBody(selectedPreset);
                     setSelectedPreset(null);
                   }}
                   style={{
@@ -385,11 +411,11 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
               disabled={disabled}
               onChange={(e) => setCustomKind(e.target.value as BodyKind)}
             >
-              <option value="planet" disabled={isMaxPlanets}>
-                惑星（上限 {MAX_PLANETS} 個）
+              <option value="planet" disabled={!canAddPlanet}>
+                惑星（上限 {BODY_LIMIT.planet} 個）
               </option>
-              <option value="star" disabled={isMaxStars}>
-                恒星（上限 {MAX_STARS} 個）
+              <option value="star" disabled={!canAddStar}>
+                恒星（上限 {BODY_LIMIT.star} 個）
               </option>
             </select>
           </label>
@@ -405,7 +431,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
             />
           </label>
 
-          <label style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <label style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
             <span>色:</span>
             <input
               type="color"
@@ -413,15 +439,33 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
               disabled={disabled}
               onChange={(e) => setCustomColor(e.target.value)}
             />
+            {BODY_COLORS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-label={`色を${c}にする`}
+                disabled={disabled}
+                onClick={() => setCustomColor(c)}
+                style={{
+                  width: '20px',
+                  height: '20px',
+                  borderRadius: '50%',
+                  background: c,
+                  border: customColor === c ? '2px solid #fff' : '1px solid #475569',
+                  cursor: 'pointer',
+                  padding: 0,
+                }}
+              />
+            ))}
             <span>模様:</span>
             <select
               value={customPattern}
               disabled={disabled}
               onChange={(e) => setCustomPattern(e.target.value as BodyPattern)}
             >
-              <option value="none">なし</option>
-              <option value="stripe">しましま</option>
-              <option value="spot">斑点</option>
+              <option value="none">{PATTERN_LABEL.none}</option>
+              <option value="stripe">{PATTERN_LABEL.stripe}</option>
+              <option value="spot">{PATTERN_LABEL.spot}</option>
             </select>
           </label>
 
@@ -429,8 +473,8 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
             <span>大きさ（半径）: {customRadius.toFixed(2)}</span>
             <input
               type="range"
-              min={0.02}
-              max={0.25}
+              min={RADIUS_RANGE.min}
+              max={RADIUS_RANGE.max}
               step={0.01}
               value={customRadius}
               disabled={disabled}
@@ -443,8 +487,8 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
               <span>重さ（地球の何倍か）: {customEarthMassRatio} 倍</span>
               <input
                 type="range"
-                min={0.1}
-                max={350}
+                min={planetMinRatio}
+                max={planetMaxRatio}
                 step={0.1}
                 value={customEarthMassRatio}
                 disabled={disabled}
@@ -456,8 +500,8 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
               <span>重さ（太陽の何倍か）: {customStarMassRatio.toFixed(1)} 倍</span>
               <input
                 type="range"
-                min={0.2}
-                max={3.0}
+                min={MASS_RANGE.star.min}
+                max={MASS_RANGE.star.max}
                 step={0.1}
                 value={customStarMassRatio}
                 disabled={disabled}
@@ -466,9 +510,9 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
             </label>
           )}
 
-          {getLimitReason(customKind) ? (
+          {getAddBlockReason(customKind) ? (
             <p style={{ margin: 0, color: '#fca5a5', fontSize: '0.85rem' }}>
-              {getLimitReason(customKind)}
+              {getAddBlockReason(customKind)}
             </p>
           ) : (
             <button
@@ -490,7 +534,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
         </div>
       </details>
 
-      {/* ③ & ⑤ & ⑦ 配置済み天体の一覧（距離調整・パラメータ再編集・確認付き削除） */}
+      {/* 配置済み天体の一覧（距離調整・パラメータ再編集・確認付き削除） */}
       <div style={{ display: 'grid', gap: '10px' }}>
         <h3 style={{ margin: 0, fontSize: '0.95rem' }}>配置中の天体（距離・見た目の編集）</h3>
         {bodies.map((body, index) => {
@@ -536,7 +580,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                 </div>
 
                 <div style={{ display: 'flex', gap: '6px' }}>
-                  {/* ③ 再編集ボタン（主星も含め色・柄・大きさ・重さを再編集可能） */}
                   <button
                     type="button"
                     disabled={disabled}
@@ -575,7 +618,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                 </div>
               </div>
 
-              {/* ⑦ 削除前の確認表示 */}
+              {/* 削除前の確認表示 */}
               {isConfirmingDelete && (
                 <div
                   role="alert"
@@ -596,7 +639,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                   <div style={{ display: 'flex', gap: '6px' }}>
                     <button
                       type="button"
-                      onClick={() => confirmRemoveBody(body.id)}
+                      onClick={() => handleConfirmRemove(body.id)}
                       style={{
                         padding: '4px 10px',
                         borderRadius: '4px',
@@ -627,7 +670,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                 </div>
               )}
 
-              {/* ③ 配置済み天体のパラメータ再編集フォーム（名前・色・柄・大きさ・重さ） */}
+              {/* 配置済み天体のパラメータ再編集フォーム */}
               {isEditing && (
                 <div
                   style={{
@@ -647,29 +690,47 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                       value={body.name}
                       disabled={disabled}
                       maxLength={16}
-                      onChange={(e) => updateBody(body.id, { name: e.target.value })}
+                      onChange={(e) => handleUpdateBody(body.id, { name: e.target.value })}
                     />
                   </label>
 
-                  <label style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <label style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                     <span>色:</span>
                     <input
                       type="color"
                       value={body.color}
                       disabled={disabled}
-                      onChange={(e) => updateBody(body.id, { color: e.target.value })}
+                      onChange={(e) => handleUpdateBody(body.id, { color: e.target.value })}
                     />
+                    {BODY_COLORS.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        aria-label={`色を${c}にする`}
+                        disabled={disabled}
+                        onClick={() => handleUpdateBody(body.id, { color: c })}
+                        style={{
+                          width: '18px',
+                          height: '18px',
+                          borderRadius: '50%',
+                          background: c,
+                          border: body.color === c ? '2px solid #fff' : '1px solid #475569',
+                          cursor: 'pointer',
+                          padding: 0,
+                        }}
+                      />
+                    ))}
                     <span>模様:</span>
                     <select
                       value={body.pattern}
                       disabled={disabled}
                       onChange={(e) =>
-                        updateBody(body.id, { pattern: e.target.value as BodyPattern })
+                        handleUpdateBody(body.id, { pattern: e.target.value as BodyPattern })
                       }
                     >
-                      <option value="none">なし</option>
-                      <option value="stripe">しましま</option>
-                      <option value="spot">斑点</option>
+                      <option value="none">{PATTERN_LABEL.none}</option>
+                      <option value="stripe">{PATTERN_LABEL.stripe}</option>
+                      <option value="spot">{PATTERN_LABEL.spot}</option>
                     </select>
                   </label>
 
@@ -677,12 +738,12 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                     <span>大きさ（半径）: {body.radius.toFixed(2)}</span>
                     <input
                       type="range"
-                      min={0.02}
-                      max={0.25}
+                      min={RADIUS_RANGE.min}
+                      max={RADIUS_RANGE.max}
                       step={0.01}
                       value={body.radius}
                       disabled={disabled}
-                      onChange={(e) => updateBody(body.id, { radius: Number(e.target.value) })}
+                      onChange={(e) => handleUpdateBody(body.id, { radius: Number(e.target.value) })}
                     />
                   </label>
 
@@ -691,13 +752,13 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                       <span>重さ（地球の何倍か）: {(body.mass / EARTH_MASS).toFixed(1)} 倍</span>
                       <input
                         type="range"
-                        min={0.1}
-                        max={350}
+                        min={planetMinRatio}
+                        max={planetMaxRatio}
                         step={0.1}
                         value={Number((body.mass / EARTH_MASS).toFixed(1))}
                         disabled={disabled}
                         onChange={(e) =>
-                          updateBody(body.id, { mass: Number(e.target.value) * EARTH_MASS })
+                          handleUpdateBody(body.id, { mass: Number(e.target.value) * EARTH_MASS })
                         }
                       />
                     </label>
@@ -706,31 +767,31 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                       <span>重さ（太陽の何倍か）: {body.mass.toFixed(1)} 倍</span>
                       <input
                         type="range"
-                        min={0.2}
-                        max={3.0}
+                        min={MASS_RANGE.star.min}
+                        max={MASS_RANGE.star.max}
                         step={0.1}
                         value={body.mass}
                         disabled={disabled}
-                        onChange={(e) => updateBody(body.id, { mass: Number(e.target.value) })}
+                        onChange={(e) => handleUpdateBody(body.id, { mass: Number(e.target.value) })}
                       />
                     </label>
                   )}
                 </div>
               )}
 
-              {/* ⑤ 距離のバー（共通ルール MIN_BODY_DISTANCE 〜 MAX_BODY_DISTANCE と完全一致） */}
+              {/* 距離のバー（bodyEdits.ts の DISTANCE_RANGE と完全一致） */}
               {!isPrimary && (
                 <label style={{ display: 'grid', gap: '2px', fontSize: '0.85rem' }}>
                   <span>主星からの距離: {body.distance.toFixed(1)}（地球 = 1）</span>
                   <input
                     type="range"
-                    min={MIN_BODY_DISTANCE}
-                    max={MAX_BODY_DISTANCE}
+                    min={DISTANCE_RANGE.min}
+                    max={DISTANCE_RANGE.max}
                     step={0.1}
                     value={body.distance}
                     disabled={disabled}
                     onChange={(e) =>
-                      updateBody(body.id, { distance: clampDistance(Number(e.target.value)) })
+                      handleUpdateBody(body.id, { distance: Number(Number(e.target.value).toFixed(1)) })
                     }
                   />
                 </label>

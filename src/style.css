@@ -296,6 +296,28 @@ button.primary {
   word-break: break-all;
 }
 
+.ar-preparation {
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #334365;
+  border-radius: 0.75rem;
+  background: #101a31;
+}
+
+.ar-preparation h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.ar-preparation .app-bar {
+  margin-bottom: 0;
+}
+
+.ar-preparation button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .xr-error {
   margin: 0 0 0.5rem;
   padding: 0.5rem 1rem;
