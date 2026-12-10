@@ -1,0 +1,145 @@
+.preset-picker {
+  box-sizing: border-box;
+  width: min(calc(100% - 2rem), 29rem);
+  max-height: calc(100svh - 2rem);
+  padding: 1.25rem;
+  border: 1px solid #52698e;
+  border-radius: 0.75rem;
+  background: #131c31;
+  color: inherit;
+}
+
+.preset-picker::backdrop {
+  background: #080c18aa;
+}
+
+.preset-picker h2,
+.preset-detail h3 {
+  margin: 0 0 0.75rem;
+}
+
+.preset-options,
+.preset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.preset-options button[aria-pressed='true'] {
+  border-color: #a4c2ff;
+  background: #283c63;
+}
+
+.preset-detail {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-block: 1rem;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: #0e172b;
+}
+
+.preset-detail p {
+  margin: 0.25rem 0 0;
+}
+
+.preset-swatch {
+  flex: 0 0 2.5rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background-image: radial-gradient(circle at 32% 29%, #ffffff7a, transparent 45%), radial-gradient(circle at 30% 30%, transparent 10%, #0009 100%);
+}
+
+.preset-actions {
+  justify-content: flex-end;
+}
+
+.preset-picker button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pc-flow-title {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+}
+
+.pc-flow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pc-session-actions {
+  margin-top: 1rem;
+}
+
+.pc-flow-panel,
+.pc-flow-dialog {
+  box-sizing: border-box;
+  padding: 1rem;
+  border: 1px solid #334365;
+  border-radius: 0.75rem;
+  background: #131c31;
+  color: inherit;
+}
+
+.pc-flow-dialog {
+  width: min(calc(100% - 2rem), 29rem);
+  max-height: calc(100svh - 2rem);
+}
+
+.pc-flow-dialog::backdrop {
+  background: #080c18aa;
+}
+
+.pc-flow-dialog h2,
+.pc-flow-panel h2 {
+  margin: 0 0 0.75rem;
+}
+
+.pc-flow-dialog .galaxy-name-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.pc-flow-dialog .galaxy-name-form input {
+  min-width: 0;
+  border: 1px solid #52698e;
+  border-radius: 0.5rem;
+  background: #101a31;
+  color: inherit;
+  padding: 0.65rem 0.8rem;
+  font: inherit;
+}
+
+.pc-bang-skip {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+}
+
+.pc-library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.pc-library-grid button {
+  display: grid;
+  gap: 0.35rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.pc-universe-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 3.5rem;
+}
