@@ -75,15 +75,8 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
   const [xrRewindTrigger, setXrRewindTrigger] = useState(0);
 
   const handleSimEvents = (newEvents: SimEvent[]) => {
-    if (newEvents.length === 0) return;
-    setHints((prev) => {
-      const next = [...prev];
-      for (const ev of newEvents) {
-        const text = hintFor(ev, universe.bodies);
-        if (!next.includes(text)) next.push(text);
-      }
-      return next.length === prev.length ? prev : next;
-    });
+    const newHints = newEvents.map((event) => hintFor(event, universe.bodies));
+    setHints((previous) => [...previous, ...newHints]);
   };
 
   /** 再生画面から「編集に戻る」：初期配置に戻し、ユーザー変更速度(speedRatio)のみ保持し、衝突結果を破棄する */
@@ -461,8 +454,8 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
               <span>{hints[0]}</span>
             ) : (
               <ul>
-                {hints.map((text) => (
-                  <li key={text}>{text}</li>
+                {hints.map((text, index) => (
+                  <li key={index}>{text}</li>
                 ))}
               </ul>
             )}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BIG_BANG_DURATION_MS } from '../../config';
 import { canAddBody } from '../../core/bodyEdits';
 import { bodyPresets, createPresetBody, type BodyPreset } from '../../presets';
@@ -56,9 +56,12 @@ export function XrUniverseFlow(props: Props) {
   const [sourceId, setSourceId] = useState<string>();
   const [savedId, setSavedId] = useState<string>();
   const [baseline, setBaseline] = useState<Universe | null>(null);
+  const handledRewindTrigger = useRef(rewindTrigger);
 
   useEffect(() => {
-    if (rewindTrigger > 0 && stage === 'workspace') {
+    if (rewindTrigger === handledRewindTrigger.current) return;
+    handledRewindTrigger.current = rewindTrigger;
+    if (stage === 'workspace') {
       setError('');
       setDialog('rewind');
     }
