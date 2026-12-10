@@ -70,22 +70,42 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
   // 天体を足したり変えたりしたら、一列に並べ直す
   const simRef = useRef<SimulationState>(initSimulation(bodies));
   const [playing, setPlaying] = useState(false);
-  const [hintText, setHintText] = useState<string | null>(null);
+  const [hints, setHints] = useState<string[]>([]);
+  const [pcRewindTrigger, setPcRewindTrigger] = useState(0);
+  const [xrRewindTrigger, setXrRewindTrigger] = useState(0);
 
   const handleSimEvents = (newEvents: SimEvent[]) => {
-    const latest = newEvents[newEvents.length - 1];
-    if (latest) {
-      setHintText(hintFor(latest, universe.bodies));
-    }
+    if (newEvents.length === 0) return;
+    setHints((prev) => {
+      const next = [...prev];
+      for (const ev of newEvents) {
+        const text = hintFor(ev, universe.bodies);
+        if (!next.includes(text)) next.push(text);
+      }
+      return next.length === prev.length ? prev : next;
+    });
   };
 
   /** 再生画面から「編集に戻る」：初期配置に戻し、ユーザー変更速度(speedRatio)のみ保持し、衝突結果を破棄する */
   const returnToEdit = () => {
     setPlaying(false);
     setEditing(mode === 'xr');
-    setHintText(null);
+    setHints([]);
     simRef.current = initSimulation(universe.bodies);
     if (pcSession) setPcStage('edit');
+  };
+
+  /** ヒント欄の「編集に戻る」ボタン：既存の確認ダイアログがあればそれを開く */
+  const requestReturnFromHint = () => {
+    if (inPcFlow) {
+      setPcRewindTrigger((n) => n + 1);
+      return;
+    }
+    if (inXrFlow) {
+      setXrRewindTrigger((n) => n + 1);
+      return;
+    }
+    returnToEdit();
   };
 
   // ただし、つまんで距離を変えたとき（PinchToMove）は、動いている宇宙をそのまま続けたいので並べ直さない
@@ -96,7 +116,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
       return;
     }
     simRef.current = initSimulation(bodies);
-    setHintText(null);
+    setHints([]);
   }, [bodies]);
 
   // 両手の状態。パー・グー（HandControls）とつまむ操作（PinchToMove）で同じものを使う
@@ -118,7 +138,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
   useEffect(() => {
     if (editing) {
       simRef.current = initSimulation(universe.bodies);
-      setHintText(null);
+      setHints([]);
     }
   }, [editing, universe]);
 
@@ -136,7 +156,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
     const nextBodies = [...universe.bodies, draft.body];
     setUniverse({ ...universe, bodies: nextBodies });
     simRef.current = initSimulation(nextBodies);
-    setHintText(null);
+    setHints([]);
     setDraft(null);
   };
 
@@ -332,7 +352,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
 
   const resetPlacement = () => {
     setPlaying(false);
-    setHintText(null);
+    setHints([]);
     setStarPosition(null);
     if (pcSession) setPcStage('place');
     onStarOriginChange?.(null);
@@ -343,6 +363,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
   const inPcFlow = Boolean(pcSession && mode === 'pc');
   const inXrFlow = xrWorkflow && mode === 'xr';
   const showWorkspace = !inXrFlow || xrWorkspaceOpen;
+  const hasHints = hints.length > 0;
 
   function loadXrWorkspace(next: Universe, forEditing: boolean) {
     setUniverse(next);
@@ -350,7 +371,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
     setSelectedId(null);
     setPlaying(false);
     setEditing(forEditing);
-    setHintText(null);
+    setHints([]);
     simRef.current = initSimulation(next.bodies);
     handLock.current = null;
     keepSimulationOnce.current = false;
@@ -363,7 +384,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
     setPlaying(false);
     setDraft(null);
     setSelectedId(null);
-    setHintText(null);
+    setHints([]);
     setXrWorkspaceOpen(false);
     setXrPreview(false);
     setUniverse(createDraftUniverse());
@@ -416,7 +437,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
             {playing ? '一時停止' : '再生'}
           </button>
         )}
-        {placed && showWorkspace && !inPcFlow && mode !== 'xr' && (playing || hintText) && (
+        {placed && showWorkspace && !inPcFlow && mode !== 'xr' && !hasHints && playing && (
           <button type="button" onClick={returnToEdit}>
             編集に戻る
           </button>
@@ -432,10 +453,25 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
           </button>
         )}
       </div>
-      {hintText && showWorkspace && (
+      {hasHints && showWorkspace && mode !== 'xr' && (
         <div className="sim-hint" role="status" aria-live="polite">
-          <strong>ヒント：</strong>
-          <span>{hintText}</span>
+          <div>
+            <strong>ヒント：</strong>
+            {hints.length === 1 ? (
+              <span>{hints[0]}</span>
+            ) : (
+              <ul>
+                {hints.map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {placed && (
+            <button type="button" onClick={requestReturnFromHint}>
+              編集に戻る
+            </button>
+          )}
         </div>
       )}
       {mode !== 'xr' && (!inPcFlow || pcStage !== 'play' || !placed) && (
@@ -484,8 +520,8 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
                     onBodiesChange={changeBodies}
                     draft={draft && { id: draft.body.id, position: draft.position }}
                     onCommitDraft={commitDraft}
-                    hintText={hintText}
-                    onReturnToEdit={returnToEdit}
+                    hints={hints}
+                    onReturnToEdit={requestReturnFromHint}
                   />
                   <CreateBodyGesture universe={editUniverse} hands={hands} simRef={simRef} handLock={handLock} onCreate={createDraft} />
                   <FrameToResize
@@ -513,6 +549,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
             {xrWorkflow && <XrUniverseFlow session={inXrFlow ? xrSession : undefined} universe={universe}
               editableBodies={editUniverse.bodies}
               editing={editing} playing={playing}
+              rewindTrigger={xrRewindTrigger}
               onPreview={(next) => {
                 if (next) setUniverse(next);
                 setXrPreview(Boolean(next));
@@ -546,11 +583,13 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
       {pcSession && (
         <div hidden={!inPcFlow}>
           <PcSessionControls session={pcSession} stage={pcStage} universe={universe} onRestoreSaved={setUniverse}
+            hideRewind={hasHints}
+            rewindTrigger={pcRewindTrigger}
             onName={(name) => setUniverse((current) => ({ ...current, name }))} onPlay={() => setPcStage('play')}
             onEdit={() => {
               changePlaying(false);
               simRef.current = initSimulation(bodies);
-              setHintText(null);
+              setHints([]);
               setPcStage('edit');
             }} />
         </div>

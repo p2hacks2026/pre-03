@@ -1,5 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import { EARTH_MASS, toMeters } from '../../config';
 import { BODY_COLORS, BODY_LIMIT, canAddBody, PATTERN_LABEL, addBody, removeBody, updateBody } from '../../core/bodyEdits';
@@ -29,8 +29,8 @@ type Props = {
   draft: { id: string; position: Vec3 } | null;
   /** 下書きを宇宙（一列）に入れる */
   onCommitDraft: () => void;
-  /** 衝突・飲み込み・飛び出し発生時の調整ヒント（#32） */
-  hintText?: string | null;
+  /** 衝突・飲み込み・飛び出し発生時の調整ヒント一覧（#32） */
+  hints?: string[];
   /** ヒントから「編集に戻る」を押したときの処理（#32） */
   onReturnToEdit?: () => void;
 };
@@ -74,14 +74,23 @@ export function XrEditPanel({
   onBodiesChange,
   draft,
   onCommitDraft,
-  hintText,
+  hints = [],
   onReturnToEdit,
 }: Props) {
   const [showHelp, setShowHelp] = useState(false);
+  const [hintIndex, setHintIndex] = useState(0);
   const marker = useRef<THREE.Mesh>(null);
   const panel = useRef<THREE.Group>(null);
   const placedFor = useRef<string | null | undefined>(undefined);
   const camera = useThree((s) => s.camera);
+
+  useEffect(() => {
+    if (hints.length === 0) {
+      setHintIndex(0);
+    } else if (hintIndex >= hints.length) {
+      setHintIndex(hints.length - 1);
+    }
+  }, [hints.length, hintIndex]);
 
   const bodies = universe.bodies;
   const index = Math.max(0, bodies.findIndex((b) => b.id === selectedId));
@@ -151,6 +160,11 @@ export function XrEditPanel({
     }
   };
 
+  const safeHintIndex = hints.length > 0 ? Math.min(hintIndex, hints.length - 1) : 0;
+  const currentHint = hints[safeHintIndex];
+  const hasMultipleHints = hints.length > 1;
+  const hintTitle = hasMultipleHints ? `！ 調整のヒント（${safeHintIndex + 1}/${hints.length}）` : '！ 調整のヒント';
+
   return (
     <>
       <mesh ref={marker} visible={false}>
@@ -161,13 +175,38 @@ export function XrEditPanel({
       {/* 置き場所は placePanel で決める（props で渡すと、描き直すたびに戻ってしまうため） */}
       <group ref={panel}>
         {!editing ? (
-          hintText ? (
-            <>
-              <Background height={0.26} centerY={0.11} />
-              <PanelText position={[0, 0.21]} width={0.33} height={0.035} lines={['！ 調整のヒント']} align="center" fontSize={0.018} />
-              <PanelText position={[0, 0.13]} width={0.33} height={0.11} lines={[hintText]} align="left" fontSize={0.014} wrap />
-              <PanelButton position={[0, 0.03]} width={0.3} label="編集に戻る" color="#2b5a7a" onPress={handleReturnToEdit} />
-            </>
+          currentHint ? (
+            hasMultipleHints ? (
+              <>
+                <Background height={0.31} centerY={0.11} />
+                <PanelText position={[0, 0.235]} width={0.33} height={0.035} lines={[hintTitle]} align="center" fontSize={0.018} />
+                <PanelText position={[0, 0.155]} width={0.33} height={0.11} lines={[currentHint]} align="left" fontSize={0.014} wrap />
+                <PanelButton
+                  position={[-0.085, 0.065]}
+                  width={0.14}
+                  height={0.036}
+                  label="◀ 前"
+                  disabled={safeHintIndex === 0}
+                  onPress={() => setHintIndex((i) => Math.max(0, i - 1))}
+                />
+                <PanelButton
+                  position={[0.085, 0.065]}
+                  width={0.14}
+                  height={0.036}
+                  label="次 ▶"
+                  disabled={safeHintIndex >= hints.length - 1}
+                  onPress={() => setHintIndex((i) => Math.min(hints.length - 1, i + 1))}
+                />
+                <PanelButton position={[0, 0.01]} width={0.3} label="編集に戻る" color="#2b5a7a" onPress={handleReturnToEdit} />
+              </>
+            ) : (
+              <>
+                <Background height={0.26} centerY={0.11} />
+                <PanelText position={[0, 0.21]} width={0.33} height={0.035} lines={[hintTitle]} align="center" fontSize={0.018} />
+                <PanelText position={[0, 0.13]} width={0.33} height={0.11} lines={[currentHint]} align="left" fontSize={0.014} wrap />
+                <PanelButton position={[0, 0.03]} width={0.3} label="編集に戻る" color="#2b5a7a" onPress={handleReturnToEdit} />
+              </>
+            )
           ) : (
             <>
               <Background height={0.12} centerY={0.15} />
