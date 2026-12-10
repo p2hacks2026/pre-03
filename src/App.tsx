@@ -14,6 +14,7 @@ import { DeviceInfoView } from './views/DeviceInfoView';
 import { ModeSwitcher } from './views/ModeSwitcher';
 import { DraftBody } from './views/DraftBody';
 import { PlaceDraftGesture } from './views/PlaceDraftGesture';
+import { FingerTouchContext } from './views/panel/PanelParts';
 import { ModeView, XR_DEFAULT_HEIGHT } from './views/ModeViews';
 import { getArStarPosition, needsOrientationPermission, requestOrientation, useCameraFeed } from './views/pseudoAr';
 import { UniverseScene } from './views/UniverseScene';
@@ -422,17 +423,20 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
                     onPlace={placeDraftByHand}
                     draftScale={draftScale}
                   />
-                  <XrEditPanel
-                    universe={editUniverse}
-                    simRef={simRef}
-                    editing={editing}
-                    selectedId={selectedId}
-                    onSelect={setSelectedId}
-                    onEditingChange={changeEditing}
-                    onBodiesChange={changeBodies}
-                    draft={draft && { id: draft.body.id, position: draft.position }}
-                    onCommitDraft={() => commitDraft()}
-                  />
+                  {/* 3Dパネルのボタンを、人差し指で触れて押せるようにする（PanelButton が手の状態を読む） */}
+                  <FingerTouchContext.Provider value={hands}>
+                    <XrEditPanel
+                      universe={editUniverse}
+                      simRef={simRef}
+                      editing={editing}
+                      selectedId={selectedId}
+                      onSelect={setSelectedId}
+                      onEditingChange={changeEditing}
+                      onBodiesChange={changeBodies}
+                      draft={draft && { id: draft.body.id, position: draft.position }}
+                      onCommitDraft={() => commitDraft()}
+                    />
+                  </FingerTouchContext.Provider>
                   <CreateBodyGesture
                     universe={editUniverse}
                     hands={hands}

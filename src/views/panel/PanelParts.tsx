@@ -1,12 +1,29 @@
-import type { ThreeEvent } from '@react-three/fiber';
-import { useEffect, useMemo, useState } from 'react';
+import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import type { Handedness, Hands } from '../../input/hands';
 
 // 3Dパネルの部品（ボタンと文字）。AR・VR の中では HTML が見えないので、文字をキャンバスに描いて板に貼る。
 // ボタンは @react-three/xr の指（人差し指で押す）・手の光線（つまむ）・PC のマウスのどれでも押せる（onClick）。
 
 /** 1m あたりのキャンバスの画素数。文字がにじまない程度に細かく */
 const PIXELS_PER_METER = 2400;
+
+/**
+ * 指で触れて押すための手の状態（#42 の hands）。App が FingerTouchContext で渡す。
+ * @react-three/xr の指のポインターだけでは、Quest で触れても押せないことがあったので、指先の位置で自分でも判定する。
+ */
+export const FingerTouchContext = createContext<Hands | null>(null);
+
+/** 指先がボタンの面からこの距離（m）より手前に入ったら、押したとみなす（少し奥まで入っても押したまま） */
+const TOUCH_PRESS_DEPTH = 0.01;
+/** 押したあと、指先が面からこの距離（m）より離れたら、次に押せるようにする */
+const TOUCH_RELEASE_DEPTH = 0.03;
+/** 指先が面のすぐ前（この距離 m 以内）にあれば、近づいている印にボタンを明るくする */
+const TOUCH_HOVER_DEPTH = 0.05;
+/** ボタンの縁から、この幅（m）だけ外でも当たりにする（指先の位置の揺れのぶん） */
+const TOUCH_MARGIN = 0.005;
+const SIDES: Handedness[] = ['left', 'right'];
 
 /** 同じ押し方で2回押されないように（指で押すと光線のクリックも重なることがあるため）、この秒数は次を受け付けない */
 const PRESS_COOLDOWN_MS = 300;
@@ -74,6 +91,12 @@ export function PanelButton({
   onPress,
 }: ButtonProps) {
   const [hover, setHover] = useState(false);
+  const hands = useContext(FingerTouchContext);
+  const plane = useRef<THREE.Mesh>(null);
+  /** 指先で押している途中か（左右それぞれ）。押してから離すまで、もう一度は押さない */
+  const touching = useRef<Record<Handedness, boolean>>({ left: false, right: false });
+  const fingerHover = useRef(false);
+  const local = useRef(new THREE.Vector3());
   const background = disabled ? '#1c2233' : hover ? lighten(color) : color;
   const texture = useTextTexture([label], width, height, {
     background,
@@ -82,14 +105,46 @@ export function PanelButton({
     align: 'center',
   });
 
-  const press = (e: ThreeEvent<MouseEvent>) => {
-    e.stopPropagation();
+  const pressNow = () => {
     if (disabled) return;
     const now = performance.now();
     if (now - lastPressAt < PRESS_COOLDOWN_MS) return;
     lastPressAt = now;
     onPress();
   };
+
+  const press = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    pressNow();
+  };
+
+  // 指先で触れて押す：人差し指の先をボタンの面の座標に直し、面の範囲の中で、前から面に触れたら押す
+  useFrame(() => {
+    const mesh = plane.current;
+    if (!hands || !mesh || !shownInWorld(mesh)) return;
+    mesh.updateWorldMatrix(true, false);
+    let near = false;
+    for (const side of SIDES) {
+      const tip = hands[side].visible ? hands[side].indexTip : null;
+      if (!tip) {
+        touching.current[side] = false;
+        continue;
+      }
+      const p = mesh.worldToLocal(local.current.set(tip.x, tip.y, tip.z));
+      const inside = Math.abs(p.x) <= width / 2 + TOUCH_MARGIN && Math.abs(p.y) <= height / 2 + TOUCH_MARGIN;
+      if (!inside || p.z > TOUCH_RELEASE_DEPTH || p.z < -TOUCH_RELEASE_DEPTH) {
+        touching.current[side] = false;
+      } else if (!touching.current[side] && p.z < TOUCH_PRESS_DEPTH) {
+        touching.current[side] = true;
+        pressNow();
+      }
+      if (inside && p.z < TOUCH_HOVER_DEPTH && p.z > -TOUCH_RELEASE_DEPTH) near = true;
+    }
+    if (near !== fingerHover.current) {
+      fingerHover.current = near;
+      setHover(near);
+    }
+  });
 
   return (
     <group position={[position[0], position[1], 0.004]}>
@@ -100,6 +155,7 @@ export function PanelButton({
         </mesh>
       )}
       <mesh
+        ref={plane}
         onClick={press}
         onPointerEnter={() => setHover(true)}
         onPointerLeave={() => setHover(false)}
@@ -130,6 +186,12 @@ export function PanelText({ position, width, height, lines, fontSize = 0.016, al
       <meshBasicMaterial map={texture} transparent />
     </mesh>
   );
+}
+
+/** 自分と親がすべて表示されているか（隠れているパネルのボタンは、指で触れても押さない） */
+function shownInWorld(object: THREE.Object3D): boolean {
+  for (let o: THREE.Object3D | null = object; o; o = o.parent) if (!o.visible) return false;
+  return true;
 }
 
 /** 色を少し明るくする（指を近づけたとき） */
