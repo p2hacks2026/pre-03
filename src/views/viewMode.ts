@@ -20,11 +20,14 @@ export const VIEW_MODE_LABEL: Record<ViewMode, string> = {
 /** この端末で使えるモード */
 export type ModeSupport = Record<ViewMode, boolean>;
 
+type SessionSupport = 'supported' | 'unsupported' | 'unconfirmed';
+
 /** 端末を調べた結果（うまく判定できないときに画面に出して確かめる） */
 export type DeviceInfo = {
   userAgent: string;
   hasWebXr: boolean;
   immersiveAr: boolean;
+  arSupport: SessionSupport;
   immersiveVr: boolean;
   mobileBrowser: boolean;
   /** ブラウザの名前に Quest・Oculus が入っているか */
@@ -33,12 +36,12 @@ export type DeviceInfo = {
 };
 
 /** WebXR でそのセッションに入れるか */
-async function supportsSession(mode: XRSessionMode): Promise<boolean> {
-  if (!navigator.xr) return false;
+async function supportsSession(mode: XRSessionMode): Promise<SessionSupport> {
+  if (!navigator.xr) return 'unsupported';
   try {
-    return await navigator.xr.isSessionSupported(mode);
+    return (await navigator.xr.isSessionSupported(mode)) ? 'supported' : 'unsupported';
   } catch {
-    return false;
+    return 'unconfirmed';
   }
 }
 
@@ -61,12 +64,13 @@ function isMobileBrowser(ua: string): boolean {
 /** 端末を調べる */
 export async function detectDevice(): Promise<DeviceInfo> {
   const userAgent = navigator.userAgent;
-  const [immersiveAr, immersiveVr] = await Promise.all([supportsSession('immersive-ar'), supportsSession('immersive-vr')]);
+  const [arSupport, vrSupport] = await Promise.all([supportsSession('immersive-ar'), supportsSession('immersive-vr')]);
   return {
     userAgent,
     hasWebXr: Boolean(navigator.xr),
-    immersiveAr,
-    immersiveVr,
+    immersiveAr: arSupport === 'supported',
+    arSupport,
+    immersiveVr: vrSupport === 'supported',
     mobileBrowser: isMobileBrowser(userAgent),
     headset: isHeadset(userAgent),
     touch: window.matchMedia('(pointer: coarse)').matches && 'DeviceOrientationEvent' in window,
@@ -75,12 +79,11 @@ export async function detectDevice(): Promise<DeviceInfo> {
 
 /**
  * AR に入れそうか（Quest のモードは enterAR() を呼ぶので、VR だけの端末は含めない）。
- * 名前に Quest・Oculus が入っていれば、isSessionSupported の答えが false でも Quest のモードを選べるようにする。
- * Quest で Discord などのアプリの中からリンクを開くと、そのアプリの簡易ブラウザで開かれて XR に入れない。
- * そのときも Quest のモードにしておき、「ARで見る」を押したときに入れない理由を画面に出す（12/8 に Quest 3 で確かめた）。
+ * Quest では問い合わせが失敗した場合も、開始を試せるようにする。
+ * 非対応の Quest ブラウザーでも準備画面を開き、そこで PC 表示へ案内する。
  */
 function canEnterAr(d: DeviceInfo): boolean {
-  return d.immersiveAr || (d.hasWebXr && d.headset);
+  return d.immersiveAr || (d.arSupport === 'unconfirmed' && d.headset);
 }
 
 /**
