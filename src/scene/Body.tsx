@@ -1,4 +1,5 @@
 import { Clone, useGLTF } from '@react-three/drei';
+import type { ThreeEvent } from '@react-three/fiber';
 import { Component, Suspense, type ReactNode, type Ref } from 'react';
 import type { Group } from 'three';
 import { BODY_MODELS, isBodyModelId, type BodyModelId } from '../bodyModels';
@@ -8,6 +9,8 @@ import type { CelestialBody } from '../types';
 type BodyProps = {
   body: CelestialBody;
   ref?: Ref<Group>;
+  onClick?: (event: ThreeEvent<MouseEvent>) => void;
+  previewRadius?: number;
   onModelError: (model: BodyModelId) => void;
 };
 
@@ -30,14 +33,14 @@ class ModelErrorBoundary extends Component<
   }
 }
 
-function BodyModel({ kind, color }: Pick<CelestialBody, 'kind' | 'color'>) {
+function BodyModel({ kind, color, preview }: Pick<CelestialBody, 'kind' | 'color'> & { preview: boolean }) {
   return (
     <mesh>
       <sphereGeometry args={[1, 32, 32]} />
       {kind === 'star' ? (
         <meshBasicMaterial color={color} />
       ) : (
-        <meshStandardMaterial color={color} />
+        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={preview ? 0.15 : 0} />
       )}
     </mesh>
   );
@@ -48,13 +51,13 @@ function ExternalBodyModel({ model }: { model: BodyModelId }) {
   return <Clone object={scene} scale={1 / BODY_MODELS[model].sourceRadius} />;
 }
 
-export function Body({ body, ref, onModelError }: BodyProps) {
+export function Body({ body, ref, onClick, previewRadius, onModelError }: BodyProps) {
   const model = body.model && isBodyModelId(body.model) ? body.model : undefined;
-  const sphere = <BodyModel kind={body.kind} color={body.color} />;
+  const sphere = <BodyModel kind={body.kind} color={body.color} preview={previewRadius !== undefined} />;
 
   return (
-    <group ref={ref}>
-      <group scale={toMeters(body.radius)}>
+    <group ref={ref} onClick={onClick}>
+      <group scale={previewRadius ?? toMeters(body.radius)}>
         {model ? (
           <ModelErrorBoundary key={model} fallback={sphere} onError={() => onModelError(model)}>
             <Suspense fallback={sphere}>
@@ -65,7 +68,7 @@ export function Body({ body, ref, onModelError }: BodyProps) {
           sphere
         )}
       </group>
-      {body.kind === 'star' && <pointLight intensity={3} distance={0} decay={0} />}
+      {body.kind === 'star' && previewRadius === undefined && <pointLight intensity={3} distance={0} decay={0} />}
     </group>
   );
 }
