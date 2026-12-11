@@ -2,11 +2,11 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import { EARTH_MASS, TIME_SCALES, toMeters } from '../../config';
-import { BODY_PATTERNS, MASS_RANGE, PATTERN_LABEL, SPEED_RATIO_RANGE, updateBody } from '../../core/bodyEdits';
+import { MASS_RANGE, PATTERN_LABEL, SPEED_RATIO_RANGE, updateBody } from '../../core/bodyEdits';
 import type { RoomPoint } from '../../input/hands';
 import { planetPresets, starPresets } from '../../presets';
 import type { SimulationState } from '../../physics/simulation';
-import type { CelestialBody, Universe } from '../../types';
+import type { BodyPattern, CelestialBody, Universe } from '../../types';
 import { draftViewRadius } from '../DraftBody';
 import { PanelButton, PanelText } from './PanelParts';
 import { PanelBackdrop } from './PanelAppearance';
@@ -55,8 +55,9 @@ type Props = {
 };
 
 const SPEED_STEP = 0.1;
+const PATTERNS = Object.keys(PATTERN_LABEL) as BodyPattern[];
 /** 柄のボタンは3つずつ並べる。2段目からの段の分だけ、「新規の天体」のパネルを縦に伸ばす（#108 と同構造） */
-const PATTERN_EXTRA = (Math.ceil(BODY_PATTERNS.length / 3) - 1) * 0.04;
+const PATTERN_EXTRA = (Math.ceil(PATTERNS.length / 3) - 1) * 0.04;
 
 export function XrEditPanel({
   universe,
@@ -303,7 +304,7 @@ export function XrEditPanel({
               </group>
               <PanelText position={[-0.15, top - 0.337]} width={0.034} height={0.032} align="center" lines={['柄']} />
               {/* 柄は3つずつ並べる */}
-              {BODY_PATTERNS.map((pattern, i) => <PanelButton key={pattern} position={[-0.08 + (i % 3) * 0.096, top - 0.337 - Math.floor(i / 3) * 0.04]}
+              {PATTERNS.map((pattern, i) => <PanelButton key={pattern} position={[-0.08 + (i % 3) * 0.096, top - 0.337 - Math.floor(i / 3) * 0.04]}
                 width={0.085} height={0.034} label={PATTERN_LABEL[pattern]} disabled={!editedBody}
                 fontSize={Array.from(PATTERN_LABEL[pattern]).length > 3 ? 0.013 : undefined}
                 active={editedBody?.pattern === pattern} onPress={() => change({ pattern })} />)}
