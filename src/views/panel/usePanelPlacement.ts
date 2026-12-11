@@ -13,8 +13,11 @@ export type BodyPanelAnchor = {
   panelWidth: number;
 };
 
-export function usePanelPlacement(palm: RoomPoint | null = null, height = 0, besideBody?: BodyPanelAnchor) {
-  const panel = useRef<Group>(null);
+export const EDITOR_PANEL_WIDTH = 0.37;
+
+export function usePanelPlacement(palm: RoomPoint | null = null, height = 0, besideBody?: BodyPanelAnchor, panelRef?: RefObject<Group | null>) {
+  const localPanel = useRef<Group>(null);
+  const panel = panelRef ?? localPanel;
   const previous = useRef<{ session: XRSession | null; palm: RoomPoint | null }>(null);
   const position = useRef(new Vector3());
   const eye = useRef(new Vector3());
