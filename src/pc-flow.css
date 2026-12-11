@@ -164,3 +164,129 @@
   color: inherit;
   font-size: clamp(1.5rem, 5vw, 3rem);
 }
+.launch-screen {
+  box-sizing: border-box;
+  min-height: 100svh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: clamp(1rem, 4vw, 2rem);
+  padding: clamp(1rem, 5vw, 4rem);
+  background: #102542;
+  color: #fff;
+}
+
+.ar-start-question {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: auto;
+}
+
+.launch-screen.ar-start-question h1 {
+  font-size: clamp(1.35rem, 5vw, 2.5rem);
+}
+
+.ar-start-question .pc-flow-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  width: min(100%, 43rem);
+  gap: clamp(0.65rem, 3vw, 1.5rem);
+}
+
+.launch-screen.ar-start-question button {
+  min-height: clamp(5.5rem, 16vw, 9rem);
+  padding: 0.5rem;
+  font-size: clamp(1.85rem, 7vw, 3.75rem);
+  font-weight: 750;
+}
+
+.pc-space-backdrop {
+  background-image:
+    radial-gradient(1px 1px at 9px 27px, #fff 55%, transparent),
+    radial-gradient(1.2px 1.2px at 32px 11px, #ffffffbd 60%, transparent),
+    radial-gradient(0.9px 0.9px at 54px 57px, #ffffffa1 60%, transparent),
+    radial-gradient(1.3px 1.3px at 19px 91px, #ffffffdb 55%, transparent),
+    radial-gradient(0.8px 0.8px at 89px 48px, #ffffff91 60%, transparent);
+  background-size: 97px 121px, 173px 149px, 121px 177px, 223px 191px, 137px 109px;
+  background-attachment: fixed;
+}
+
+.scene.pc-space-scene {
+  background-color: #101a3140;
+}
+
+.preset-primary-confirm {
+  margin-bottom: 0.45rem;
+}
+
+.launch-screen h1 {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(1.9rem, 7vw, 4rem);
+}
+
+.launch-screen .usage-notice {
+  max-width: 38em;
+  font-size: clamp(1.2rem, 4vw, 2.2rem);
+}
+
+.launch-screen button {
+  min-width: 7rem;
+  font-size: clamp(1.15rem, 3vw, 1.65rem);
+}
+
+.pc-editor-tabs {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.pc-body-panel {
+  background: #102542;
+  border: 1px solid #334b61;
+}
+
+.pc-editor-tabs button {
+  flex: 1;
+}
+
+.pc-editor-tabs button,
+.pc-session-actions button,
+.launch-screen button {
+  background: #86caff;
+  color: #071324;
+  border: 1px solid #a9d9ff;
+  border-radius: 3px;
+  clip-path: polygon(0.45rem 0, 100% 0, 100% calc(100% - 0.45rem), calc(100% - 0.45rem) 100%, 0 100%, 0 0.45rem);
+}
+
+.pc-editor-tabs button[aria-pressed='true'],
+.pc-session-actions button.primary,
+.launch-screen button.primary {
+  background: #164a94;
+  color: #fff;
+}
+
+.pc-editor-tabs button:focus-visible,
+.pc-session-actions button:focus-visible,
+.launch-screen button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+
+.pc-speed-control {
+  display: grid;
+  gap: 0.25rem;
+  width: min(100%, 20rem);
+}
+
+.pc-speed-control input {
+  width: 100%;
+  accent-color: #86caff;
+}
+
+.pc-speed-control > span {
+  display: flex;
+  justify-content: space-between;
+  padding-inline: 0.4rem;
+}

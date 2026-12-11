@@ -109,7 +109,15 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
   }
 
   if (screen.stage === 'bang') return <BigBang onComplete={finishBigBang} />;
-  if (screen.stage === 'ready' && immersive) return <App initialUniverse={xrUniverse} xrWorkflow onPcHome={() => setScreen({ stage: 'mode' })} />;
+  if (screen.stage === 'safety') return (
+    <main className="launch-screen" aria-labelledby="usage-notice-title">
+      <h1 id="usage-notice-title">利用上の注意</h1>
+      <UsageNotice />
+      <button type="button" className="primary usage-notice-confirm" onClick={confirmSafety}>確認しました</button>
+    </main>
+  );
+  if (screen.stage === 'ready' && immersive) return <App initialUniverse={xrUniverse} xrWorkflow
+    onPcHome={() => setScreen({ stage: 'mode' })} onPcLibrary={() => goLibrary()} />;
   if (screen.stage === 'workspace') {
     const { recordId, startAt, universe } = screen;
     return <App initialUniverse={universe} browserMode={browserMode} pcSession={{ startAt, savedId: recordId === sampleUniverse.id ? undefined : recordId,
@@ -117,18 +125,18 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
   }
 
   if (screen.stage === 'title') return (
-    <main className="universe-start">
+    <main className="universe-start pc-space-backdrop">
       <button type="button" className="pc-start-button" onClick={() => setScreen({ stage: confirmed ? 'ready' : 'safety' })}>Tap to start</button>
     </main>
   );
 
   function home() {
     show(null);
-    setScreen({ stage: screen.stage === 'safety' || screen.stage === 'ready' ? 'title' : 'mode' });
+    setScreen({ stage: screen.stage === 'ready' ? 'title' : 'mode' });
   }
 
   return (
-    <main>
+    <main className="pc-space-backdrop">
       <header className="app-bar">
         <h1>{screen.stage === 'detail' ? screen.record.name : titles[screen.stage]}</h1>
         {screen.stage !== 'mode' && <>
@@ -136,11 +144,6 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
           <button type="button" aria-label="操作説明" onClick={() => show('help')}>？</button>
         </>}
       </header>
-
-      {screen.stage === 'safety' && <section className="pc-flow-panel">
-        <UsageNotice />
-        <button type="button" className="primary usage-notice-confirm" onClick={confirmSafety}>確認しました</button>
-      </section>}
 
       {screen.stage === 'ready' && <section className="pc-flow-panel">
         {browserMode === 'pseudo-ar' ? <>

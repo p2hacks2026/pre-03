@@ -11,6 +11,7 @@ import {
   HAND_BODY_GAP_METERS,
   HAND_LOST_GRACE_SECONDS,
   MAX_PLANETS,
+  MAX_STARS,
   PALMS_PARALLEL,
   PALMS_SIDE_OFFSET_METERS,
   PALMS_TOGETHER_METERS,
@@ -122,9 +123,9 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
     } else if (phase.current === 'idle') {
       // 編集中と、ほかの操作が手を使っている間は始めない
       if (enabled && !handLock.current && a && b && palmsTogether(a, b, left.palmNormal, right.palmNormal)) {
-        if (planetCount() >= MAX_PLANETS) {
+        if (atBodyLimit()) {
           // 上限に達していたら、輪を出さずに知らせるだけ
-          if (!message.current) message.current = { text: `惑星は${MAX_PLANETS}個までです`, seconds: MESSAGE_SECONDS };
+          if (!message.current) message.current = { text: '追加できる天体が上限に達しています', seconds: MESSAGE_SECONDS };
         } else {
           phase.current = 'charging';
           progress.current = 0;
@@ -197,8 +198,9 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
     }
   });
 
-  /** 作れるのは惑星だけなので、惑星の数で上限を判定する（恒星は MAX_STARS で別に数える） */
   const planetCount = () => universe.bodies.filter((b) => b.kind === 'planet').length;
+  const atBodyLimit = () => planetCount() >= MAX_PLANETS &&
+    universe.bodies.filter((body) => body.kind === 'star').length >= MAX_STARS;
 
   /** 今の場所・大きさで天体を置く。表示する文を返す */
   const place = (): string => {
@@ -214,7 +216,7 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
     const primary = simRef.current.bodies[0];
     const primaryBody = universe.bodies[0];
     if (!primary || !primaryBody) return '主星がないので置けません';
-    if (planetCount() >= MAX_PLANETS) return `惑星は${MAX_PLANETS}個までです`;
+    if (atBodyLimit()) return '追加できる天体が上限に達しています';
 
     const dx = fromMeters(p.x) - primary.position[0];
     const dz = fromMeters(p.z) - primary.position[2];
@@ -232,7 +234,7 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
       speedRatio: 1,
     };
     onCreate(body, from, view);
-    return `${body.name}ができました`;
+    return '恒星か惑星を選びます';
   };
 
   return (
