@@ -1,3 +1,6 @@
+import type { ReactNode } from 'react';
+import { PcDialog } from './PcDialog';
+
 const confirmationKey = 'my-universe:safety-confirmed';
 
 export const usageNoticeLines = [
@@ -27,10 +30,6 @@ export function UsageNotice() {
     {usageNoticeLines.map((line) => <li key={line}>{line}</li>)}
   </ul>;
 }
-import type { ReactNode } from 'react';
-import { PcDialog } from './PcDialog';
-
-
 export function UsageHelp({ children, onClose }: { children: ReactNode; onClose: () => void }) {
   return <PcDialog title="操作説明" onClose={onClose}>
     {children}

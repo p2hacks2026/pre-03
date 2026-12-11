@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BIG_BANG_DURATION_MS } from '../../config';
 import { canAddBody } from '../../core/bodyEdits';
 import { bodyPresets, createPresetBody, type BodyPreset } from '../../presets';
@@ -32,6 +32,8 @@ type Props = {
   onLeave: () => void;
   onExitAr: () => void;
   onBrowserInput: (request: BrowserNameRequest) => Promise<boolean>;
+  /** ヒント側など外部から「編集に戻る」確認ダイアログを開くためのトリガー値 */
+  rewindTrigger?: number;
 };
 
 const stars = bodyPresets.filter(({ body }) => body.kind === 'star');
@@ -47,7 +49,7 @@ function message(error: unknown, fallback: string) {
 }
 
 export function XrUniverseFlow(props: Props) {
-  const { session, universe, editing, playing, naming } = props;
+  const { session, universe, editing, playing, naming, rewindTrigger = 0 } = props;
   const [stage, setStage] = useState<Stage>('mode');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [error, setError] = useState('');
@@ -61,6 +63,16 @@ export function XrUniverseFlow(props: Props) {
   const [savedId, setSavedId] = useState<string>();
   const [baseline, setBaseline] = useState<Universe | null>(null);
   const { saving, save } = useUniverseSave();
+  const handledRewindTrigger = useRef(rewindTrigger);
+
+  useEffect(() => {
+    if (rewindTrigger === handledRewindTrigger.current) return;
+    handledRewindTrigger.current = rewindTrigger;
+    if (stage === 'workspace') {
+      setError('');
+      setDialog('rewind');
+    }
+  }, [rewindTrigger, stage]);
 
   useEffect(() => {
     if (stage !== 'bang' || !session) return;

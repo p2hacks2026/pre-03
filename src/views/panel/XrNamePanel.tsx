@@ -85,7 +85,7 @@ export function XrNamePanel({ session, request, onBrowserInput, side, saving }: 
     ? `${characters.slice(0, MAX_UNIVERSE_NAME_LENGTH - 1).join('')}…` : name;
   const confirmAndSave = request.onConfirmAndSave;
   return <XrFlowPanel key={panelPositionVersion} title={request.title} side={side} nameField={{
-    value: preview.trim() ? preview : 'ここを押して名前を入力',
+    value: preview.trim() ? preview : supported ? 'ここを押して名前を入力' : '入力された名前がここに表示されます',
     onPress: supported && !saving ? openKeyboard : undefined,
   }} lines={[
     saving ? '宇宙を保存しています…' : error ||
