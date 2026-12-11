@@ -1,8 +1,9 @@
 import { useFrame } from '@react-three/fiber';
-import { useRef, type RefObject } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import type { Mesh } from 'three';
 import { toMeters } from '../config';
 import { stepSimulation, type SimulationState } from '../physics/simulation';
+import { Explosion } from '../scene/Explosion';
 import type { SimEvent, Universe } from '../types';
 
 // 宇宙を動かして描く（仮）。
@@ -19,12 +20,24 @@ type Props = {
 
 export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEvents }: Props) {
   const meshes = useRef<Record<string, Mesh | null>>({});
+  const nextExplosionId = useRef(0);
+  const [explosions, setExplosions] = useState<{ id: number; position: SimEvent['position'] }[]>([]);
 
   useFrame((_, delta) => {
+    if (simRef.current.elapsedTime === 0 && explosions.length > 0) {
+      setExplosions([]);
+    }
+
     // ②の stepSimulation で進める（重力・衝突・飲み込み・飛び出し・早送り倍率）
     if (playing) {
       const { nextState, newEvents } = stepSimulation(simRef.current, universe.bodies, delta, timeScale);
       simRef.current = nextState;
+      const collisions = newEvents
+        .filter((event) => event.type === 'collision')
+        .map(({ position }) => ({ id: nextExplosionId.current++, position }));
+      if (collisions.length > 0) {
+        setExplosions((current) => [...current, ...collisions]);
+      }
       if (newEvents.length > 0) {
         onEvents?.(newEvents);
       }
@@ -40,6 +53,13 @@ export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEven
   return (
     <>
       <ambientLight intensity={0.2} />
+      {explosions.map(({ id, position }) => (
+        <Explosion
+          key={id}
+          position={position}
+          onComplete={() => setExplosions((current) => current.filter((effect) => effect.id !== id))}
+        />
+      ))}
       {universe.bodies.map((body) => (
         <mesh key={body.id} ref={(m) => void (meshes.current[body.id] = m)}>
           <sphereGeometry args={[toMeters(body.radius), 32, 32]} />
