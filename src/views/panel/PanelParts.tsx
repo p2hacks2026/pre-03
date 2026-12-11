@@ -2,6 +2,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { Handedness, Hands } from '../../input/hands';
+import { reportFingerPush } from '../PushStopHand';
 
 // 3Dパネルの部品（ボタンと文字）。AR・VR の中では HTML が見えないので、文字をキャンバスに描いて板に貼る。
 // ボタンは @react-three/xr の指（人差し指で押す）・手の光線（つまむ）・PC のマウスのどれでも押せる（onClick）。
@@ -99,6 +100,8 @@ export function PanelButton({
   const shown = useRef(false);
   const fingerHover = useRef(false);
   const local = useRef(new THREE.Vector3());
+  const tipWorld = useRef(new THREE.Vector3());
+  const surface = useRef(new THREE.Vector3());
   const background = disabled ? '#1c2233' : hover ? lighten(color) : color;
   const texture = useTextTexture([label], width, height, {
     background,
@@ -150,6 +153,11 @@ export function PanelButton({
         pressNow();
       }
       if (inside && p.z < TOUCH_HOVER_DEPTH && p.z > -TOUCH_RELEASE_DEPTH) near = true;
+      // 指先が面より奥に入っていたら、見えている手を面まで戻すように知らせる（PushStopHand）
+      if (inside && p.z < 0) {
+        mesh.localToWorld(surface.current.set(p.x, p.y, 0));
+        reportFingerPush(side, surface.current.sub(tipWorld.current.set(tip.x, tip.y, tip.z)));
+      }
     }
     if (near !== fingerHover.current) {
       fingerHover.current = near;
