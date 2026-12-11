@@ -2,6 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import {
+  bodySize,
   FRAME_FLICKER_SECONDS,
   GESTURE_CONFIRM_SECONDS,
   HAND_LOST_GRACE_SECONDS,
@@ -239,5 +240,5 @@ function otherSide(side: Side): Side {
 
 /** 本当の大きさ（距離の単位）を、見えている半径（m）に直す。下書きは見せる範囲に収めている（DraftBody） */
 function viewRadius(radius: number, isDraft: boolean): number {
-  return isDraft ? draftViewRadius(radius) : toMeters(radius);
+  return isDraft ? draftViewRadius(radius) : toMeters(bodySize(radius));
 }

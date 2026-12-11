@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { EARTH_MASS } from '../config';
+import { bodySize, EARTH_MASS } from '../config';
 import {
   BODY_COLORS,
   BODY_LIMIT,
@@ -95,7 +95,7 @@ function findAvailableDistance(bodies: CelestialBody[], newRadius: number): numb
 
   // 主星（距離 0）も同じ式で判定する。外すと主星のすぐ近くに置かれ、再生した瞬間にぶつかる（#78）
   const isOccupied = (d: number) =>
-    bodies.some((b) => Math.abs(b.distance - d) < b.radius + newRadius + 0.05);
+    bodies.some((b) => Math.abs(b.distance - d) < bodySize(b.radius) + bodySize(newRadius) + 0.05);
 
   const farthest = Math.max(0, ...bodies.map((b) => b.distance));
   const candidateOuter = Number((farthest + DEFAULT_STEP).toFixed(1));

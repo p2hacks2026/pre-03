@@ -1,7 +1,7 @@
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
-import { EARTH_MASS, toMeters } from '../../config';
+import { bodySize, EARTH_MASS, toMeters } from '../../config';
 import { MASS_RANGE, PATTERN_LABEL, SPEED_RATIO_RANGE, updateBody } from '../../core/bodyEdits';
 import type { RoomPoint } from '../../input/hands';
 import { planetPresets, starPresets } from '../../presets';
@@ -115,7 +115,7 @@ export function XrEditPanel({
     m.visible = !!sim && sim.alive;
     if (sim && selected) {
       m.position.set(toMeters(sim.position[0]), toMeters(sim.position[1]), toMeters(sim.position[2]));
-      m.scale.setScalar(toMeters(selected.radius) * 1.6);
+      m.scale.setScalar(toMeters(bodySize(selected.radius)) * 1.6);
     }
   });
 
