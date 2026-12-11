@@ -4,12 +4,13 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import type { Camera } from 'three';
 import { BodyEditorPanel } from './components/BodyEditorPanel';
 import { TIME_SCALES } from './config';
-import { canAddBody } from './core/bodyEdits';
+import { canAddBody, SPEED_RATIO_RANGE, updateBody } from './core/bodyEdits';
 import { hintFor } from './core/hints';
 import { GalaxyNameForm } from './GalaxyNameForm';
 import { createHands, type HandLockOwner } from './input/hands';
 import { PcDialog } from './PcDialog';
 import { PcSessionControls, type PcSession } from './PcSessionControls';
+import { applyBodySpeedRatio } from './physics/orbit';
 import { initSimulation, type SimulationState } from './physics/simulation';
 import { appendPresetBody, createPresetBody } from './presets';
 import { sampleUniverse } from './sample';
@@ -105,7 +106,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
     returnToEdit();
   };
 
-  // ただし、つまんで距離を変えたとき（PinchToMove）は、動いている宇宙をそのまま続けたいので並べ直さない
+  // ただし、つまんで距離を変えたとき（PinchToMove）や再生中の速度変更時は、動いている宇宙をそのまま続けたいので並べ直さない
   const keepSimulationOnce = useRef(false);
   useEffect(() => {
     if (keepSimulationOnce.current) {
@@ -128,9 +129,21 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
     setUniverse((u) => ({ ...u, bodies: u.bodies.map((b) => (b.id === id ? { ...b, distance } : b)) }));
   };
 
+  // No.21 (#24): 再生中に選択した天体の速度倍率（speedRatio）を変更する
+  // 現在の軌道上の速度の大きさを即座に書き換え、初期設定（universe.bodies）にも引き継ぐ
+  const changeSpeedRatio = (id: string, nextRatio: number) => {
+    const updated = updateBody(universe.bodies, id, { speedRatio: nextRatio });
+    const target = updated.find((b) => b.id === id);
+    if (!target) return;
+
+    applyBodySpeedRatio(simRef.current.bodies, id, target.speedRatio);
+    keepSimulationOnce.current = true;
+    setUniverse((u) => ({ ...u, bodies: updated }));
+  };
+
   // 編集の間（3Dパネル #56）は再生を止めて、天体を一列に並べる。編集で何か変えたら、並べ直す
   const [editing, setEditing] = useState(false);
-  // 3Dパネルで選んでいる天体
+  // 3Dパネル・再生中速度調整で選んでいる天体
   const [selectedId, setSelectedId] = useState<string | null>(null);
   useEffect(() => {
     if (editing) {
@@ -366,6 +379,14 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
   const hasHints = hints.length > 0;
   const showTimeControls = placed && showWorkspace && (!inPcFlow || pcStage === 'play') && !(mode === 'xr' && editing);
 
+  // PC/スマホ再生中の個別速度調整用：選択中の天体（未選択なら2番目の天体）
+  const activeSpeedBody = useMemo(() => {
+    if (bodies.length <= 1) return null;
+    const found = bodies.find((b) => b.id === selectedId);
+    if (found && found.id !== bodies[0].id) return found;
+    return bodies[1];
+  }, [bodies, selectedId]);
+
   function loadXrWorkspace(next: Universe, forEditing: boolean) {
     setUniverse(next);
     setDraft(null);
@@ -472,6 +493,46 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
           </button>
         )}
       </div>
+      {/* PC・スマホ再生中の個別天体の速さ変更（No.21 / #24） */}
+      {placed && showWorkspace && mode !== 'xr' && (playing || (inPcFlow && pcStage === 'play')) && activeSpeedBody && (
+        <div className="app-bar" role="group" aria-label="天体の速さ調整">
+          <label>
+            対象天体：
+            <select
+              value={activeSpeedBody.id}
+              onChange={(e) => setSelectedId(e.target.value)}
+            >
+              {bodies.slice(1).map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span>速さ倍率: ×{activeSpeedBody.speedRatio.toFixed(1)}</span>
+          <button
+            type="button"
+            disabled={activeSpeedBody.speedRatio <= SPEED_RATIO_RANGE.min}
+            onClick={() => changeSpeedRatio(activeSpeedBody.id, activeSpeedBody.speedRatio - 0.1)}
+          >
+            －遅く
+          </button>
+          <button
+            type="button"
+            disabled={Math.abs(activeSpeedBody.speedRatio - 1) < 1e-6}
+            onClick={() => changeSpeedRatio(activeSpeedBody.id, 1)}
+          >
+            ×1.0戻す
+          </button>
+          <button
+            type="button"
+            disabled={activeSpeedBody.speedRatio >= SPEED_RATIO_RANGE.max}
+            onClick={() => changeSpeedRatio(activeSpeedBody.id, activeSpeedBody.speedRatio + 0.1)}
+          >
+            ＋速く
+          </button>
+        </div>
+      )}
       {hasHints && showWorkspace && mode !== 'xr' && (
         <div className="sim-hint" role="status" aria-live="polite">
           <div>
@@ -543,6 +604,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
                     onSelect={setSelectedId}
                     onEditingChange={changeEditing}
                     onBodiesChange={changeBodies}
+                    onSpeedRatioChange={changeSpeedRatio}
                     draft={draft && { id: draft.body.id, position: draft.position }}
                     onCommitDraft={commitDraft}
                     hints={hints}
