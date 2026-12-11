@@ -16,16 +16,15 @@ const rays = Array.from({ length: rayCount }, (_, index) => {
   const angle = index * goldenAngle;
   const prominent = index % 5 === 0;
   return {
-    angle,
+    x: Math.cos(angle),
+    y: Math.sin(angle),
     z: 0.28 * Math.sin(index * 1.73),
     distance: 0.6 + 0.75 * (0.5 + 0.5 * Math.sin(index * 3.13)),
     delay: 0.58 * (0.5 + 0.5 * Math.cos(index * 2.73)),
     length: (prominent ? 0.17 : 0.04) + 0.15 * (0.5 + 0.5 * Math.sin(index * 4.3)),
     brightness: (prominent ? 0.62 : 0.19) + 0.32 * (0.5 + 0.5 * Math.cos(index * 1.29)),
-    speed: 1.4 + 1.5 * (0.5 + 0.5 * Math.cos(index * 4.17)),
+    burstEase: 3 + 2 * (0.5 + 0.5 * Math.cos(index * 4.17)),
     tipWidth: (prominent ? 0.0025 : 0.00045) + (prominent ? 0.003 : 0.0015) * (0.5 + 0.5 * Math.cos(index * 2.09)),
-    bend: 0.4 * Math.sin(index * 2.38),
-    phase: index * 1.91,
   };
 });
 const ribbonIndices = new Uint16Array(rayCount * (sections.length - 1) * 6);
@@ -54,6 +53,15 @@ const glowFragment = `
     gl_FragColor = vec4(vec3(1.0), glow * brightness);
   }
 `;
+
+function convergenceProgress(progress: number) {
+  const drift = Math.min(1, progress / 0.55);
+  return 0.3 * drift ** 2 * (3 - 2 * drift) + 0.7 * progress ** 4;
+}
+
+function expansionProgress(progress: number, ease: number) {
+  return 1 - (1 - progress) ** ease;
+}
 
 export function BigBangEffect({ radius, onComplete }: { radius: number; onComplete: () => void }) {
   const positions = useMemo(() => new Float32Array(rayCount * verticesPerRay * 3), []);
@@ -99,31 +107,28 @@ export function BigBangEffect({ radius, onComplete }: { radius: number; onComple
 
     rays.forEach((ray, index) => {
       const gather = Math.min(1, Math.max(0, (time - ray.delay) / (convergenceSeconds - ray.delay)));
-      const head = expanding
-        ? ray.distance * (1 - (1 - spread) ** ray.speed)
-        : 0.006 + ray.distance * (1 - gather ** 1.4);
-      const tail = expanding
-        ? Math.max(0, head - ray.length * (0.5 + spread))
-        : head + ray.length * (1 - gather) ** 0.55;
+      const motion = expanding ? expansionProgress(spread, ray.burstEase) : convergenceProgress(gather);
+      const earlierMotion = expanding
+        ? expansionProgress(Math.max(0, spread - ray.length * 0.45), ray.burstEase)
+        : convergenceProgress(Math.max(0, gather - ray.length * 0.45));
+      const head = ray.distance * (expanding ? motion : 1 - motion);
+      // 尾を少し前の位置に置くと、加速時は光の筋が伸び、減速時は短くなる。
+      const tail = ray.distance * (expanding ? earlierMotion : 1 - earlierMotion);
       const light = ray.brightness * (expanding
         ? (1 - spread) ** 0.8
         : Math.min(1, Math.max(0, (time - ray.delay) / 0.16)) * (1 - gather) ** 0.1);
-      const pulse = 0.83 + 0.17 * Math.sin(time * 8 + ray.phase);
-      // 板状の軌跡を先端から尾に向けて細くし、半径ごとに向きをずらして曲げる。
       for (let section = 0; section < sections.length; section++) {
         const along = sections[section];
         const distance = head + (tail - head) * along;
-        const angle = ray.angle + ray.bend * distance * Math.sin(distance * 4 + ray.phase + time * 2);
-        const x = Math.cos(angle);
-        const y = Math.sin(angle);
-        const halfWidth = ray.tipWidth * pulse * (1 - 0.96 * along) * Math.min(1, distance * 12);
+        const { x, y, z } = ray;
+        const halfWidth = ray.tipWidth * (1 - 0.96 * along) * Math.min(1, distance * 12);
         const offset = (index * verticesPerRay + section * 2) * 3;
         positions[offset] = x * distance - y * halfWidth;
         positions[offset + 1] = y * distance + x * halfWidth;
-        positions[offset + 2] = ray.z * distance;
+        positions[offset + 2] = z * distance;
         positions[offset + 3] = x * distance + y * halfWidth;
         positions[offset + 4] = y * distance - x * halfWidth;
-        positions[offset + 5] = ray.z * distance;
+        positions[offset + 5] = z * distance;
         colors.fill(light * (1 - 0.94 * along), offset, offset + 6);
       }
     });
