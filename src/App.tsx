@@ -24,6 +24,7 @@ import { FrameToResize } from './views/FrameToResize';
 import { HandControls } from './views/HandControls';
 import { ModeSwitcher } from './views/ModeSwitcher';
 import { ModeView, XR_DEFAULT_HEIGHT } from './views/ModeViews';
+import { OffscreenAlert } from './views/OffscreenAlert';
 import { PinchToMove } from './views/PinchToMove';
 import { getArStarPosition, needsOrientationPermission, requestOrientation, useCameraFeed } from './views/pseudoAr';
 import { UniverseScene } from './views/UniverseScene';
@@ -87,6 +88,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const [timeScale, setTimeScale] = useState<TimeScale>(1);
   const [hints, setHints] = useState<string[]>([]);
   const [inactiveBodyIds, setInactiveBodyIds] = useState<string[]>([]);
+  const offscreenAlertRef = useRef<HTMLAnchorElement>(null);
   const [pcRewindTrigger, setPcRewindTrigger] = useState(0);
   const [xrRewindTrigger, setXrRewindTrigger] = useState(0);
 
@@ -446,7 +448,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const inPcFlow = Boolean(pcSession && mode !== 'xr');
   const inXrFlow = xrWorkflow && mode === 'xr';
   const showWorkspace = !inXrFlow || xrWorkspaceOpen;
-  const canOpenXrEditor = !xrEditorPalm && !xrNaming && !xrEditorRequest &&
+  const xrGesturesEnabled = !xrNaming && !xrEditorRequest &&
     !(inXrFlow && xrDialogOpen) && !browserName && !helpOpen && !xrBusy;
   const hasHints = hints.length > 0;
   const showTimeControls = placed && showWorkspace && Boolean(universe.name) &&
@@ -702,7 +704,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
         </div>
       )}
       {hasHints && showWorkspace && mode !== 'xr' && (
-        <div className="sim-hint" role="status" aria-live="polite">
+        <div id="simulation-hints" className="sim-hint" role="status" aria-live="polite" tabIndex={-1}>
           <div>
             <strong>ヒント：</strong>
             {hints.length === 1 ? (
@@ -768,10 +770,12 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     current.includes(model) ? current : [...current, model])}
                 />
               )}
+              {showWorkspace && <OffscreenAlert simRef={simRef} overlayRef={offscreenAlertRef} />}
               {mode === 'xr' && showWorkspace && (
                 <>
-                  <HandControls hands={hands} playing={playing} onPlayingChange={changePlayingByHand} handLock={handLock} />
-                  <PalmToEdit hands={hands} handLock={handLock} enabled={canOpenXrEditor}
+                  <HandControls hands={hands} playing={playing} onPlayingChange={changePlayingByHand} handLock={handLock}
+                    enabled={xrGesturesEnabled} />
+                  <PalmToEdit hands={hands} handLock={handLock} enabled={xrGesturesEnabled && !xrEditorPalm}
                     onOpen={(palm) => { changeEditing(true); setXrEditorPalm(palm); }}
                     onIdle={() => { recordedGesture.current = null; }} />
                   {draft && <DraftBody key={draft.body.id} body={draft.body} from={draft.from} position={draft.position} />}
@@ -779,7 +783,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     universe={editUniverse}
                     simRef={simRef}
                     editing={editing}
-                    palm={xrNaming || xrEditorRequest ? null : xrEditorPalm}
+                    palm={xrGesturesEnabled ? xrEditorPalm : null}
                     showPlayback={!inXrFlow}
                     selectedId={selectedId}
                     onSelect={setSelectedId}
@@ -796,13 +800,15 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     hints={hints}
                     onReturnToEdit={requestReturnFromHint}
                   />
-                  <CreateBodyGesture universe={editUniverse} hands={hands} simRef={simRef} handLock={handLock} onCreate={createDraft} />
+                  <CreateBodyGesture universe={editUniverse} hands={hands} simRef={simRef} handLock={handLock}
+                    enabled={xrGesturesEnabled} onCreate={createDraft} />
                   <FrameToResize
                     universe={editUniverse}
                     hands={hands}
                     simRef={simRef}
                     handLock={handLock}
                     editing={editing}
+                    enabled={xrGesturesEnabled}
                     draft={draft && { id: draft.body.id, position: draft.position }}
                     onSelect={setSelectedId}
                     onBodiesChange={changeBodies}
@@ -812,6 +818,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     hands={hands}
                     simRef={simRef}
                     keepOnLine={!playing}
+                    enabled={xrGesturesEnabled}
                     onDistanceChange={changeDistance}
                     handLock={handLock}
                     universeHeight={universeHeight}
@@ -844,6 +851,18 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
           </XR>
           </PanelAppearanceProvider>
         </Canvas>
+        {mode !== 'xr' && (
+          <a
+            ref={offscreenAlertRef}
+            className="offscreen-alert"
+            href="#simulation-hints"
+            aria-label="視界外で起きた出来事の調整ヒントを見る"
+            hidden
+          >
+            <span className="offscreen-alert-arrow" aria-hidden="true">➜</span>
+            <span aria-hidden="true">!</span>
+          </a>
+        )}
         {mode === 'pseudo-ar' && !starPosition && (
           <button type="button" className="crosshair" aria-label="画面中央の照準の先に恒星を置く" onClick={placeWithArCrosshair}>
             <span />

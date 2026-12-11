@@ -72,8 +72,11 @@ function useTextTexture(lines: string[], width: number, height: number, style: T
       if (style.selected) {
         ctx.save();
         ctx.clip();
-        ctx.lineWidth = 10;
-        ctx.strokeStyle = '#fff1a6';
+        ctx.lineWidth = 20;
+        ctx.strokeStyle = '#101b2d';
+        ctx.stroke();
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = '#ffffff';
         ctx.stroke();
         ctx.restore();
       }

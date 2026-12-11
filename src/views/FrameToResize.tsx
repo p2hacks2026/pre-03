@@ -27,6 +27,7 @@ type Props = {
   simRef: RefObject<SimulationState>;
   handLock: RefObject<HandLockOwner | null>;
   editing: boolean;
+  enabled?: boolean;
   /** 下書きの天体の id と浮かべている場所（宇宙の置き場所の中の位置、m）。ないときは null */
   draft: { id: string; position: Vec3 } | null;
   /** 大きさを変え始めた天体を選ぶ */
@@ -44,7 +45,7 @@ const INSIDE_MIN_METERS = 0.05;
 const APPLY_INTERVAL = 0.1;
 const LABEL_INTERVAL = 0.1;
 
-export function FrameToResize({ universe, hands, simRef, handLock, editing, draft, onSelect, onBodiesChange }: Props) {
+export function FrameToResize({ universe, hands, simRef, handLock, editing, enabled = true, draft, onSelect, onBodiesChange }: Props) {
   const anchor = useRef<THREE.Group>(null);
   const ring = useRef<THREE.Mesh>(null);
   const label = useMemo(() => {
@@ -82,6 +83,17 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, draf
   };
 
   useFrame((state, delta) => {
+    if (!enabled) {
+      if (phase.current !== 'idle') {
+        release();
+        phase.current = 'idle';
+        framingSeconds.current = 0;
+      }
+      if (handLock.current === 'resize') handLock.current = null;
+      if (ring.current) ring.current.visible = false;
+      label.mesh.visible = false;
+      return;
+    }
     const now = state.clock.elapsedTime;
     const frame = editing && anchor.current ? readFrame(hands.left.lCorner, hands.right.lCorner) : null;
 
