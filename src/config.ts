@@ -148,9 +148,6 @@ export const CARRY_FLOAT_METERS = 0.05;
 /** 人差し指を立てている：人差し指のまっすぐ度がこれより大きい */
 export const POINT_INDEX_STRAIGHTNESS = 0.85;
 
-/** 人差し指をたたんだ：人差し指のまっすぐ度がこれより小さい */
-export const FOLD_INDEX_STRAIGHTNESS = 0.6;
-
 /** メートルを距離の単位に直す。手の位置など、部屋の中の位置を宇宙の距離にするときだけ使う */
 export function fromMeters(meters: number): number {
   return meters / METERS_PER_DISTANCE;

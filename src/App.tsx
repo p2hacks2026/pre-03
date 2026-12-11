@@ -112,7 +112,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   // 浮かべている下書きを見せる大きさの倍率（両手で握るとき、手の幅に合わせて小さくなる）
   const draftScale = useRef(1);
 
-  // 手で置いた（人差し指をたたんだ）とき：その距離で宇宙に入れて、そのまま編集を終えて再生する
+  // 手で置いた（左手でつまんだ）とき：その距離で宇宙に入れて、そのまま編集を終えて再生する
   // （changeEditing(false) は中で下書きをもう一度入れてしまうので使わない）
   const placeDraftByHand = (distance: number) => {
     commitDraft(distance);

@@ -12,7 +12,7 @@ import {
   HAND_BODY_GAP_METERS,
   toMeters,
 } from '../config';
-import { indexFolded, indexPointing, type HandLockOwner, type Hands, type RoomPoint } from '../input/hands';
+import { indexPointing, type HandLockOwner, type Hands, type RoomPoint } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
 import type { CelestialBody, Vec3 } from '../types';
 import { DRAFT_SPIN_SPEED, DraftLook, draftViewRadius } from './DraftBody';
@@ -23,7 +23,7 @@ import { MAX_ORBIT_DISTANCE, MIN_ORBIT_DISTANCE } from './placeOnOrbit';
 //    両手を近づけていく間は、天体が両手の間の幅に合わせて小さくなる
 //    → 天体が手の中に移り、右手の人差し指の先が光る
 // 2. 右手の人差し指だけを立てると、指先から少し浮いた所に天体が出てくる（編集中と同じように自転する）。一列のどこに入るかを、線の上の網で示す
-// 3. 置きたい場所まで動かして、人差し指をたたむと、その距離で一列に入る
+// 3. 置きたい場所まで動かして、左手で親指と人差し指をつまむと、その距離で一列に入る
 // 手を下ろして（両手とも見えなくなって）しばらくたつと取り消し。天体は元の場所に戻る。
 
 type Props = {
@@ -34,14 +34,17 @@ type Props = {
   draft: { body: CelestialBody; position: Vec3 } | null;
   /** 天体が手に移ったとき true、戻ったとき false（手にある間は、浮かべている天体を隠す） */
   onHoldChange: (holding: boolean) => void;
-  /** 人差し指をたたんだときに呼ぶ。主星からの距離（距離の単位） */
+  /** 左手でつまんで置いたときに呼ぶ。主星からの距離（距離の単位） */
   onPlace: (distance: number) => void;
   /** 浮かべている下書きを見せる大きさの倍率。握るとき、手の幅に合わせてここを書き換える（DraftBody が読む） */
   draftScale: RefObject<number>;
 };
 
-/** clasping：握っている途中。holding：手の中にある（指先が光る）。pointing：人差し指の先に出ている */
-type Phase = 'idle' | 'clasping' | 'holding' | 'pointing';
+/**
+ * clasping：握っている途中。holding：手の中にある（指先が光る）。pointing：人差し指の先に出ている。
+ * releasing：置いたあと、左手のつまんだ指を離すのを待っている（離すまでに近くの惑星をつかんでしまわないように）
+ */
+type Phase = 'idle' | 'clasping' | 'holding' | 'pointing' | 'releasing';
 
 /** 両手とも見えない時間がこれより長くなったら、取り消して元の場所に戻す */
 const CANCEL_LOST_SECONDS = 2;
@@ -58,6 +61,8 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
   const flickerSeconds = useRef(0);
   const lostSeconds = useRef(0);
   const draftId = useRef<string | null>(null);
+  /** 左手が前のフレームでつまんでいたか（つまみ始めた瞬間だけ「置く」にする） */
+  const leftWasPinching = useRef(false);
   const tip = useRef(new THREE.Vector3());
   /** 指先の天体の真ん中（指先から、指の向きに「浮かせる距離 + 天体の半径」だけ先） */
   const carriedCenter = useRef(new THREE.Vector3());
@@ -87,15 +92,21 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
 
   useFrame((_, delta) => {
     const { left, right } = hands;
+    // 左手でつまみ始めた瞬間（指先に出す前からつまんでいたら、一度離すまで置かない）
+    const leftPinchStarted = left.pinching && !leftWasPinching.current;
+    leftWasPinching.current = left.pinching;
 
     // 下書きがなくなった・変わった（パネルの「宇宙に入れる」など）ら、はじめから
     const id = draft?.body.id ?? null;
     if (id !== draftId.current) {
       draftId.current = id;
-      if (phase.current !== 'idle') reset();
+      if (phase.current !== 'idle' && phase.current !== 'releasing') reset();
     }
 
-    if (!draft) {
+    if (phase.current === 'releasing') {
+      // 置いたあと：左手の指を離すまで待つ（置くと下書きはなくなるので、下書きより先に見る）
+      if (!left.pinching) reset();
+    } else if (!draft) {
       // 何もしない
     } else if (phase.current === 'idle' || phase.current === 'clasping') {
       // 両手の指を組んで、天体の近くで握っている
@@ -111,14 +122,14 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
         reset();
       }
     } else {
-      // 手の中にある：右手の人差し指を立てると出てきて、たたむと置く
+      // 手の中にある：右手の人差し指を立てると出てきて、左手でつまむと置く
       lostSeconds.current = left.visible || right.visible ? 0 : lostSeconds.current + delta;
       if (lostSeconds.current > CANCEL_LOST_SECONDS) {
         reset(); // 手を下ろした：取り消して元の場所に戻す
       } else if (right.visible && right.indexTip) {
         toLocal(right.indexTip, tip.current);
         const pointing = indexPointing(right);
-        // 指を立てている間だけ、天体の場所を動かす（たたむ途中で指の向きが変わっても、置く場所がずれないように）
+        // 指を立てている間だけ、天体の場所を動かす（指が少しくずれても、置く場所がずれないように）
         if (pointing || phase.current === 'holding') {
           // 指先から、指の向きに「浮かせる距離 + 天体の半径」だけ先（向きが取れなければ上向き）
           const dir = right.indexDirection ?? { x: 0, y: 1, z: 0 };
@@ -126,17 +137,20 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
           toLocal({ x: right.indexTip.x + dir.x * ahead, y: right.indexTip.y + dir.y * ahead, z: right.indexTip.z + dir.z * ahead }, carriedCenter.current);
         }
         if (phase.current === 'holding' && pointing) setPhase('pointing');
-        else if (phase.current === 'pointing' && indexFolded(right)) {
+        else if (phase.current === 'pointing' && leftPinchStarted) {
           const distance = landingDistance(carriedCenter.current);
           reset();
-          if (distance !== null) onPlace(distance);
+          if (distance !== null) {
+            setPhase('releasing');
+            onPlace(distance);
+          }
         }
       }
     }
 
-    // 手の操作を持つのは、手の中にある間だけ（握っている途中は、ほかの操作を止めない）
+    // 手の操作を持つのは、手の中にある間と、置いたあと指を離すまで（握っている途中は、ほかの操作を止めない）
     const holding = phase.current === 'holding' || phase.current === 'pointing';
-    if (holding) handLock.current = 'place';
+    if (holding || phase.current === 'releasing') handLock.current = 'place';
     else if (handLock.current === 'place') handLock.current = null;
 
     // 見た目：光る指先（手の中にある間）、指先の天体と、一列のどこに入るかの網（人差し指を立てている間）

@@ -4,7 +4,6 @@
 
 import {
   FIST_STRAIGHTNESS,
-  FOLD_INDEX_STRAIGHTNESS,
   GESTURE_CONFIRM_SECONDS,
   L_INDEX_STRAIGHTNESS,
   L_KEEP_MARGIN,
@@ -228,10 +227,4 @@ export function indexPointing(state: HandInfo): boolean {
   const [index, ...others] = state.straightness;
   const known = others.filter((v): v is number => v !== null);
   return index != null && index > POINT_INDEX_STRAIGHTNESS && known.length >= 2 && known.every((v) => v < POINT_OTHER_MAX_STRAIGHTNESS);
-}
-
-/** 人差し指をたたんだか */
-export function indexFolded(state: HandInfo): boolean {
-  const index = state.straightness[0];
-  return index != null && index < FOLD_INDEX_STRAIGHTNESS;
 }
