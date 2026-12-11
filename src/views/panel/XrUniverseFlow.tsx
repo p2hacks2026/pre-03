@@ -40,6 +40,8 @@ type Props = {
 };
 
 const stars = bodyPresets.filter(({ body }) => body.kind === 'star');
+/** 「既存の天体を追加」で1ページに出す候補の数（2列 × 4段） */
+const PRESET_PAGE_SIZE = 8;
 const pageSize = 3;
 
 function shortName(name: string, limit = 9) {
@@ -61,6 +63,7 @@ export function XrUniverseFlow(props: Props) {
   const [preset, setPreset] = useState<BodyPreset>();
   const [records, setRecords] = useState<SavedUniverse[]>([]);
   const [page, setPage] = useState(0);
+  const [presetPage, setPresetPage] = useState(0);
   const [detail, setDetail] = useState<SavedUniverse | Universe>(sampleUniverse);
   const [sourceId, setSourceId] = useState<string>();
   const [savedId, setSavedId] = useState<string>();
@@ -227,15 +230,25 @@ export function XrUniverseFlow(props: Props) {
       ...usageNoticeLines,
     ]);
     case 'rewind': return panel('編集に戻りますか？', [cancel, { label: '編集に戻る', run: () => { props.onEdit(); show(null); } }], ['再生を止め、天体を初期配置に戻します。']);
-    case 'preset': return panel('既存の天体を追加', [
-      ...bodyPresets.map((option) => ({ label: option.body.name, run: () => setPreset(option),
-        active: option === preset, disabled: !canAddBody(props.editableBodies, option.body.kind) })),
-      cancel, { label: 'この天体を追加', disabled: !preset || !canAddBody(props.editableBodies, preset.body.kind), run: () => {
-        if (!preset) return;
-        props.onAddPreset(preset);
-        show(null);
-      } },
-    ], preset ? [preset.feature] : [], preset ? [preset.body] : []);
+    case 'preset': {
+      // 候補は PRESET_PAGE_SIZE 個ずつのページに分ける。最後のページも空きのボタンで埋めて、
+      // 「前へ・次へ」「キャンセル・この天体を追加」がいつも同じ場所に出るようにする（Quest で画面の外に出ないように）
+      const pageCount = Math.ceil(bodyPresets.length / PRESET_PAGE_SIZE);
+      const shownPage = Math.min(presetPage, pageCount - 1);
+      const options = bodyPresets.slice(shownPage * PRESET_PAGE_SIZE, (shownPage + 1) * PRESET_PAGE_SIZE);
+      return panel(`既存の天体を追加（${shownPage + 1}/${pageCount}）`, [
+        ...options.map((option) => ({ id: option.body.id, label: option.body.name, run: () => setPreset(option),
+          active: option === preset, disabled: !canAddBody(props.editableBodies, option.body.kind) })),
+        ...Array.from({ length: PRESET_PAGE_SIZE - options.length }, (_, i) => ({ id: `empty-${i}`, label: '', run: () => {}, disabled: true })),
+        { id: 'prev', label: '前へ', run: () => setPresetPage(shownPage - 1), disabled: shownPage === 0 },
+        { id: 'next', label: '次へ', run: () => setPresetPage(shownPage + 1), disabled: shownPage + 1 >= pageCount },
+        cancel, { label: 'この天体を追加', disabled: !preset || !canAddBody(props.editableBodies, preset.body.kind), run: () => {
+          if (!preset) return;
+          props.onAddPreset(preset);
+          show(null);
+        } },
+      ], [preset ? preset.feature : '天体を選ぶと、特徴が出ます。'], preset ? [preset.body] : []);
+    }
     case 'save': return panel('保存方法を選ぶ', [cancel, { label: '上書き保存', run: () => saveWithNotice(true) }, { label: '別名保存', run: () => show('copy') }], notices);
     case 'new-save': return panel('宇宙を保存', [cancel, { label: '再試行', run: () => saveWithNotice() }], notices);
     case 'saved': return panel('保存しました', [
@@ -279,7 +292,7 @@ export function XrUniverseFlow(props: Props) {
     case 'workspace': return panel(shortName(universe.name || '宇宙をつくる', 20), [
       ...(editing ? [{ label: '既存の天体を追加',
         disabled: !canAddBody(props.editableBodies, 'star') && !canAddBody(props.editableBodies, 'planet'),
-        run: () => { setPreset(undefined); show('preset'); } }] : []),
+        run: () => { setPreset(undefined); setPresetPage(0); show('preset'); } }] : []),
       ...(editing || !universe.name ? [{ label: '完成', run: props.onFinishEditing }] : [
         { label: playing ? '一時停止' : '再生', run: () => props.onPlayingChange(!playing) },
         ...TIME_SCALES.map((scale) => ({

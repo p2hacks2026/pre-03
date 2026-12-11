@@ -22,7 +22,8 @@ function modelPreset(
 
 export const bodyPresets: readonly BodyPreset[] = [
   modelPreset('sun', sun, '太陽系の中心にある恒星。自ら光を放ちます。'),
-  modelPreset('mercury', { color: '#9c948c', radius: 0.03, mass: 0.055 * EARTH_MASS, pattern: 'none' }, '太陽にいちばん近い、クレーターだらけの小さな惑星です。'),
+  // 水星の本当の質量は地球の0.055倍だが、惑星の質量の下限（MASS_RANGE）に合わせる（PC で追加したときと同じ値にする）
+  modelPreset('mercury', { color: '#9c948c', radius: 0.03, mass: 0.1 * EARTH_MASS, pattern: 'none' }, '太陽にいちばん近い、クレーターだらけの小さな惑星です。'),
   modelPreset('venus', { color: '#e8c98f', radius: 0.05, mass: 0.815 * EARTH_MASS, pattern: 'none' }, '厚い雲に覆われた、地球とほぼ同じ大きさの惑星です。'),
   { body: earth, feature: '表面の多くが海に覆われた青い岩石惑星です。' },
   modelPreset('mars', mars, '表面の酸化鉄で赤く見える岩石惑星です。'),
