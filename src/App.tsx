@@ -3,6 +3,7 @@ import { XR } from '@react-three/xr';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Camera, Vector3 } from 'three';
 import { BodyEditorPanel } from './components/BodyEditorPanel';
+import { BODY_MODELS, type BodyModelId } from './bodyModels';
 import { TIME_SCALES } from './config';
 import { canAddBody, SPEED_RATIO_RANGE, updateBody } from './core/bodyEdits';
 import { hintFor } from './core/hints';
@@ -280,6 +281,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const [mode, setMode] = useState<ViewMode>(xrWorkflow ? 'xr' : browserMode);
   const [device, setDevice] = useState<DeviceInfo | null>(null);
   const [xrError, setXrError] = useState<string | null>(null);
+  const [failedModels, setFailedModels] = useState<BodyModelId[]>([]);
   const [xrEnded, setXrEnded] = useState(false);
   const [xrBusy, setXrBusy] = useState<'starting' | 'ending' | null>(null);
   const xrPending = useRef(false);
@@ -717,6 +719,11 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       {cameraError && <p role="alert">{cameraError}</p>}
       {mode === 'pseudo-ar' && orientationError && <p role="status">{orientationError}</p>}
       <DeviceInfoView info={device} mode={mode} />
+      {failedModels.filter((model) => universe.bodies.some((body) => body.model === model)).map((model) => (
+        <p key={model} role="alert">
+          {BODY_MODELS[model].name}の3Dモデル（{model}.glb）を読み込めなかったため、球体で表示しています。
+        </p>
+      ))}
       <div className={`scene ${mode === 'pseudo-ar' ? 'ar-mode' : ''}`} role="region" aria-label="宇宙の3D表示">
         {mode === 'pseudo-ar' && <video ref={videoRef} className="camera-feed" autoPlay muted playsInline />}
         <Canvas
@@ -741,6 +748,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                   playing={playing}
                   timeScale={timeScale}
                   onEvents={handleSimEvents}
+                  onModelError={(model) => setFailedModels((current) =>
+                    current.includes(model) ? current : [...current, model])}
                 />
               )}
               {mode === 'xr' && showWorkspace && (
