@@ -2,7 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import { EARTH_MASS, toMeters } from '../../config';
-import { BODY_COLORS, BODY_LIMIT, canAddBody, PATTERN_LABEL, addBody, removeBody, updateBody } from '../../core/bodyEdits';
+import { BODY_COLORS, BODY_LIMIT, canAddBody, PATTERN_LABEL, SPEED_RATIO_RANGE, addBody, removeBody, updateBody } from '../../core/bodyEdits';
 import { calcOrbitalPeriod } from '../../physics/orbit';
 import type { SimulationState } from '../../physics/simulation';
 import type { BodyPattern, CelestialBody, Universe, Vec3 } from '../../types';
@@ -43,8 +43,8 @@ const PANEL_POSITION: [number, number, number] = [-0.5, 0.05, 0.15];
 const PANEL_ROTATION_Y = 0.4;
 
 /**
-- 下書きの中心から、パネルの中心までの横の距離（m）。
-- パネルの幅の半分（0.185）＋ 下書きの見せる半径の最大（0.1）と白い網（×1.2）＋ すき間 で、大きくしてもかぶらないようにする
+ * 下書きの中心から、パネルの中心までの横の距離（m）。
+ * パネルの幅の半分（0.185）＋ 下書きの見せる半径の最大（0.1）と白い網（×1.2）＋ すき間 で、大きくしてもかぶらないようにする
  */
 const PANEL_BESIDE_DRAFT = 0.37;
 
@@ -64,7 +64,7 @@ const HELP_LINES = [
   '惑星をつまんで動かすと、距離が変わる',
   '主星をつまんで上下に動かすと、宇宙の高さが変わる',
   '作った天体は目の前で編集し、「宇宙に入れる」で一列に入る',
-  '▶ 再生 で動き出す（再生中は速さを変えられる）',
+  '▶ 再生 で動き出す（編集中はパー・グーは効かない。再生中は速さを変えられる）',
   'ボタンは人差し指で押す。もう一度 ？ で閉じる',
 ];
 
@@ -148,7 +148,7 @@ export function XrEditPanel({
   };
   const changeSpeed = (nextRatio: number) => {
     if (!selected || index === 0) return;
-    const clamped = Math.round(Math.min(3.0, Math.max(0.1, nextRatio)) * 100) / 100;
+    const clamped = Math.min(SPEED_RATIO_RANGE.max, Math.max(SPEED_RATIO_RANGE.min, Math.round(nextRatio * 100) / 100));
     if (onSpeedRatioChange) {
       onSpeedRatioChange(selected.id, clamped);
     } else {
@@ -258,7 +258,7 @@ export function XrEditPanel({
                     position={[-0.105, 0.075]}
                     width={0.08}
                     label="－遅く"
-                    disabled={!isSpeedEditable || selected.speedRatio <= 0.1}
+                    disabled={!isSpeedEditable || selected.speedRatio <= SPEED_RATIO_RANGE.min}
                     onPress={() => changeSpeed(selected.speedRatio - SPEED_STEP)}
                   />
                   <PanelButton
@@ -272,7 +272,7 @@ export function XrEditPanel({
                     position={[0.105, 0.075]}
                     width={0.08}
                     label="＋速く"
-                    disabled={!isSpeedEditable || selected.speedRatio >= 3.0}
+                    disabled={!isSpeedEditable || selected.speedRatio >= SPEED_RATIO_RANGE.max}
                     onPress={() => changeSpeed(selected.speedRatio + SPEED_STEP)}
                   />
                 </>

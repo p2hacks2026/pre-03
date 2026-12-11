@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import type { Camera } from 'three';
 import { BodyEditorPanel } from './components/BodyEditorPanel';
 import { TIME_SCALES } from './config';
-import { canAddBody, updateBody } from './core/bodyEdits';
+import { canAddBody, SPEED_RATIO_RANGE, updateBody } from './core/bodyEdits';
 import { hintFor } from './core/hints';
 import { GalaxyNameForm } from './GalaxyNameForm';
 import { createHands, type HandLockOwner } from './input/hands';
@@ -79,15 +79,8 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
   const [xrRewindTrigger, setXrRewindTrigger] = useState(0);
 
   const handleSimEvents = (newEvents: SimEvent[]) => {
-    if (newEvents.length === 0) return;
-    setHints((prev) => {
-      const next = [...prev];
-      for (const ev of newEvents) {
-        const text = hintFor(ev, universe.bodies);
-        if (!next.includes(text)) next.push(text);
-      }
-      return next.length === prev.length ? prev : next;
-    });
+    const newHints = newEvents.map((event) => hintFor(event, universe.bodies));
+    setHints((previous) => [...previous, ...newHints]);
   };
 
   /** 再生画面から「編集に戻る」：初期配置に戻し、ユーザー変更速度(speedRatio)のみ保持し、衝突結果を破棄する */
@@ -444,9 +437,10 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
           <h2 id="ar-preparation-title">Quest ARの準備</h2>
           <p role="status">
             {xrBusy === 'starting' ? 'ARを開始しています…' : xrBusy === 'ending' ? 'ARを終了しています…' :
-              xrSession ? 'ARを利用中です。' : xrEnded ? 'ARを終了しました。もう一度ARを開始するか、PC表示で続けられます。' :
+              xrSession ? 'ARを利用中です。' : !device ? 'ARの対応状況を確認しています…' :
               !support.xr ? 'このブラウザーではARを利用できません。Quest のブラウザーで開き直すか、PC表示で続けてください。' :
-              device?.immersiveAr ? 'ARを利用できます。「ARをはじめる」でブラウザーの案内に従ってください。' :
+              xrEnded ? 'ARを終了しました。もう一度ARを開始するか、PC表示で続けられます。' :
+              device.immersiveAr ? 'ARを利用できます。「ARをはじめる」でブラウザーの案内に従ってください。' :
               'ARの対応を確認できませんでした。Quest のブラウザーでARの開始を試せます。'}
           </p>
           {xrError && <p className="xr-error" role="alert">{xrError}</p>}
@@ -518,7 +512,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
           <span>速さ倍率: ×{activeSpeedBody.speedRatio.toFixed(1)}</span>
           <button
             type="button"
-            disabled={activeSpeedBody.speedRatio <= 0.1}
+            disabled={activeSpeedBody.speedRatio <= SPEED_RATIO_RANGE.min}
             onClick={() => changeSpeedRatio(activeSpeedBody.id, activeSpeedBody.speedRatio - 0.1)}
           >
             －遅く
@@ -532,7 +526,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
           </button>
           <button
             type="button"
-            disabled={activeSpeedBody.speedRatio >= 3.0}
+            disabled={activeSpeedBody.speedRatio >= SPEED_RATIO_RANGE.max}
             onClick={() => changeSpeedRatio(activeSpeedBody.id, activeSpeedBody.speedRatio + 0.1)}
           >
             ＋速く
@@ -547,8 +541,8 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
               <span>{hints[0]}</span>
             ) : (
               <ul>
-                {hints.map((text) => (
-                  <li key={text}>{text}</li>
+                {hints.map((text, index) => (
+                  <li key={index}>{text}</li>
                 ))}
               </ul>
             )}
