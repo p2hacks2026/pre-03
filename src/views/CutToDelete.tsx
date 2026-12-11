@@ -3,17 +3,17 @@ import { useEffect, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { CUT_CHARGE_SECONDS, CUT_LASER_LENGTH_METERS, FRAME_FLICKER_SECONDS } from '../config';
 import { removeBody } from '../core/bodyEdits';
-import { indexPointing, type Handedness, type HandInfo, type HandLockOwner, type Hands } from '../input/hands';
+import { twoFingersPointing, type Handedness, type HandInfo, type HandLockOwner, type Hands } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
 import type { CelestialBody, Universe, Vec3 } from '../types';
 import { bodyCenterInRoom, bodyViewRadius } from './bodyInRoom';
 import { selectedPreviewNow } from './SelectedPreview';
 
-// 編集中、人差し指で光線を出して、天体を切ると消す（パネルの「削除」と同じ）。Quest のモード（xr）で置く。
-// 1. 人差し指を立てたまま CUT_CHARGE_SECONDS 続ける（指先の玉が大きくなっていく）と、指先から光線が出る
+// 編集中、人差し指と中指の2本で光線を出して、天体を切ると消す（パネルの「削除」と同じ）。Quest のモード（xr）で置く。
+// 1. 人差し指と中指を立てたまま CUT_CHARGE_SECONDS 続ける（指先の玉が大きくなっていく）と、指先から光線が出る
 // 2. 光線で天体を横切る（光線が天体に入って、反対側へ抜ける）と、その天体が消える。向けただけでは消えない
 //    一列の中の天体のほか、パネルの横の見本（SelectedPreview）を切っても消える
-// 3. 人差し指をくずすと、光線が消える
+// 3. 2本の指をくずすと、光線が消える
 // 主星は消せない。L字（大きさを変える）の形のときと、ほかの操作が手を使っている間は始めない。
 // パネルを手の上に出したとき（PalmToEdit）は、パネルを出していない側の手からだけ光線を出す。
 
@@ -60,8 +60,8 @@ export function CutToDelete({ universe, hands, simRef, handLock, editing, draft,
     if (handLock.current === 'cut') handLock.current = null;
   };
 
-  /** 光線や玉に使える手か（人差し指を立てていて、L字ではない） */
-  const pointing = (hand: HandInfo) => hand.visible && !!hand.indexTip && !hand.lCorner && indexPointing(hand);
+  /** 光線や玉に使える手か（人差し指と中指を立てていて、L字ではない） */
+  const pointing = (hand: HandInfo) => hand.visible && !!hand.indexTip && !hand.lCorner && twoFingersPointing(hand);
 
   /**
    * 消したあと、一覧（universe）が新しくなるまでは、次を消さない。
@@ -85,7 +85,7 @@ export function CutToDelete({ universe, hands, simRef, handLock, editing, draft,
     if (!editing || !root) {
       if (phase.current !== 'idle') stop();
     } else if (phase.current === 'idle' || phase.current === 'charging') {
-      // 人差し指を立て続けている手（ためている途中の手を続けて使う）
+      // 人差し指と中指を立て続けている手（ためている途中の手を続けて使う）
       // パネルを出した手は使わない
       const keep = phase.current === 'charging' && side.current && side.current !== panelSide && pointing(hands[side.current]) ? side.current : null;
       const found = handLock.current ? null : (keep ?? SIDES.find((s) => s !== panelSide && pointing(hands[s])) ?? null);

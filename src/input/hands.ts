@@ -228,6 +228,17 @@ export function updateHand(state: HandState, hand: XRHand, frame: XRFrame, space
   if (state.rawSeconds >= GESTURE_CONFIRM_SECONDS) state.gesture = raw;
 }
 
+/** 人差し指と中指の2本を立てているか（薬指と小指は曲げる。親指はどちらでもよい） */
+export function twoFingersPointing(state: HandInfo): boolean {
+  const [index, middle, ...others] = state.straightness;
+  const known = others.filter((v): v is number => v !== null);
+  return (
+    index != null && middle != null &&
+    index > POINT_INDEX_STRAIGHTNESS && middle > POINT_INDEX_STRAIGHTNESS &&
+    known.length >= 1 && known.every((v) => v < POINT_OTHER_MAX_STRAIGHTNESS)
+  );
+}
+
 /** 人差し指だけを立てているか（親指はどちらでもよい） */
 export function indexPointing(state: HandInfo): boolean {
   const [index, ...others] = state.straightness;

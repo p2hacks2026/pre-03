@@ -2,10 +2,12 @@ import { useFrame } from '@react-three/fiber';
 import { useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { RADIUS_RANGE } from '../core/bodyEdits';
+import type { Hands } from '../input/hands';
 import type { CelestialBody, Vec3 } from '../types';
+import { useSwipeSpin } from './swipeSpin';
 
 // 両手で作ったばかりの天体（下書き）。編集の間は宇宙の一列には入れず、目の前に浮かべておく（#56）。
-// できた場所（両手の間）から、編集しやすい場所（目の前の少し先）へすっと動かし、ゆっくり回す。
+// できた場所（両手の間）から、編集しやすい場所（目の前の少し先）へすっと動かし、ゆっくり回す。指でなでると、その勢いで回る（useSwipeSpin）。
 
 /** 見せる半径（m）の範囲。本当の大きさのままだと小さすぎ、大きくするとパネルや顔にかぶるので、この範囲に収める */
 export const DRAFT_VIEW_RADIUS = { min: 0.03, max: 0.1 } as const;
@@ -31,14 +33,17 @@ type Props = {
   position: Vec3;
   /** 見せる大きさの倍率（両手で握るとき、手の幅に合わせて小さくする。PlaceDraftGesture が書く）。ないときは 1 */
   scaleRef?: RefObject<number>;
+  /** 手の状態（指でなでて回すため）。ないときは、ゆっくり回すだけ */
+  hands?: Hands;
 };
 
-export function DraftBody({ body, from, position, scaleRef }: Props) {
+export function DraftBody({ body, from, position, scaleRef, hands }: Props) {
   const mover = useRef<THREE.Group>(null);
   const spin = useRef<THREE.Group>(null);
   const elapsed = useRef(0);
   const start = useRef(new THREE.Vector3());
   const end = useRef(new THREE.Vector3());
+  useSwipeSpin(spin, () => draftViewRadius(body.radius) * (scaleRef?.current ?? 1), hands ?? null, DRAFT_SPIN_SPEED);
 
   useFrame((_, delta) => {
     elapsed.current += delta;
@@ -47,10 +52,7 @@ export function DraftBody({ body, from, position, scaleRef }: Props) {
     start.current.set(...from);
     end.current.set(...position);
     mover.current?.position.lerpVectors(start.current, end.current, eased);
-    if (spin.current) {
-      spin.current.rotation.y += delta * DRAFT_SPIN_SPEED;
-      spin.current.scale.setScalar(scaleRef?.current ?? 1);
-    }
+    spin.current?.scale.setScalar(scaleRef?.current ?? 1);
   });
 
   return (

@@ -209,8 +209,11 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
 
   // 両手で天体を作ったら、下書きとして目の前に浮かべ、その天体を選んで編集を始める。
   // 前の下書きが残っていたら、先に宇宙に入れる
+  // 天体を作る前に再生していたか（作った天体を消して編集を抜けるとき、その状態に戻す）
+  const playingBeforeDraft = useRef(false);
   const createDraft = (body: CelestialBody, from: Vec3, position: Vec3) => {
     commitDraft();
+    playingBeforeDraft.current = playing;
     setDraft({ body, from, position });
     setSelectedId(body.id);
     setEditing(true);
@@ -227,7 +230,16 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
     const next = change(editUniverse.bodies);
     if (draft) {
       const body = next.find((b) => b.id === draft.body.id);
-      setDraft(body ? { ...draft, body } : null); // 一覧から消えたら、下書きを取り消す
+      if (body) {
+        setDraft({ ...draft, body });
+      } else {
+        // 一覧から消えた（光線で切った・パネルの「取り消し」）：下書きを取り消し、編集を抜けて、作る前の状態に戻す。
+        // changeEditing(false) は中で下書きを宇宙に入れてしまうので使わない
+        setDraft(null);
+        setDraftInHand(false);
+        setEditing(false);
+        setPlaying(playingBeforeDraft.current);
+      }
     }
     setUniverse((u) => ({ ...u, bodies: next.filter((b) => b.id !== draft?.body.id) }));
   };
@@ -542,7 +554,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
                 <>
                   <HandControls hands={hands} playing={playing} onPlayingChange={changePlayingByHand} handLock={handLock} />
                   <PalmToEdit hands={hands} handLock={handLock} onOpen={openEditingAt} />
-                  {draft && !draftInHand && <DraftBody key={draft.body.id} body={draft.body} from={draft.from} position={draft.position} scaleRef={draftScale} />}
+                  {draft && !draftInHand && <DraftBody key={draft.body.id} body={draft.body} from={draft.from} position={draft.position} scaleRef={draftScale} hands={hands} />}
                   <PlaceDraftGesture
                     hands={hands}
                     simRef={simRef}
