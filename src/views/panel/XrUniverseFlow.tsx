@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BIG_BANG_DURATION_MS, TIME_SCALES } from '../../config';
 import { SPEED_RATIO_RANGE } from '../../core/bodyEdits';
 import { bodyPresets, createPresetBody, type BodyPreset } from '../../presets';
@@ -38,6 +38,7 @@ type Props = {
   rewindTrigger?: number;
   editorRequest?: { action: 'home' };
   onEditorRequestDone: () => void;
+  onDialogOpenChange: (open: boolean) => void;
   hints: string[];
   speedBodies: Universe['bodies'];
   selectedId: string | null;
@@ -58,7 +59,7 @@ function message(error: unknown, fallback: string) {
 }
 
 export function XrUniverseFlow(props: Props) {
-  const { session, universe, editing, playing, naming, timeScale, rewindTrigger = 0 } = props;
+  const { session, universe, editing, playing, naming, timeScale, rewindTrigger = 0, onDialogOpenChange } = props;
   const [stage, setStage] = useState<Stage>('mode');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [error, setError] = useState('');
@@ -74,6 +75,11 @@ export function XrUniverseFlow(props: Props) {
   const { saving, save } = useUniverseSave();
   const handledRewindTrigger = useRef(rewindTrigger);
   const handledEditorRequest = useRef<Props['editorRequest']>(undefined);
+  const dialogOpen = Boolean(session && (dialog || saving));
+
+  useLayoutEffect(() => {
+    onDialogOpenChange(dialogOpen);
+  }, [dialogOpen, onDialogOpenChange]);
 
   useEffect(() => {
     const request = props.editorRequest;
