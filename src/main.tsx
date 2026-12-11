@@ -18,7 +18,7 @@ function Entry() {
   if (!device) return <main><p role="status">準備しています…</p></main>;
   const mode = pickInitialMode(device);
   if (mode !== 'xr' && (mode === 'pseudo-ar' || device.mobileBrowser)) {
-    return <UniverseStart renderEditor={(universe) => <App initialUniverse={universe} />} />;
+    return <PcFlow mobileStart={<UniverseStart renderEditor={(universe) => <App initialUniverse={universe} />} />} />;
   }
   return <PcFlow immersive={mode === 'xr'} />;
 }

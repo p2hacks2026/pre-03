@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { GalaxyNameForm } from './GalaxyNameForm';
 import { PcDialog } from './PcDialog';
 import type { Universe } from './types';
+import { UsageHelp } from './UsageNotice';
 import { universeRepository } from './universeRepository';
 
 export type PcStage = 'place' | 'edit' | 'play';
@@ -93,7 +94,7 @@ export function PcSessionControls({ session, stage, universe, onName, onPlay, on
     if (!dialog) return null;
     const errorMessage = error && <p role="alert">{error}</p>;
     switch (dialog.kind) {
-      case 'help': return <PcDialog title="操作説明" onClose={close}><p>{helpText[stage]}</p><button type="button" onClick={close}>閉じる</button></PcDialog>;
+      case 'help': return <UsageHelp onClose={close}><p>{helpText[stage]}</p></UsageHelp>;
       case 'name': return <PcDialog title="宇宙に名前をつける" onClose={close}>
         <GalaxyNameForm action="決定" onCancel={close} onConfirm={(name) => { onName(name); onPlay(); close(); }} />
       </PcDialog>;

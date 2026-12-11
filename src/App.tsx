@@ -13,6 +13,7 @@ import { appendPresetBody, createPresetBody } from './presets';
 import { sampleUniverse } from './sample';
 import type { CelestialBody, Universe, Vec3 } from './types';
 import { createDraftUniverse } from './universeRepository';
+import { UsageHelp } from './UsageNotice';
 import { CreateBodyGesture } from './views/CreateBodyGesture';
 import { DeviceInfoView } from './views/DeviceInfoView';
 import { DraftBody } from './views/DraftBody';
@@ -63,6 +64,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
   const [xrPreview, setXrPreview] = useState(false);
   const [browserName, setBrowserName] = useState<BrowserNameRequest | null>(null);
   const [browserNameError, setBrowserNameError] = useState('');
+  const [helpOpen, setHelpOpen] = useState(false);
   const { bodies } = universe;
 
   // 再生の状態。止まっている間は、天体を主星から一列に並べる（initSimulation は distance だけ x 軸に置く。lineLayout と同じ並び）。
@@ -359,7 +361,13 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
       <header className="app-bar">
         <h1>{universe.name || (inXrFlow ? 'My宇宙' : pcStage === 'place' ? '恒星を配置する' : '宇宙をつくる')}</h1>
         <ModeSwitcher mode={mode} support={support} busy={xrBusy !== null} onChange={changeMode} />
+        {!inPcFlow && <button type="button" aria-label="操作説明" onClick={() => setHelpOpen(true)}>？</button>}
       </header>
+      {helpOpen && <UsageHelp onClose={() => setHelpOpen(false)}>
+        <p>{mode === 'xr' ? '「ARをはじめる」を押すと、空間内に操作パネルが表示されます。' :
+          mode === 'pseudo-ar' ? '画面中央の照準で恒星を配置できます。' :
+          'クリックで恒星を配置し、ドラッグで見回せます。'}</p>
+      </UsageHelp>}
       {mode === 'xr' && (
         <section className="ar-preparation" aria-labelledby="ar-preparation-title">
           <h2 id="ar-preparation-title">Quest ARの準備</h2>

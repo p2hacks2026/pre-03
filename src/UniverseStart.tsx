@@ -2,6 +2,7 @@ import { type CSSProperties, type ReactNode, useCallback, useEffect, useState } 
 import { BIG_BANG_DURATION_MS } from './config';
 import { GalaxyNameForm } from './GalaxyNameForm';
 import type { Universe } from './types';
+import { UsageHelp } from './UsageNotice';
 
 type StartScreen =
   | { stage: 'name' }
@@ -9,6 +10,7 @@ type StartScreen =
 
 export function UniverseStart({ renderEditor }: { renderEditor: (universe: Universe) => ReactNode }) {
   const [screen, setScreen] = useState<StartScreen>({ stage: 'name' });
+  const [helpOpen, setHelpOpen] = useState(false);
   const finishBigBang = useCallback(() => {
     setScreen((current) => current.stage === 'big-bang'
       ? { stage: 'edit', universe: current.universe }
@@ -34,6 +36,10 @@ export function UniverseStart({ renderEditor }: { renderEditor: (universe: Unive
     return (
       <main className="universe-start">
         <GalaxyNameForm action="宇宙をつくる" onConfirm={startUniverse} />
+        <button type="button" aria-label="操作説明" onClick={() => setHelpOpen(true)}>？</button>
+        {helpOpen && <UsageHelp onClose={() => setHelpOpen(false)}>
+          <p>疑似ARでは、画面中央の照準で恒星を配置できます。</p>
+        </UsageHelp>}
       </main>
     );
   }
