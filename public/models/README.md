@@ -36,3 +36,17 @@ Issue #91 のA担当分のうち9点と、彗星の核1点を収録していま�
 
 - 上方向は +Y、中心は原点です。この10点は本体の半径が1です（`src/bodyModels.ts` の `sourceRadius: 1`）。
 - 地球（`earth.glb`）は追加予定です。
+
+## Aさん担当のテクスチャの出典
+
+| ファイル | 素材 | 作者・提供 | ライセンス | 入手元 |
+| --- | --- | --- | --- | --- |
+| mercury.glb（色） | MESSENGER MDIS Basemap MD3Color Global Mosaic | NASA / JHUAPL / Carnegie Institution of Washington | パブリックドメイン | Wikimedia Commons |
+| mercury.glb（凹凸） | MESSENGER DEM Global 665m（標高データ） | NASA / JHUAPL / Carnegie Institution of Washington | パブリックドメイン | Wikimedia Commons |
+| venus.glb | Venus atmosphere 2k texture | [Solar System Scope](https://www.solarsystemscope.com/textures/) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)（表記が必要） | Wikimedia Commons |
+| mars.glb | Viking MDIM 2.1 Color Mosaic | NASA / USGS | パブリックドメイン | Wikimedia Commons |
+| ceres.glb（色・凹凸） | Ceres Dawn FC Global Mosaic 400m | NASA/JPL-Caltech/UCLA/MPS/DLR/IDA | 公開データ（作者名の表記が必要） | USGS Astrogeology |
+| jupiter.glb | Jupiter Cylindrical Map – Dec 2000（PIA07782） | NASA / JPL（カッシーニ探査機） | パブリックドメイン | Wikimedia Commons |
+
+- 縮小・再圧縮して .glb に内蔵しています（長辺1024px以下）。
+- 金星とケレスを使うとき（発表資料・配布など）は、上の作者名を添えてください。
