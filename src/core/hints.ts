@@ -1,0 +1,29 @@
+import type { CelestialBody, SimEvent } from '../types';
+
+/**
+ * 衝突・飲み込み・飛び出しが発生したとき、次に何を変えればいいかの調整ヒントを返す
+ */
+export function hintFor(event: SimEvent, bodies: CelestialBody[]): string {
+  const involved = event.bodyIds
+    .map((id) => bodies.find((b) => b.id === id))
+    .filter((b): b is CelestialBody => b !== undefined);
+
+  const names = involved.map((b) => b.name);
+
+  switch (event.type) {
+    case 'collision': {
+      const target = names.length >= 2 ? `「${names[0]}」と「${names[1]}」の` : '2つの天体の';
+      return `${target}距離をもう少し離すか、速さを変えてみよう`;
+    }
+    case 'swallow': {
+      // 飲み込まれた側（惑星側）の名前を優先して表示する
+      const planet = involved.find((b) => b.kind === 'planet') ?? involved[involved.length - 1];
+      const target = planet ? `「${planet.name}」の` : '';
+      return `${target}速さを少し上げるか、主星からの距離を離してみよう`;
+    }
+    case 'escape': {
+      const target = names.length >= 1 ? `「${names[0]}」の` : '';
+      return `${target}速さを少し下げるか、主星を重くしてみよう`;
+    }
+  }
+}
