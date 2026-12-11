@@ -25,6 +25,7 @@ import { FrameToResize } from './views/FrameToResize';
 import { HandControls } from './views/HandControls';
 import { ModeSwitcher } from './views/ModeSwitcher';
 import { ModeView, XR_DEFAULT_HEIGHT } from './views/ModeViews';
+import { OffscreenAlert } from './views/OffscreenAlert';
 import { PinchToMove } from './views/PinchToMove';
 import { getArStarPosition, needsOrientationPermission, requestOrientation, useCameraFeed } from './views/pseudoAr';
 import { UniverseScene } from './views/UniverseScene';
@@ -84,6 +85,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const [playing, setPlaying] = useState(false);
   const [timeScale, setTimeScale] = useState<TimeScale>(1);
   const [hints, setHints] = useState<string[]>([]);
+  const offscreenAlertRef = useRef<HTMLAnchorElement>(null);
   const [pcRewindTrigger, setPcRewindTrigger] = useState(0);
   const [xrRewindTrigger, setXrRewindTrigger] = useState(0);
 
@@ -633,7 +635,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
         </div>
       )}
       {hasHints && showWorkspace && mode !== 'xr' && (
-        <div className="sim-hint" role="status" aria-live="polite">
+        <div id="simulation-hints" className="sim-hint" role="status" aria-live="polite" tabIndex={-1}>
           <div>
             <strong>ヒント：</strong>
             {hints.length === 1 ? (
@@ -698,6 +700,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     current.includes(model) ? current : [...current, model])}
                 />
               )}
+              {showWorkspace && <OffscreenAlert simRef={simRef} overlayRef={offscreenAlertRef} />}
               {mode === 'xr' && showWorkspace && (
                 <>
                   <HandControls hands={hands} playing={playing} onPlayingChange={changePlayingByHand} handLock={handLock} />
@@ -764,6 +767,18 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               onBrowserInput={useBrowserName} />}
           </XR>
         </Canvas>
+        {mode !== 'xr' && (
+          <a
+            ref={offscreenAlertRef}
+            className="offscreen-alert"
+            href="#simulation-hints"
+            aria-label="視界外で起きた出来事の調整ヒントを見る"
+            hidden
+          >
+            <span className="offscreen-alert-arrow" aria-hidden="true">➜</span>
+            <span aria-hidden="true">!</span>
+          </a>
+        )}
         {mode === 'pseudo-ar' && !starPosition && (
           <button type="button" className="crosshair" aria-label="画面中央の照準の先に恒星を置く" onClick={placeWithArCrosshair}>
             <span />
