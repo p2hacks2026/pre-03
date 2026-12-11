@@ -32,6 +32,8 @@ export type HandInfo = {
   gesture: HandGesture;
   /** 親指と人差し指の先の真ん中（つまむ位置）。手が見えないときは null */
   pinchPoint: RoomPoint | null;
+  /** 親指と人差し指の先の間の距離（m）。手が見えないときは null */
+  pinchGap: number | null;
   /** 人差し指の先。手が見えないときは null */
   indexTip: RoomPoint | null;
   /** 人差し指の向き（第一関節から指先へ、長さ 1）。取れないときは null */
@@ -62,7 +64,7 @@ export type Hands = Record<Handedness, HandState>;
 
 /**
  * 今、手の操作を使っているもの。null ならだれも使っていない。使っている間は、ほかの操作（パー・グーも）は反応しない。
- * create：両手で天体を作っている（#67）、move：惑星・主星をつまんで動かしている（#43）、resize：L字の枠で大きさを変えている。
+ * create：両手で天体を作っている（#67）、move：惑星・主星をつまんで動かしている（#43）、resize：片手のL字で大きさを変えている。
  * 持ち主だけが自分の値を消す（ほかの操作の値を上書きしない）。
  */
 export type HandLockOwner = 'create' | 'move' | 'resize' | 'place' | 'menu';
@@ -81,6 +83,7 @@ export function createHandState(): HandState {
     visible: false,
     gesture: 'none',
     pinchPoint: null,
+    pinchGap: null,
     indexTip: null,
     indexDirection: null,
     palmCenter: null,
@@ -131,6 +134,7 @@ export function loseHand(state: HandState) {
   state.visible = false;
   state.pinching = false;
   state.pinchPoint = null;
+  state.pinchGap = null;
   state.indexTip = null;
   state.indexDirection = null;
   state.palmCenter = null;
@@ -153,6 +157,7 @@ export function updateHand(state: HandState, hand: XRHand, frame: XRFrame, space
 
   // つまむ（近づいたら ON、少し離れるまで OFF にしない）
   const gap = distance(thumb, index);
+  state.pinchGap = gap;
   state.pinching = state.pinching ? gap < PINCH_OFF_METERS : gap < PINCH_ON_METERS;
   state.pinchPoint = { x: (thumb.x + index.x) / 2, y: (thumb.y + index.y) / 2, z: (thumb.z + index.z) / 2 };
   state.indexTip = index;

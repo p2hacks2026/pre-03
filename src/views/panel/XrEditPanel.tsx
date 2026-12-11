@@ -10,7 +10,7 @@ import { PanelButton, PanelText } from './PanelParts';
 
 // No.51（#56）Quest の中で天体を作る・編集する3Dパネル。Quest のモード（xr）のときだけ、宇宙の左に置く。
 // 天体の選択・特徴の表示・追加と削除・色・柄・重さ・距離の変更・？ヘルプ。
-// 大きさはパネルではなく、両手のL字の枠で変える（FrameToResize）。
+// 大きさはパネルではなく、片手のL字で親指と人差し指の間を狭めたり広げたりして変える（FrameToResize）。
 // 編集の間は再生を止めて、天体を一列に並べる（App が受け持つ）。速さの変更は再生中の操作（#44 弾く）で行う。
 // 両手で作ったばかりの天体（下書き）があるときは、パネルをその左隣に、自分の方へ向けて出す。
 
@@ -213,7 +213,7 @@ export function XrEditPanel({
                     />
                   ))}
 
-                  {/* 重さ（大きさは、両手のL字の枠で変える。FrameToResize） */}
+                  {/* 重さ（大きさは、片手のL字で変える。FrameToResize） */}
                   <Stepper y={-0.06} x={-0.09} label="重さ" onMinus={() => change({ mass: selected.mass / MASS_STEP })} onPlus={() => change({ mass: selected.mass * MASS_STEP })} />
 
                   {/* 距離（主星は動かせない） */}

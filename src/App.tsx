@@ -71,7 +71,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
 
   // 両手の状態。パー・グー（HandControls）とつまむ操作（PinchToMove）で同じものを使う
   const hands = useMemo(createHands, []);
-  // 手の操作を今使っているもの（両手で作る・つまんで動かす・枠で大きさを変える）。使っている間は、ほかの手の操作を止める
+  // 手の操作を今使っているもの（両手で作る・つまんで動かす・L字で大きさを変える）。使っている間は、ほかの手の操作を止める
   const handLock = useRef<HandLockOwner | null>(null);
 
   // つまんで動かした惑星の距離を、宇宙のデータにも書き戻す（モードを切り替えても残るように）
@@ -465,7 +465,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
                     handLock={handLock}
                     editing={editing}
                     draft={draft && { id: draft.body.id, position: draft.position }}
-                    onSelect={setSelectedId}
+                    selectedId={selectedId}
                     onBodiesChange={changeBodies}
                   />
                   <PinchToMove

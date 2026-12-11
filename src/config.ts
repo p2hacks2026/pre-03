@@ -82,7 +82,7 @@ export const HAND_BODY_GAP_METERS = 0.03;
 /** Quest で主星をつまんで宇宙の高さを変えるときの範囲（床からの m） */
 export const XR_HEIGHT_RANGE_METERS = { min: 0.4, max: 2.0 } as const;
 
-// 両手のL字の枠で天体の大きさを変える（#56）
+// 片手のL字で、親指と人差し指の間を狭めたり広げたりして、天体の大きさを変える（#56）
 
 /** L字の人差し指のまっすぐ度がこれより大きければ、伸ばしている（パーの判定より少しゆるい） */
 export const L_INDEX_STRAIGHTNESS = 0.85;
@@ -99,8 +99,17 @@ export const L_MAX_THUMB_INDEX_COS = 0.8;
 /** 一度L字になったら、それぞれの値をこれだけゆるめて判定する（形が少しくずれても途切れないように） */
 export const L_KEEP_MARGIN = 0.1;
 
-/** L字の枠が途切れても、この秒数のうちなら、枠を作っている途中のまま数え続ける */
+/** L字（や両手で握る形）が途切れても、この秒数のうちなら、作っている途中のまま数え続ける */
 export const FRAME_FLICKER_SECONDS = 0.2;
+
+/**
+ * 親指と人差し指の先の開き（m）と、天体の大きさの対応。min 以下で一番小さく、max 以上で一番大きい（RADIUS_RANGE）。
+ * 間は、小さい天体を細かく変えられるように、大きさの比でならす（対数）
+ */
+export const L_RESIZE_GAP_METERS = { min: 0.02, max: 0.12 } as const;
+
+/** 指の開きに合わせた大きさへ、1秒でどれだけ近づけるか（大きいほどすぐ追いつく。始めたときに急に変わらないように） */
+export const L_RESIZE_FOLLOW_SPEED = 10;
 
 // 手のひらを上に向けると、編集画面が開き、パネルが手の上に出る（#56）
 
@@ -141,9 +150,6 @@ export const POINT_INDEX_STRAIGHTNESS = 0.85;
 
 /** 人差し指をたたんだ：人差し指のまっすぐ度がこれより小さい */
 export const FOLD_INDEX_STRAIGHTNESS = 0.6;
-
-/** つまんで大きさを決めるとき、この秒数前の大きさを使う（つまむ途中で枠が崩れて大きさが変わるため） */
-export const FRAME_CONFIRM_LOOKBACK_SECONDS = 0.25;
 
 /** メートルを距離の単位に直す。手の位置など、部屋の中の位置を宇宙の距離にするときだけ使う */
 export function fromMeters(meters: number): number {

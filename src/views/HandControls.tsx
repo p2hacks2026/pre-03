@@ -11,7 +11,7 @@ type Props = {
   hands: Hands;
   playing: boolean;
   onPlayingChange: (playing: boolean) => void;
-  /** ほかの手の操作（両手で作る #67・つまんで動かす #43・枠で大きさを変える）が使っている間は、パー・グーで再生・一時停止しない */
+  /** ほかの手の操作（両手で作る #67・つまんで動かす #43・L字で大きさを変える）が使っている間は、パー・グーで再生・一時停止しない */
   handLock: RefObject<HandLockOwner | null>;
 };
 
