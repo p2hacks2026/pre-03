@@ -4,13 +4,15 @@ import * as THREE from 'three';
 import {
   CLASP_HAND_THICKNESS_METERS,
   CREATE_HOLD_SECONDS,
+  CREATE_LOST_GRACE_SECONDS,
   CREATE_MIN_SPREAD_METERS,
   EARTH_MASS,
   fromMeters,
   HAND_BODY_GAP_METERS,
   HAND_LOST_GRACE_SECONDS,
   MAX_PLANETS,
-  PALMS_FACING,
+  PALMS_PARALLEL,
+  PALMS_SIDE_OFFSET_METERS,
   PALMS_TOGETHER_METERS,
 } from '../config';
 import type { HandLockOwner, Hands, RoomPoint } from '../input/hands';
@@ -135,9 +137,10 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
         lostSeconds.current = 0;
         if (progress.current >= CREATE_HOLD_SECONDS) phase.current = 'growing';
       } else {
-        // 一瞬見失ったり、少し離れたりしただけでは数え直さない
+        // 一瞬見失ったり、少し離れたりしただけでは数え直さない（数えたところで止めて待つ）。
+        // 手を合わせると片手が隠れやすいので、見失ったときは長めに待つ
         lostSeconds.current += delta;
-        if (lostSeconds.current > HAND_LOST_GRACE_SECONDS) reset();
+        if (lostSeconds.current > (a && b ? HAND_LOST_GRACE_SECONDS : CREATE_LOST_GRACE_SECONDS)) reset();
       }
     } else if (phase.current === 'growing') {
       if (spread === null) {
@@ -186,12 +189,9 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
     labelTimer.current += delta;
     if (labelTimer.current >= LABEL_INTERVAL) {
       labelTimer.current = 0;
-      label.mesh.visible = phase.current !== 'idle' || message.current !== null;
-      if (phase.current === 'charging') {
-        label.draw([`手を合わせたまま…あと${Math.max(0, CREATE_HOLD_SECONDS - progress.current).toFixed(1)}秒`, '離すと取り消し']);
-      } else if (phase.current === 'growing') {
-        label.draw(['手を開いて大きさを決める', spread !== null && spread > CREATE_MIN_SPREAD_METERS ? 'つまむと置く' : 'もう少し開く']);
-      } else if (message.current) {
+      // 手を合わせている間・開いている間は文字を出さない（没入感のため。輪と白い天体だけで伝える）
+      label.mesh.visible = (phase.current === 'idle' || phase.current === 'releasing') && message.current !== null;
+      if (message.current) {
         label.draw([message.current.text, '']);
       }
     }
@@ -249,16 +249,28 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
 
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
-/** 両手のひらが近くて、向かい合っているか（表か裏かは問わない） */
+/**
+ * 両手のひらを合わせているか（表か裏かは問わない）。
+ * 両手のひらの面がそろっていて、手のひらの真ん中どうしが、面に垂直な向きに近く、面に沿った向きにも大きくずれていない。
+ * 手の大きさや合わせ方（上下・前後のずれ）で外れにくいように、両手を結ぶ向きではなく、手のひらの向きどうしで比べる
+ */
 function palmsTogether(a: RoomPoint, b: RoomPoint, na: RoomPoint | null, nb: RoomPoint | null): boolean {
-  const gap = distance(a, b);
-  if (gap > PALMS_TOGETHER_METERS || !na || !nb) return false;
-  if (gap === 0) return true;
-  // 両手を結ぶ向きと、それぞれの手のひらの向きがそろっていれば、向かい合っている
-  const dir = { x: (b.x - a.x) / gap, y: (b.y - a.y) / gap, z: (b.z - a.z) / gap };
-  const facingA = Math.abs(dir.x * na.x + dir.y * na.y + dir.z * na.z);
-  const facingB = Math.abs(dir.x * nb.x + dir.y * nb.y + dir.z * nb.z);
-  return facingA > PALMS_FACING && facingB > PALMS_FACING;
+  if (!na || !nb) return false;
+  const align = na.x * nb.x + na.y * nb.y + na.z * nb.z;
+  if (Math.abs(align) < PALMS_PARALLEL) return false;
+  // 両手のひらの向きの平均（向きをそろえてから足す）
+  const sign = align < 0 ? -1 : 1;
+  const nx = na.x + sign * nb.x;
+  const ny = na.y + sign * nb.y;
+  const nz = na.z + sign * nb.z;
+  const length = Math.hypot(nx, ny, nz);
+  if (length === 0) return false;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const dz = b.z - a.z;
+  const along = Math.abs((dx * nx + dy * ny + dz * nz) / length);
+  const side = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - along * along));
+  return along < PALMS_TOGETHER_METERS && side < PALMS_SIDE_OFFSET_METERS;
 }
 
 function distance(a: RoomPoint, b: RoomPoint): number {
