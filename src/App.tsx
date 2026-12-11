@@ -27,6 +27,7 @@ import { HandControls } from './views/HandControls';
 import { ModeSwitcher } from './views/ModeSwitcher';
 import { ModeView, XR_DEFAULT_HEIGHT } from './views/ModeViews';
 import { OffscreenAlert } from './views/OffscreenAlert';
+import { OrbitPreview } from './scene/OrbitPreview';
 import { PinchToMove } from './views/PinchToMove';
 import { PlaceDraftGesture } from './views/PlaceDraftGesture';
 import { PokeToSelect } from './views/PokeToSelect';
@@ -562,6 +563,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     !(inXrFlow && xrDialogOpen) && !browserName && !helpOpen && !xrBusy;
   const hasHints = hints.length > 0;
   const showTimeControls = placed && showWorkspace && (inPcFlow ? pcStage === 'play' : !editing);
+  const showOrbitPreview = placed && showWorkspace && !playing && (inPcFlow ? pcStage === 'edit' : editing);
 
   // PC/スマホ再生中の個別速度調整用：選択中の天体（未選択なら2番目の天体）
   const activeSpeedBody = useMemo(() => {
@@ -840,6 +842,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     ? selectBodyForEdit : undefined}
                 />
               )}
+              {showOrbitPreview && <OrbitPreview bodies={bodies} />}
               {showWorkspace && <OffscreenAlert simRef={simRef} overlayRef={offscreenAlertRef} />}
               {mode === 'xr' && showWorkspace && (
                 <>

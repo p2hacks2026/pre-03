@@ -7,7 +7,6 @@ import { toMeters } from '../config';
 import { stepSimulation, type SimulationState } from '../physics/simulation';
 import { Body } from '../scene/Body';
 import { Explosion } from '../scene/Explosion';
-import { OrbitTrail } from '../scene/OrbitTrail';
 import type { SimEvent, Universe } from '../types';
 import { bodyEditPosition, type BodyEditPlacement } from './DraftBody';
 
@@ -62,9 +61,6 @@ export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEven
   return (
     <>
       <ambientLight intensity={0.2} />
-      {universe.bodies.map((body) => (
-        <OrbitTrail key={body.id} id={body.id} color={body.color} simRef={simRef} />
-      ))}
       {explosions.map(({ id, position }) => (
         <Explosion
           key={id}
