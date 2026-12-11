@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { EARTH_MASS, TIME_SCALES, toMeters } from '../../config';
 import { MASS_RANGE, PATTERN_LABEL, SPEED_RATIO_RANGE, updateBody } from '../../core/bodyEdits';
 import type { RoomPoint } from '../../input/hands';
-import { planetPresets } from '../../presets';
+import { planetPresets, starPresets } from '../../presets';
 import type { SimulationState } from '../../physics/simulation';
 import type { BodyPattern, CelestialBody, Universe } from '../../types';
 import { draftViewRadius } from '../DraftBody';
@@ -46,10 +46,17 @@ type Props = {
   hints?: string[];
   /** ヒントから「編集に戻る」を押したときの処理（#32） */
   onReturnToEdit?: () => void;
+  /**
+   * まっさらな宇宙で最初に作った天体（主星）を編集している間は、タブの代わりに主星の候補を出す。
+   * 「主星にする」で呼ぶ
+   */
+  onConfirmPrimary?: () => void;
 };
 
-const PATTERNS: BodyPattern[] = ['none', 'stripe', 'spot'];
+const PATTERNS = Object.keys(PATTERN_LABEL) as BodyPattern[];
 const SPEED_STEP = 0.1;
+/** 柄のボタンは3つずつ並べる。2段目からの段の分だけ、「新規の天体」のパネルを縦に伸ばす（#108 と同構造） */
+const PATTERN_EXTRA = (Math.ceil(PATTERNS.length / 3) - 1) * 0.04;
 
 export function XrEditPanel({
   universe,
@@ -72,6 +79,7 @@ export function XrEditPanel({
   onSpeedRatioChange,
   hints = [],
   onReturnToEdit,
+  onConfirmPrimary,
 }: Props) {
   const [tab, setTab] = useState<'preset' | 'new' | null>(null);
   const [showHelp, setShowHelp] = useState(false);
@@ -84,8 +92,10 @@ export function XrEditPanel({
   }, [editorOpen]);
   const [hintIndex, setHintIndex] = useState(0);
   const marker = useRef<THREE.Mesh>(null);
-  const footerHeight = playbackControls ? 0.135 : 0;
-  const editorHeight = (showHelp ? 0.317 : tab === 'new' ? 0.553 : tab === 'preset' ? 0.401 : 0.221) + footerHeight;
+  const choosingPrimary = !!onConfirmPrimary;
+  const showFooter = Boolean(playbackControls && !choosingPrimary);
+  const footerHeight = showFooter ? 0.135 : 0;
+  const editorHeight = (choosingPrimary ? 0.46 : showHelp ? 0.317 : tab === 'new' ? 0.553 + PATTERN_EXTRA : tab === 'preset' ? 0.401 : 0.221) + footerHeight;
   const top = editorHeight / 2;
   const panel = usePanelPlacement(editing ? palm : null, editorHeight, editing && besideDraft ? {
     group: besideDraft.group,
@@ -255,9 +265,13 @@ export function XrEditPanel({
             <group name="一手戻る">
               <PanelButton position={[-0.143, top - 0.037]} width={0.046} label="↶" disabled={!canUndo} onPress={onUndo} />
             </group>
-            {!playbackControls && <group name="ヘルプ">
+            {!showFooter && <group name="ヘルプ">
               <PanelButton position={[0.143, top - 0.037]} width={0.046} label="？" active={showHelp} onPress={() => setShowHelp((open) => !open)} />
             </group>}
+            {choosingPrimary ? <PrimaryChoices top={top} body={editedBody} showHelp={showHelp}
+              onChoose={(body) => change({ name: body.name, color: body.color, radius: body.radius,
+                mass: body.mass, pattern: body.pattern, model: body.model })} />
+            : <>
             {onResumeDraft ? <PanelButton position={[0, top - 0.037]} width={0.205} label="作成中の天体に戻る" fontSize={0.012} onPress={onResumeDraft} />
               : !showHelp && tab === 'preset' && <PanelText position={[0, top - 0.037]} width={0.215} height={0.034} align="center"
                 fontSize={0.012} wrap lines={[editedBody?.kind === 'planet' ? editedBody.name : '惑星を選んでください']} />}
@@ -287,21 +301,25 @@ export function XrEditPanel({
                   onChange={(color) => change({ color })} />
               </group>
               <PanelText position={[-0.15, top - 0.337]} width={0.034} height={0.032} align="center" lines={['柄']} />
-              {PATTERNS.map((pattern, i) => <PanelButton key={pattern} position={[-0.08 + i * 0.096, top - 0.337]}
+              {/* 柄は3つずつ並べる */}
+              {PATTERNS.map((pattern, i) => <PanelButton key={pattern} position={[-0.08 + (i % 3) * 0.096, top - 0.337 - Math.floor(i / 3) * 0.04]}
                 width={0.085} height={0.034} label={PATTERN_LABEL[pattern]} disabled={!editedBody}
+                fontSize={Array.from(PATTERN_LABEL[pattern]).length > 3 ? 0.013 : undefined}
                 active={editedBody?.pattern === pattern} onPress={() => change({ pattern })} />)}
-              {selected && <group position={[0, top - 0.425, 0]}>
+              {selected && <group position={[0, top - 0.425 - PATTERN_EXTRA, 0]}>
                 <MassSlider key={selected.id} body={selected} disabled={!editedBody} onChange={(mass) => change({ mass })} />
               </group>}
             </>}
             {showHelp && <PanelText position={[0, top - 0.171]} width={0.34} height={0.098} fontSize={0.012} wrap
               lines={['手のひらを上に向けて2秒で編集を開く', 'つまんで距離を調整・両手の枠で大きさを調整', '↶ で直前の編集を取り消す']} />}
-            {!playbackControls && <PanelButton position={[0, -top + 0.089]} width={0.06} height={0.042} label="ホームに戻る" icon="home"
+            </>}
+            {!showFooter && <PanelButton position={[0, -top + 0.089]} width={0.06} height={0.042} label="ホームに戻る" icon="home"
               disabled={!onHome} onPress={() => onHome?.()} />}
-            <PanelButton position={[0, -top + footerHeight + 0.035]} width={0.324} height={0.046} label="完成" onPress={onFinish} />
-            {playbackControls && <>
+            <PanelButton position={[0, -top + footerHeight + 0.035]} width={0.324} height={0.046} label={choosingPrimary ? '主星にする' : '完成'}
+              onPress={onConfirmPrimary ?? onFinish} />
+            {showFooter && playbackControls && <>
               <group position={[0, -top + 0.088, 0]}>
-                <XrPlaybackSpeed scale={playbackControls.timeScale} onChange={playbackControls.onTimeScaleChange} />
+                <XrPlaybackSpeed scale={playbackControls.timeScale} onChange={playbackControls.onTimeScaleChange} trackWidth={0.27} />
               </group>
               <PanelButton position={[-0.137, -top + 0.026]} width={0.055} label="ホームに戻る" icon="home" onPress={() => onHome?.()} />
               <PanelButton position={[-0.047, -top + 0.026]} width={0.105} label="保存" onPress={playbackControls.onSave} />
@@ -313,6 +331,27 @@ export function XrEditPanel({
       </group>
     </>
   );
+}
+
+/** 主星の候補（恒星）と、選んでいる星の特徴 */
+function PrimaryChoices({ top, body, showHelp, onChoose }: {
+  top: number; body: CelestialBody | undefined; showHelp: boolean; onChoose: (body: CelestialBody) => void;
+}) {
+  const chosen = starPresets.find((preset) => preset.body.model === body?.model);
+  return <>
+    <PanelText position={[0, top - 0.037]} width={0.215} height={0.034} align="center" fontSize={0.016} lines={['主星を選ぶ']} />
+    {showHelp ? <PanelText position={[0, top - 0.171]} width={0.34} height={0.098} fontSize={0.012} wrap
+      lines={['ボタンで主星の種類を選ぶ', '「主星にする」で宇宙の中心に置く', 'そのあと両手を合わせると惑星を作れる']} />
+    : <>
+      {starPresets.map((preset, i) => (
+        <PanelButton key={preset.body.id} position={[i % 2 ? 0.082 : -0.082, top - 0.09 - Math.floor(i / 2) * 0.044]}
+          width={0.158} height={0.038} label={preset.body.name} disabled={!body}
+          active={preset === chosen} onPress={() => onChoose(preset.body)} />
+      ))}
+      <PanelText position={[0, top - 0.285]} width={0.33} height={0.07} align="center" fontSize={0.012} wrap
+        lines={[chosen?.feature ?? '']} />
+    </>}
+  </>;
 }
 
 function Background({ height, centerY }: { height: number; centerY: number }) {

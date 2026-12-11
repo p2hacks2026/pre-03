@@ -233,7 +233,13 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
 
   function selectBodyForEdit(id: string, placement?: BodyEditPlacement) {
     setSelectedId(id);
-    if (placement) setPlacedPreview((previous) => previous?.id === id ? previous : { ...placement, id });
+    if (placement) {
+      setPlacedPreview((previous) => {
+        if (previous?.id === id) return previous;
+        displayedPreviewPosition.current = [...placement.from];
+        return { ...placement, id };
+      });
+    }
   }
 
   /** 下書きを宇宙（一列の、決めた距離の場所）に入れる。distance を渡すと、その距離に入れる（手で置いたとき） */
@@ -249,9 +255,21 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setDraft(null);
     setDraftInHand(false);
   };
+  // まっさらな宇宙で、最初に作った天体（主星）を編集している間（3Dパネルに主星の候補を出す。手で置く操作は使わない）
+  const choosingPrimary = draft !== null && universe.bodies.length === 0;
+  /** 主星を決める：宇宙の中心に入れ、パネルを閉じる（編集は続ける。次に両手を合わせると惑星ができる） */
+  const confirmPrimary = () => {
+    commitDraft(0);
+    setXrEditorPalm(null);
+    setPlacedPreview(null);
+  };
   // 下書きを両手で握って、手の中に移している間は true（浮かべている下書きを隠す。PlaceDraftGesture）
   const [draftInHand, setDraftInHand] = useState(false);
-  const displayedPreviewPosition = useMemo<Vec3>(() => placedPreview ? [...placedPreview.from] : [0, 0, 0], [placedPreview]);
+  /** パネル右隣に表示中の既存天体プレビューの現在位置（DraftBody が毎フレーム更新する） */
+  const displayedPreviewPosition = useRef<Vec3>([0, 0, 0]);
+  useEffect(() => {
+    if (placedPreview) displayedPreviewPosition.current = [...placedPreview.from];
+  }, [placedPreview]);
   const foregroundTarget = foreground && !(activeDraft && draftInHand)
     ? { id: foreground.body.id, position: activeDraft ? foreground.position : displayedPreviewPosition } : null;
   // 浮かべている下書きを見せる大きさの倍率（両手で握るとき、手の幅に合わせて小さくなる）
@@ -878,7 +896,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     from={foreground.from} position={foreground.position} visible={!editPlaybackPlaying}
                     groupRef={activeDraft ? draftGroup : undefined} scaleRef={activeDraft ? draftScale : undefined}
                     besideEditor={!activeDraft && editorPanelOpen ? editorGroup : undefined}
-                    displayedPosition={!activeDraft ? displayedPreviewPosition : undefined}
+                    displayedPositionRef={!activeDraft ? displayedPreviewPosition : undefined}
                     hands={hands} onModelError={handleModelError} />}
                   {editing && draft && !activeDraft && !draftInHand && <DraftBody key={draft.body.id} body={draft.body}
                     from={draft.from} position={draft.position} groupRef={draftGroup} visible={false} onModelError={handleModelError} />}
@@ -887,7 +905,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     hands={hands}
                     simRef={sceneSimRef}
                     handLock={handLock}
-                    draft={canEditWithHands && activeDraft ? { body: activeDraft.body, position: activeDraft.position } : null}
+                    draft={canEditWithHands && activeDraft && !choosingPrimary ? { body: activeDraft.body, position: activeDraft.position } : null}
                     onModelError={handleModelError}
                     onHoldChange={setDraftInHand}
                     onPlace={placeDraftByHand}
@@ -920,6 +938,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     onSpeedRatioChange={changeXrSpeedRatio}
                     hints={hints}
                     onReturnToEdit={requestReturnFromHint}
+                    onConfirmPrimary={choosingPrimary ? confirmPrimary : undefined}
                   />
                   </FingerTouchContext.Provider>
                   {/* 編集中でも作れる（新しい宇宙は編集から始まるので）。作りかけの天体があるときは作らない */}
