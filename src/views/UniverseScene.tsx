@@ -13,16 +13,17 @@ type Props = {
   universe: Universe;
   simRef: RefObject<SimulationState>;
   playing: boolean;
+  timeScale?: number;
   onEvents?: (events: SimEvent[]) => void;
 };
 
-export function UniverseScene({ universe, simRef, playing, onEvents }: Props) {
+export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEvents }: Props) {
   const meshes = useRef<Record<string, Mesh | null>>({});
 
   useFrame((_, delta) => {
-    // ②の stepSimulation で進める（重力・衝突・飲み込み・飛び出し。1フレームの上限もこの中で決めている）
+    // ②の stepSimulation で進める（重力・衝突・飲み込み・飛び出し・早送り倍率）
     if (playing) {
-      const { nextState, newEvents } = stepSimulation(simRef.current, universe.bodies, delta);
+      const { nextState, newEvents } = stepSimulation(simRef.current, universe.bodies, delta, timeScale);
       simRef.current = nextState;
       if (newEvents.length > 0) {
         onEvents?.(newEvents);

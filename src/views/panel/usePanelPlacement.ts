@@ -1,16 +1,15 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 import { Group, Vector3 } from 'three';
+import type { RoomPoint } from '../../input/hands';
 
-type Placement = 'front' | 'front-left' | 'left-fixed';
 const distance = 0.58;
-const leftOffset = 0.49;
+const palmGap = 0.05;
 const sessionHeights = new WeakMap<XRSession, number>();
-const fixedPanels = new WeakMap<XRSession, { position: Vector3; yaw: number }>();
 
-export function usePanelPlacement(placement: Placement) {
+export function usePanelPlacement(palm: RoomPoint | null = null, height = 0) {
   const panel = useRef<Group>(null);
-  const previous = useRef<{ session: XRSession | null; placement: Placement }>(null);
+  const previous = useRef<{ session: XRSession | null; palm: RoomPoint | null }>(null);
   const position = useRef(new Vector3());
   const eye = useRef(new Vector3());
   const direction = useRef(new Vector3());
@@ -29,29 +28,20 @@ export function usePanelPlacement(placement: Placement) {
     if (direction.current.lengthSq() < 0.0001) direction.current.set(0, 0, -1);
     direction.current.normalize();
     const forward = direction.current;
-    const offset = placement === 'front' ? 0 : leftOffset;
-    target.current.copy(eye.current).addScaledVector(forward, placement === 'front' ? distance : 0.44);
-    target.current.x += forward.z * offset;
-    target.current.z -= forward.x * offset;
-    // 中心を目線より少し下にそろえ、さらに下にある主星と重なりにくくする。
-    const height = eye.current.y - 0.07;
-    const centerHeight = session ? sessionHeights.get(session) ?? height : height;
+    target.current.copy(eye.current).addScaledVector(forward, distance);
+    const eyeHeight = eye.current.y - 0.07;
+    const centerHeight = session ? sessionHeights.get(session) ?? eyeHeight : eyeHeight;
     if (session) sessionHeights.set(session, centerHeight);
     target.current.y = centerHeight;
     let yaw = Math.atan2(-forward.x, -forward.z);
 
-    if (placement === 'left-fixed' && session) {
-      let fixed = fixedPanels.get(session);
-      if (!fixed) {
-        fixed = { position: target.current.clone(), yaw };
-        fixedPanels.set(session, fixed);
-      }
-      target.current.copy(fixed.position);
-      yaw = fixed.yaw;
+    if (palm) {
+      target.current.set(palm.x, palm.y + palmGap + height / 2, palm.z);
+      yaw = Math.atan2(eye.current.x - palm.x, eye.current.z - palm.z);
     }
 
-    if (!previous.current || previous.current.session !== session || previous.current.placement !== placement) {
-      previous.current = { session, placement };
+    if (palm || !previous.current || previous.current.session !== session || previous.current.palm !== palm) {
+      previous.current = { session, palm };
       position.current.copy(target.current);
       group.rotation.y = yaw;
     } else {

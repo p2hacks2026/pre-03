@@ -2,26 +2,23 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import { EARTH_MASS, toMeters } from '../../config';
-import { BODY_COLORS, canAddBody, MASS_RANGE, PATTERN_LABEL, addBody, updateBody } from '../../core/bodyEdits';
-import { appendPresetBody, bodyPresets, createPresetBody } from '../../presets';
+import { BODY_COLORS, canAddBody, MASS_RANGE, PATTERN_LABEL, SPEED_RATIO_RANGE, updateBody } from '../../core/bodyEdits';
+import type { RoomPoint } from '../../input/hands';
+import { appendPresetBody, createPresetBody, planetPresets } from '../../presets';
 import type { SimulationState } from '../../physics/simulation';
-import type { BodyKind, BodyPattern, CelestialBody, Universe } from '../../types';
+import type { BodyPattern, CelestialBody, Universe } from '../../types';
 import { PanelButton, PanelText } from './PanelParts';
 import { PanelBackdrop } from './PanelAppearance';
 import { usePanelPlacement } from './usePanelPlacement';
 
-// No.51（#56）Quest の中で天体を作る・編集する3Dパネル。Quest のモード（xr）のときだけ、宇宙の左に置く。
-// 天体の追加と、選択中の天体の色・柄・重さを調整する。
-// 大きさはパネルではなく、両手のL字の枠で変える（FrameToResize）。
-// 編集の間は再生を止めて、天体を一列に並べる（App が受け持つ）。速さの変更は再生中の操作（#44 弾く）で行う。
+// Questで天体を作る・編集する3Dパネル。編集時は、開いた手の上に置く。
 
 type Props = {
   universe: Universe;
   simRef: RefObject<SimulationState>;
   editing: boolean;
-  editorOpen: boolean;
-  playing: boolean;
-  alongsideNavigation: boolean;
+  palm: RoomPoint | null;
+  showPlayback: boolean;
   /** 選んでいる天体（両手で天体を作ったときは、その天体が選ばれた状態で開く） */
   selectedId: string | null;
   onSelect: (id: string | null) => void;
@@ -33,6 +30,7 @@ type Props = {
   onUndo: () => void;
   onFinish: () => void;
   onHome?: () => void;
+  onSpeedRatioChange: (id: string, speedRatio: number) => void;
   /** 衝突・飲み込み・飛び出し発生時の調整ヒント一覧（#32） */
   hints?: string[];
   /** ヒントから「編集に戻る」を押したときの処理（#32） */
@@ -40,14 +38,14 @@ type Props = {
 };
 
 const PATTERNS: BodyPattern[] = ['none', 'stripe', 'spot'];
+const SPEED_STEP = 0.1;
 
 export function XrEditPanel({
   universe,
   simRef,
   editing,
-  editorOpen,
-  playing,
-  alongsideNavigation,
+  palm,
+  showPlayback,
   selectedId,
   onSelect: setSelectedId,
   onEditingChange,
@@ -56,15 +54,18 @@ export function XrEditPanel({
   onUndo,
   onFinish,
   onHome,
+  onSpeedRatioChange,
   hints = [],
   onReturnToEdit,
 }: Props) {
-  const [options, setOptions] = useState<'color' | 'pattern' | 'preset' | 'new' | 'help' | null>(null);
+  const [options, setOptions] = useState<'preset' | 'new' | 'help' | null>(null);
   const toggle = (next: typeof options) => setOptions((previous) => previous === next ? null : next);
-  useEffect(() => { if (!editorOpen) setOptions(null); }, [editorOpen]);
+  useEffect(() => { if (!palm || !editing) setOptions(null); }, [palm, editing]);
   const [hintIndex, setHintIndex] = useState(0);
   const marker = useRef<THREE.Mesh>(null);
-  const panel = usePanelPlacement(editing ? 'left-fixed' : alongsideNavigation ? 'front-left' : 'front');
+  const editorHeight = options === 'new' ? 0.414 : options === 'preset' ? 0.36 : options === 'help' ? 0.275 : 0.174;
+  const top = editorHeight / 2;
+  const panel = usePanelPlacement(editing ? palm : null, editorHeight);
 
   useEffect(() => {
     if (hints.length === 0) {
@@ -77,13 +78,17 @@ export function XrEditPanel({
   const bodies = universe.bodies;
   const index = Math.max(0, bodies.findIndex((b) => b.id === selectedId));
   const selected = bodies[index];
+  const editedBody = bodies.find((body) => body.id === selectedId);
+  const select = (direction: number) => {
+    if (bodies.length) setSelectedId(bodies[(index + direction + bodies.length) % bodies.length].id);
+  };
 
-  // 選んでいる天体に白い網をかぶせる（編集の間だけ）。
+  // 選んでいる天体に白い網をかぶせる（編集・再生中ともに選択天体を表示）。パネルの置き場所も決める
   useFrame(() => {
     const m = marker.current;
     if (!m) return;
     const sim = selected && simRef.current.bodies.find((b) => b.id === selected.id);
-    m.visible = editing && !!sim && sim.alive;
+    m.visible = !!sim && sim.alive;
     if (sim && selected) {
       m.position.set(toMeters(sim.position[0]), toMeters(sim.position[1]), toMeters(sim.position[2]));
       m.scale.setScalar(toMeters(selected.radius) * 1.6);
@@ -91,12 +96,12 @@ export function XrEditPanel({
   });
 
   const change = (patch: Partial<Omit<CelestialBody, 'id' | 'kind'>>) => {
-    if (selected) onBodiesChange((current) => updateBody(current, selected.id, patch));
+    if (editedBody) onBodiesChange((current) => updateBody(current, editedBody.id, patch));
   };
-  const add = (kind: CelestialBody['kind']) => {
-    const id = `body-${Date.now()}`;
-    onBodiesChange((current) => addBody(current, kind, id));
-    setSelectedId(id);
+  const changeSpeed = (nextRatio: number) => {
+    if (!selected || index === 0) return;
+    const clamped = Math.min(SPEED_RATIO_RANGE.max, Math.max(SPEED_RATIO_RANGE.min, Math.round(nextRatio * 100) / 100));
+    onSpeedRatioChange(selected.id, clamped);
   };
   const handleReturnToEdit = () => {
     if (onReturnToEdit) {
@@ -111,7 +116,10 @@ export function XrEditPanel({
   const hasMultipleHints = hints.length > 1;
   const hintTitle = hasMultipleHints ? `！ 調整のヒント（${safeHintIndex + 1}/${hints.length}）` : '！ 調整のヒント';
 
-  if (editing && !editorOpen) return null;
+  const selectedSim = selected ? simRef.current.bodies.find((b) => b.id === selected.id) : undefined;
+  const isSelectedAlive = !selectedSim || selectedSim.alive;
+  const isSpeedEditable = !!selected && index > 0 && isSelectedAlive;
+  if (editing ? !palm : !showPlayback) return null;
 
   return (
     <>
@@ -121,7 +129,7 @@ export function XrEditPanel({
       </mesh>
 
       <group ref={panel} name="xr-editor-panel">
-        <group position={[0, editing ? 0.02 : currentHint ? -0.11 : -0.15, 0]}>
+        <group position={[0, editing ? 0 : currentHint ? -0.11 : -0.15, 0]}>
         {!editing ? (
           currentHint ? (
             hasMultipleHints ? (
@@ -157,50 +165,99 @@ export function XrEditPanel({
             )
           ) : (
             <>
-              <Background height={0.12} centerY={0.15} />
-                <PanelText position={[0, 0.18]} width={0.32} height={0.04} lines={[playing ? '▶ 再生中' : '■ 停止中']} align="center" fontSize={0.02} />
-                <PanelButton position={[0, 0.125]} width={0.3} label="編集に戻る" onPress={() => onEditingChange(true)} />
+              <Background height={0.27} centerY={0.12} />
+              <PanelText position={[0, 0.225]} width={0.32} height={0.035} lines={['再生中・速さの調整']} align="center" fontSize={0.018} />
+
+              {selected && (
+                <>
+                  {/* 再生中の天体選択 */}
+                  <PanelButton position={[-0.14, 0.175]} width={0.04} label="◀" onPress={() => select(-1)} />
+                  <PanelText position={[0, 0.175]} width={0.22} height={0.04} lines={[selected.name]} align="center" fontSize={0.019} />
+                  <PanelButton position={[0.14, 0.175]} width={0.04} label="▶" onPress={() => select(1)} />
+
+                  {/* 現在の速度倍率表示 */}
+                  <PanelText
+                    position={[0, 0.125]}
+                    width={0.33}
+                    height={0.04}
+                    lines={[
+                      index === 0
+                        ? '主星（中心のため固定）'
+                        : !isSelectedAlive
+                          ? '消失済み（速度変更不可）'
+                          : `速さ倍率: ×${selected.speedRatio.toFixed(2)}`,
+                    ]}
+                    align="center"
+                    fontSize={0.015}
+                  />
+
+                  {/* 速さ倍率の変更ボタン */}
+                  <PanelButton
+                    position={[-0.105, 0.075]}
+                    width={0.08}
+                    label="－遅く"
+                    disabled={!isSpeedEditable || selected.speedRatio <= SPEED_RATIO_RANGE.min}
+                    onPress={() => changeSpeed(selected.speedRatio - SPEED_STEP)}
+                  />
+                  <PanelButton
+                    position={[0, 0.075]}
+                    width={0.09}
+                    label="×1.0戻す"
+                    disabled={!isSpeedEditable || Math.abs(selected.speedRatio - 1) < 1e-6}
+                    onPress={() => changeSpeed(1)}
+                  />
+                  <PanelButton
+                    position={[0.105, 0.075]}
+                    width={0.08}
+                    label="＋速く"
+                    disabled={!isSpeedEditable || selected.speedRatio >= SPEED_RATIO_RANGE.max}
+                    onPress={() => changeSpeed(selected.speedRatio + SPEED_STEP)}
+                  />
+                </>
+              )}
+
+              <PanelButton position={[0, 0.015]} width={0.3} label="■ 止めて編集する" onPress={() => onEditingChange(true)} />
             </>
           )
         ) : (
           <>
-            <Background height={0.54} centerY={-0.02} />
-            <PanelText position={[-0.026, 0.214]} width={0.27} height={0.041} lines={[selected?.name ?? '天体の編集']}
-              align="center" fontSize={0.018} wrap />
-            <PanelButton position={[0.145, 0.212]} width={0.046} label="↶" disabled={!canUndo} onPress={onUndo} />
+            <Background height={editorHeight} centerY={0} />
+            <PanelButton position={[-0.087, top - 0.033]} width={0.158} label="既存の天体" active={options === 'preset'} onPress={() => toggle('preset')} />
+            <PanelButton position={[0.087, top - 0.033]} width={0.158} label="新規の天体" active={options === 'new'} onPress={() => toggle('new')} />
+            <PanelButton position={[-0.087, top - 0.087]} width={0.158} label="ヘルプ" active={options === 'help'} onPress={() => toggle('help')} />
+            <PanelButton position={[0.087, top - 0.087]} width={0.158} label="ホームに戻る" disabled={!onHome} onPress={() => onHome?.()} />
+            <PanelButton position={[-0.087, top - 0.141]} width={0.158} label="完成" onPress={onFinish} />
+            <group name="一手戻る">
+              <PanelButton position={[0.087, top - 0.141]} width={0.158} label="↶" disabled={!canUndo} onPress={onUndo} />
+            </group>
 
-            <PanelButton position={[-0.087, 0.149]} width={0.158} label="色" active={options === 'color'}
-              disabled={!selected} onPress={() => toggle('color')} />
-            <PanelButton position={[0.087, 0.149]} width={0.158} label="柄" active={options === 'pattern'}
-              disabled={!selected} onPress={() => toggle('pattern')} />
-            <PanelButton position={[-0.087, 0.096]} width={0.158} label="既存の天体" active={options === 'preset'} onPress={() => toggle('preset')} />
-            <PanelButton position={[0.087, 0.096]} width={0.158} label="新規の天体" active={options === 'new'} onPress={() => toggle('new')} />
-            <PanelButton position={[-0.087, 0.043]} width={0.158} label="ヘルプ" active={options === 'help'} onPress={() => toggle('help')} />
-            <PanelButton position={[0.087, 0.043]} width={0.158} label="ホームに戻る" disabled={!onHome} onPress={() => onHome?.()} />
-
-            {options === 'color' && BODY_COLORS.map((color, i) => <PanelButton key={color}
-              position={[-0.13 + i * 0.052, -0.036]} width={0.042} label="" color={color}
-              active={selected?.color.toLowerCase() === color} onPress={() => change({ color })} />)}
-            {options === 'pattern' && PATTERNS.map((pattern, i) => <PanelButton key={pattern}
-              position={[-0.108 + i * 0.108, -0.036]} width={0.096} label={PATTERN_LABEL[pattern]}
-              active={selected?.pattern === pattern} onPress={() => change({ pattern })} />)}
-            {options === 'preset' && bodyPresets.map((preset, i) => <PanelButton key={preset.body.id}
-              position={[i % 2 ? 0.087 : -0.087, -0.015 - Math.floor(i / 2) * 0.043]}
-              width={0.158} height={0.036} label={preset.body.name} disabled={!canAddBody(bodies, preset.body.kind)}
-              onPress={() => {
-                const body = createPresetBody(preset);
-                onBodiesChange((current) => appendPresetBody(current, body));
-                setSelectedId(body.id);
-                setOptions(null);
-              }} />)}
-            {options === 'new' && (['planet', 'star'] as BodyKind[]).map((kind, i) => <PanelButton key={kind}
-              position={[i ? 0.087 : -0.087, -0.036]} width={0.158} label={kind === 'star' ? '恒星' : '惑星'}
-              disabled={!canAddBody(bodies, kind)} onPress={() => { add(kind); setOptions(null); }} />)}
-            {options === 'help' && <PanelText position={[0, -0.037]} width={0.34} height={0.08} fontSize={0.012} wrap
+            {options === 'preset' && planetPresets.map((preset, i) => (
+              <PanelButton key={preset.body.id} position={[i % 2 ? 0.087 : -0.087, top - 0.194 - Math.floor(i / 2) * 0.045]}
+                width={0.158} height={0.038} label={preset.body.name} disabled={!canAddBody(bodies, 'planet')}
+                onPress={() => {
+                  const body = createPresetBody(preset);
+                  onBodiesChange((current) => appendPresetBody(current, body));
+                  setSelectedId(body.id);
+                  setOptions(null);
+                }} />
+            ))}
+            {options === 'new' && <>
+              <PanelText position={[0, top - 0.185]} width={0.33} height={0.025} align="center" fontSize={0.012}
+                lines={[editedBody?.name ?? '両手の操作で新しい天体を作れます']} />
+              <PanelText position={[-0.15, top - 0.225]} width={0.034} height={0.032} align="center" lines={['色']} />
+              {BODY_COLORS.map((color, i) => <PanelButton key={color} position={[-0.105 + i * 0.05, top - 0.225]}
+                width={0.041} height={0.034} label="" color={color} disabled={!editedBody}
+                active={editedBody?.color.toLowerCase() === color} onPress={() => change({ color })} />)}
+              <PanelText position={[-0.15, top - 0.269]} width={0.034} height={0.032} align="center" lines={['柄']} />
+              {PATTERNS.map((pattern, i) => <PanelButton key={pattern} position={[-0.08 + i * 0.096, top - 0.269]}
+                width={0.085} height={0.034} label={PATTERN_LABEL[pattern]} disabled={!editedBody}
+                active={editedBody?.pattern === pattern} onPress={() => change({ pattern })} />)}
+              {selected && <group position={[0, top - 0.215, 0]}>
+                <MassSlider key={selected.id} body={selected} disabled={!editedBody} onChange={(mass) => change({ mass })} />
+              </group>}
+            </>}
+            {options === 'help' && <PanelText position={[0, top - 0.22]} width={0.34} height={0.08} fontSize={0.012} wrap
               lines={['手のひらを上に向けて2秒で編集を開く', 'つまんで距離を調整・両手の枠で大きさを調整', '↶ で直前の編集を取り消す']} />}
-
-            {selected && <MassSlider key={selected.id} body={selected} onChange={(mass) => change({ mass })} />}
-            <PanelButton position={[0, -0.232]} width={0.32} height={0.046} label="完成" onPress={onFinish} />
           </>
         )}
         </group>
@@ -214,7 +271,7 @@ function Background({ height, centerY }: { height: number; centerY: number }) {
 }
 
 const sliderWidth = 0.27;
-function MassSlider({ body, onChange }: { body: CelestialBody; onChange: (mass: number) => void }) {
+function MassSlider({ body, disabled, onChange }: { body: CelestialBody; disabled: boolean; onChange: (mass: number) => void }) {
   const [preview, setPreview] = useState<number | null>(null);
   const drag = useRef(false);
   const handledClick = useRef(false);
@@ -233,15 +290,15 @@ function MassSlider({ body, onChange }: { body: CelestialBody; onChange: (mass: 
 
   return <>
     <PanelText position={[0, -0.115]} width={0.32} height={0.04} fontSize={0.016} align="center"
-      lines={[`重さ　${unit}の${Number(ratio.toPrecision(3))}倍`]} />
+      lines={[disabled ? '重さ' : `重さ　${unit}の${Number(ratio.toPrecision(3))}倍`]} />
     <group position={[0, -0.166, 0.006]}>
       <mesh position={[0, 0, -0.001]}>
-        <planeGeometry args={[sliderWidth, 0.009]} /><meshBasicMaterial color="#86caff" />
+        <planeGeometry args={[sliderWidth, 0.009]} /><meshBasicMaterial color={disabled ? '#536a86' : '#86caff'} />
       </mesh>
       <mesh position={[(fraction - 0.5) * sliderWidth, 0, 0]}>
-        <circleGeometry args={[0.014, 18]} /><meshBasicMaterial color="#fff1a6" />
+        <circleGeometry args={[0.014, 18]} /><meshBasicMaterial color={disabled ? '#536a86' : '#fff1a6'} />
       </mesh>
-      <mesh name="重さスライド" position={[0, 0, 0.002]}
+      {!disabled && <mesh name="重さスライド" position={[0, 0, 0.002]}
         onPointerDown={(e) => { e.stopPropagation(); drag.current = true; handledClick.current = false; setPreview(read(e)); }}
         onPointerMove={(e) => { if (drag.current) setPreview(read(e)); }}
         onPointerUp={(e) => {
@@ -259,7 +316,7 @@ function MassSlider({ body, onChange }: { body: CelestialBody; onChange: (mass: 
           handledClick.current = false;
         }}>
         <planeGeometry args={[sliderWidth, 0.044]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} />
-      </mesh>
+      </mesh>}
     </group>
   </>;
 }

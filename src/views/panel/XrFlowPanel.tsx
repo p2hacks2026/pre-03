@@ -18,7 +18,7 @@ export function XrFlowPanel({ title, lines = [], actions, bodies, children, adju
   children?: ReactNode;
   adjustAppearance?: boolean;
 }) {
-  const group = usePanelPlacement('front');
+  const group = usePanelPlacement();
   const { light, toggle } = usePanelAppearance();
   const buttons: XrPanelAction[] = adjustAppearance ? [...actions, { label: light ? '明るい部屋向け' : '暗い部屋向け', run: toggle }] : actions;
   const rows = Math.ceil(buttons.length / 2);

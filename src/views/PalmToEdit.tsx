@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef, type RefObject } from 'react';
-import type { HandInfo, Handedness, HandLockOwner, Hands } from '../input/hands';
+import type { HandInfo, Handedness, HandLockOwner, Hands, RoomPoint } from '../input/hands';
 
 const sides: Handedness[] = ['left', 'right'];
 const holdSeconds = 2;
@@ -17,7 +17,7 @@ export function PalmToEdit({ hands, handLock, enabled, onOpen, onIdle }: {
   hands: Hands;
   handLock: RefObject<HandLockOwner | null>;
   enabled: boolean;
-  onOpen: () => void;
+  onOpen: (palm: RoomPoint) => void;
   onIdle: () => void;
 }) {
   const hold = useRef<{ side?: Handedness; seconds: number; opened: boolean }>({ seconds: 0, opened: false });
@@ -40,9 +40,10 @@ export function PalmToEdit({ hands, handLock, enabled, onOpen, onIdle }: {
     current.side = side;
     handLock.current = 'menu';
     current.seconds += delta;
-    if (current.seconds >= holdSeconds) {
+    const palm = hands[side].palmCenter;
+    if (current.seconds >= holdSeconds && palm) {
       current.opened = true;
-      onOpen();
+      onOpen({ ...palm });
     }
   });
   return null;
