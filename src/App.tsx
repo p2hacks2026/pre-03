@@ -1,19 +1,18 @@
 import { Canvas } from '@react-three/fiber';
 import { XR } from '@react-three/xr';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Camera } from 'three';
 import { BodyEditorPanel } from './components/BodyEditorPanel';
 import { BODY_MODELS, type BodyModelId } from './bodyModels';
 import { TIME_SCALES } from './config';
-import { canAddBody, SPEED_RATIO_RANGE, updateBody } from './core/bodyEdits';
+import { SPEED_RATIO_RANGE, updateBody } from './core/bodyEdits';
 import { hintFor } from './core/hints';
 import { GalaxyNameForm } from './GalaxyNameForm';
-import { createHands, type HandLockOwner } from './input/hands';
+import { createHands, type HandLockOwner, type RoomPoint } from './input/hands';
 import { PcDialog } from './PcDialog';
 import { PcSessionControls, type PcSession } from './PcSessionControls';
 import { applyBodySpeedRatio } from './physics/orbit';
 import { initSimulation, type SimulationState } from './physics/simulation';
-import { appendPresetBody, createPresetBody } from './presets';
 import { sampleUniverse } from './sample';
 import type { CelestialBody, SimEvent, Universe, Vec3 } from './types';
 import { createDraftUniverse } from './universeRepository';
@@ -30,6 +29,8 @@ import { PinchToMove } from './views/PinchToMove';
 import { getArStarPosition, needsOrientationPermission, requestOrientation, useCameraFeed } from './views/pseudoAr';
 import { UniverseScene } from './views/UniverseScene';
 import { XrEditPanel } from './views/panel/XrEditPanel';
+import { PalmToEdit } from './views/PalmToEdit';
+import { PanelAppearanceProvider } from './views/panel/PanelAppearance';
 import type { BrowserNameRequest } from './views/panel/XrNamePanel';
 import { XrUniverseFlow } from './views/panel/XrUniverseFlow';
 import { detectDevice, modeSupportOf, onXrDeviceChange, pickInitialMode, type DeviceInfo, type ModeSupport, type ViewMode } from './views/viewMode';
@@ -70,6 +71,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const [xrWorkspaceOpen, setXrWorkspaceOpen] = useState(false);
   const [xrPreview, setXrPreview] = useState(false);
   const [xrNaming, setXrNaming] = useState(false);
+  const [xrDialogOpen, setXrDialogOpen] = useState(false);
   const [browserName, setBrowserName] = useState<BrowserNameRequest | null>(null);
   const [browserNameError, setBrowserNameError] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
@@ -85,22 +87,29 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const [playing, setPlaying] = useState(false);
   const [timeScale, setTimeScale] = useState<TimeScale>(1);
   const [hints, setHints] = useState<string[]>([]);
+  const [inactiveBodyIds, setInactiveBodyIds] = useState<string[]>([]);
   const offscreenAlertRef = useRef<HTMLAnchorElement>(null);
   const [pcRewindTrigger, setPcRewindTrigger] = useState(0);
   const [xrRewindTrigger, setXrRewindTrigger] = useState(0);
 
   const handleSimEvents = (newEvents: SimEvent[]) => {
+    setInactiveBodyIds(simRef.current.bodies.filter((body) => !body.alive).map((body) => body.id));
     const newHints = newEvents.map((event) => hintFor(event, universe.bodies));
     setHints((previous) => [...previous, ...newHints]);
   };
+
+  const resetSimulation = useCallback((nextBodies: CelestialBody[]) => {
+    simRef.current = initSimulation(nextBodies);
+    setInactiveBodyIds((ids) => ids.length ? [] : ids);
+    setHints([]);
+  }, []);
 
   /** 再生画面から「編集に戻る」：初期配置に戻し、ユーザー変更速度(speedRatio)のみ保持し、衝突結果を破棄する */
   const returnToEdit = () => {
     setPlaying(false);
     setTimeScale(1);
     setEditing(mode === 'xr');
-    setHints([]);
-    simRef.current = initSimulation(universe.bodies);
+    resetSimulation(universe.bodies);
     if (pcSession) setPcStage('edit');
   };
 
@@ -124,9 +133,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       keepSimulationOnce.current = false;
       return;
     }
-    simRef.current = initSimulation(bodies);
-    setHints([]);
-  }, [bodies]);
+    resetSimulation(bodies);
+  }, [bodies, resetSimulation]);
 
   // 両手の状態。パー・グー（HandControls）とつまむ操作（PinchToMove）で同じものを使う
   const hands = useMemo(createHands, []);
@@ -136,8 +144,14 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   // つまんで動かした惑星の距離を、宇宙のデータにも書き戻す（モードを切り替えても残るように）
   // 再生中は動いている宇宙をそのまま続ける。止まっている（編集中）ときは、一列に並べ直す
   const changeDistance = (id: string, distance: number) => {
+    const current = latestEdit.current;
+    const body = current.bodies.find((item) => item.id === id);
+    if (!body || body.distance === distance) return;
+    recordXrEdit();
+    const nextBodies = current.bodies.map((item) => (item.id === id ? { ...item, distance } : item));
+    latestEdit.current = { ...current, bodies: nextBodies };
     keepSimulationOnce.current = playing;
-    setUniverse((u) => ({ ...u, bodies: u.bodies.map((b) => (b.id === id ? { ...b, distance } : b)) }));
+    setUniverse((u) => ({ ...u, bodies: nextBodies }));
   };
 
   // No.21 (#24): 再生中に選択した天体の速度倍率（speedRatio）を変更する
@@ -152,20 +166,51 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setUniverse((u) => ({ ...u, bodies: updated }));
   };
 
+  const changeXrSpeedRatio = (id: string, nextRatio: number) => {
+    if (!simRef.current.bodies.some((body) => body.id === id && body.alive)) return;
+    changeSpeedRatio(id, nextRatio);
+  };
+
   // 編集の間（3Dパネル #56）は再生を止めて、天体を一列に並べる。編集で何か変えたら、並べ直す
   const [editing, setEditing] = useState(false);
   // 3Dパネル・再生中速度調整で選んでいる天体
   const [selectedId, setSelectedId] = useState<string | null>(null);
   useEffect(() => {
-    if (editing) {
-      simRef.current = initSimulation(universe.bodies);
-      setHints([]);
-    }
-  }, [editing, universe]);
+    if (editing) resetSimulation(universe.bodies);
+  }, [editing, universe, resetSimulation]);
 
   // 両手で作ったばかりの天体（下書き）。編集の間は一列に入れず、作った場所（目の前）に浮かべる
   // from：できた場所（両手の間）。position：編集しやすい場所（目の前の少し先）
   const [draft, setDraft] = useState<{ body: CelestialBody; from: Vec3; position: Vec3 } | null>(null);
+  const [xrEditorPalm, setXrEditorPalm] = useState<RoomPoint | null>(null);
+  const [xrEditorRequest, setXrEditorRequest] = useState<{ action: 'home' }>();
+  const snapshot = { bodies, draft, selectedId };
+  const latestEdit = useRef(snapshot);
+  latestEdit.current = snapshot;
+  const editHistory = useRef<Array<typeof snapshot>>([]);
+  const [canUndoEdit, setCanUndoEdit] = useState(false);
+  const recordedGesture = useRef<HandLockOwner | null>(null);
+
+  function recordXrEdit() {
+    if (mode !== 'xr') return;
+    const gesture = handLock.current === 'move' || handLock.current === 'resize' ? handLock.current : null;
+    if (gesture && recordedGesture.current === gesture) return;
+    recordedGesture.current = gesture;
+    editHistory.current = [...editHistory.current.slice(-29), latestEdit.current];
+    setCanUndoEdit(true);
+  }
+
+  function undoXrEdit() {
+    if (handLock.current) return;
+    const previous = editHistory.current.pop();
+    if (!previous) return;
+    latestEdit.current = previous;
+    keepSimulationOnce.current = false;
+    setUniverse((current) => ({ ...current, bodies: previous.bodies }));
+    setDraft(previous.draft);
+    setSelectedId(previous.selectedId);
+    setCanUndoEdit(editHistory.current.length > 0);
+  }
   // 3Dパネルと両手の操作には、下書きも含めた一覧を見せる（数の上限も下書きを含めて数える）
   const editUniverse = useMemo<Universe>(
     () => (draft ? { ...universe, bodies: [...universe.bodies, draft.body] } : universe),
@@ -173,17 +218,20 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   );
   /** 下書きを宇宙（一列の、決めた距離の場所）に入れる */
   const commitDraft = () => {
-    if (!draft) return;
-    const nextBodies = [...universe.bodies, draft.body];
-    setUniverse({ ...universe, bodies: nextBodies });
-    simRef.current = initSimulation(nextBodies);
-    setHints([]);
+    const current = latestEdit.current;
+    if (!current.draft) return;
+    const nextBodies = [...current.bodies, current.draft.body];
+    latestEdit.current = { ...current, bodies: nextBodies, draft: null };
+    setUniverse((u) => ({ ...u, bodies: nextBodies }));
+    resetSimulation(nextBodies);
     setDraft(null);
   };
 
   const changeEditing = (next: boolean) => {
-    if (!next) commitDraft();
-    else setTimeScale(1);
+    if (!next) {
+      commitDraft();
+      setXrEditorPalm(null);
+    } else setTimeScale(1);
     setEditing(next);
     setPlaying(!next);
   };
@@ -203,8 +251,11 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   // 両手で天体を作ったら、下書きとして目の前に浮かべ、その天体を選んで編集を始める。
   // 前の下書きが残っていたら、先に宇宙に入れる
   const createDraft = (body: CelestialBody, from: Vec3, position: Vec3) => {
+    recordXrEdit();
     commitDraft();
-    setDraft({ body, from, position });
+    const nextDraft = { body, from, position };
+    latestEdit.current = { ...latestEdit.current, draft: nextDraft, selectedId: body.id };
+    setDraft(nextDraft);
     setSelectedId(body.id);
     setEditing(true);
     setPlaying(false);
@@ -216,12 +267,20 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
 
   // 3Dパネルでの変更。下書きへの変更は下書きに、それ以外は宇宙に振り分ける
   const changeBodies = (change: (bodies: CelestialBody[]) => CelestialBody[]) => {
-    const next = change(editUniverse.bodies);
-    if (draft) {
-      const body = next.find((b) => b.id === draft.body.id);
-      setDraft(body ? { ...draft, body } : null); // 一覧から消えたら、下書きを取り消す
+    const previous = latestEdit.current;
+    const current = previous.draft ? [...previous.bodies, previous.draft.body] : previous.bodies;
+    const next = change(current);
+    if (next.length === current.length && next.every((body, index) => body === current[index])) return;
+    recordXrEdit();
+    const draftId = previous.draft?.body.id;
+    const nextBodies = draftId ? next.filter((body) => body.id !== draftId) : next;
+    const nextDraftBody = draftId ? next.find((body) => body.id === draftId) : undefined;
+    const nextDraft = previous.draft && nextDraftBody ? { ...previous.draft, body: nextDraftBody } : null;
+    latestEdit.current = { ...previous, bodies: nextBodies, draft: nextDraft };
+    if (draftId) {
+      setDraft(nextDraft);
     }
-    setUniverse((u) => ({ ...u, bodies: next.filter((b) => b.id !== draft?.body.id) }));
+    setUniverse((u) => ({ ...u, bodies: nextBodies }));
   };
 
   // ---- モード ----
@@ -389,6 +448,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const inPcFlow = Boolean(pcSession && mode !== 'xr');
   const inXrFlow = xrWorkflow && mode === 'xr';
   const showWorkspace = !inXrFlow || xrWorkspaceOpen;
+  const xrGesturesEnabled = !xrNaming && !xrEditorRequest &&
+    !(inXrFlow && xrDialogOpen) && !browserName && !helpOpen && !xrBusy;
   const hasHints = hints.length > 0;
   const showTimeControls = placed && showWorkspace && Boolean(universe.name) &&
     (!inPcFlow || pcStage === 'play') && !(mode === 'xr' && editing);
@@ -402,6 +463,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   }, [bodies, selectedId]);
 
   function loadXrWorkspace(next: Universe, forEditing: boolean) {
+    setXrEditorPalm(null);
+    setXrEditorRequest(undefined);
+    editHistory.current = [];
+    setCanUndoEdit(false);
     setXrNaming(false);
     setUniverse(next);
     setDraft(null);
@@ -409,8 +474,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setPlaying(false);
     setTimeScale(1);
     setEditing(forEditing);
-    setHints([]);
-    simRef.current = initSimulation(next.bodies);
+    resetSimulation(next.bodies);
     handLock.current = null;
     keepSimulationOnce.current = false;
     universeHeight.current = XR_DEFAULT_HEIGHT;
@@ -419,6 +483,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   }
 
   function leaveXrWorkspace() {
+    setXrEditorPalm(null);
+    setXrEditorRequest(undefined);
+    editHistory.current = [];
+    setCanUndoEdit(false);
     setXrNaming(false);
     setPlaying(false);
     setTimeScale(1);
@@ -440,6 +508,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     if (saved) {
       setUniverse(saved);
       setDraft(null);
+      setXrEditorPalm(null);
       setEditing(false);
       setPlaying(true);
     } else {
@@ -681,6 +750,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
           }}
           fallback={<p>3D表示にはWebGL対応のブラウザが必要です。</p>}
         >
+          <PanelAppearanceProvider>
           <XR store={xrStore}>
             <ModeView
               mode={mode}
@@ -703,12 +773,18 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               {showWorkspace && <OffscreenAlert simRef={simRef} overlayRef={offscreenAlertRef} />}
               {mode === 'xr' && showWorkspace && (
                 <>
-                  <HandControls hands={hands} playing={playing} onPlayingChange={changePlayingByHand} handLock={handLock} />
+                  <HandControls hands={hands} playing={playing} onPlayingChange={changePlayingByHand} handLock={handLock}
+                    enabled={xrGesturesEnabled} />
+                  <PalmToEdit hands={hands} handLock={handLock} enabled={xrGesturesEnabled && !xrEditorPalm}
+                    onOpen={(palm) => { changeEditing(true); setXrEditorPalm(palm); }}
+                    onIdle={() => { recordedGesture.current = null; }} />
                   {draft && <DraftBody key={draft.body.id} body={draft.body} from={draft.from} position={draft.position} />}
                   <XrEditPanel
                     universe={editUniverse}
                     simRef={simRef}
                     editing={editing}
+                    palm={xrGesturesEnabled ? xrEditorPalm : null}
+                    showPlayback={!inXrFlow}
                     selectedId={selectedId}
                     onSelect={setSelectedId}
                     onEditingChange={(next) => {
@@ -716,19 +792,23 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                       else requestXrCompletion();
                     }}
                     onBodiesChange={changeBodies}
-                    onSpeedRatioChange={changeSpeedRatio}
-                    draft={draft && { id: draft.body.id, position: draft.position }}
-                    onCommitDraft={commitDraft}
+                    canUndo={canUndoEdit}
+                    onUndo={undoXrEdit}
+                    onFinish={requestXrCompletion}
+                    onHome={inXrFlow ? () => setXrEditorRequest({ action: 'home' }) : undefined}
+                    onSpeedRatioChange={changeXrSpeedRatio}
                     hints={hints}
                     onReturnToEdit={requestReturnFromHint}
                   />
-                  <CreateBodyGesture universe={editUniverse} hands={hands} simRef={simRef} handLock={handLock} onCreate={createDraft} />
+                  <CreateBodyGesture universe={editUniverse} hands={hands} simRef={simRef} handLock={handLock}
+                    enabled={xrGesturesEnabled} onCreate={createDraft} />
                   <FrameToResize
                     universe={editUniverse}
                     hands={hands}
                     simRef={simRef}
                     handLock={handLock}
                     editing={editing}
+                    enabled={xrGesturesEnabled}
                     draft={draft && { id: draft.body.id, position: draft.position }}
                     onSelect={setSelectedId}
                     onBodiesChange={changeBodies}
@@ -738,6 +818,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     hands={hands}
                     simRef={simRef}
                     keepOnLine={!playing}
+                    enabled={xrGesturesEnabled}
                     onDistanceChange={changeDistance}
                     handLock={handLock}
                     universeHeight={universeHeight}
@@ -750,22 +831,25 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               editing={editing} playing={playing} naming={xrNaming}
               timeScale={timeScale}
               rewindTrigger={xrRewindTrigger}
+              editorRequest={xrEditorRequest}
+              onEditorRequestDone={() => setXrEditorRequest(undefined)}
+              onDialogOpenChange={setXrDialogOpen}
+              hints={hints}
+              speedBodies={bodies.slice(1).filter((body) => !inactiveBodyIds.includes(body.id))}
+              selectedId={selectedId}
+              onSelectBody={setSelectedId}
+              onSpeedRatioChange={changeXrSpeedRatio}
               onPreview={(next) => {
                 if (next) setUniverse(next);
                 setXrPreview(Boolean(next));
               }}
               onLoad={loadXrWorkspace} onSaved={applySavedUniverse} onLeave={leaveXrWorkspace}
-              onAddPreset={(preset) => {
-                if (!canAddBody(editUniverse.bodies, preset.body.kind)) return;
-                const body = createPresetBody(preset);
-                changeBodies((current) => appendPresetBody(current, body));
-                setSelectedId(body.id);
-              }}
               onComplete={completeXrUniverse} onFinishEditing={requestXrCompletion} onCancelName={() => setXrNaming(false)}
               onEdit={() => changeEditing(true)} onPlayingChange={changePlaying}
               onTimeScaleChange={setTimeScale} onExitAr={() => void endAr()}
               onBrowserInput={useBrowserName} />}
           </XR>
+          </PanelAppearanceProvider>
         </Canvas>
         {mode !== 'xr' && (
           <a
@@ -799,8 +883,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             onEdit={() => {
               changePlaying(false);
               setTimeScale(1);
-              simRef.current = initSimulation(bodies);
-              setHints([]);
+              resetSimulation(bodies);
               setPcStage('edit');
             }} />
         </div>

@@ -28,6 +28,7 @@ import { placeOnOrbit } from './placeOnOrbit';
 
 type Props = {
   universe: Universe;
+  enabled?: boolean;
   hands: Hands;
   simRef: RefObject<SimulationState>;
   /** 手の操作の持ち主。作っている間は 'create' にして、ほかの手の操作（パー・グー、つまんで動かす、枠）を止める */
@@ -57,7 +58,7 @@ const VIEW_AHEAD = 0.55;
 const VIEW_BELOW = 0.12;
 const VIEW_RIGHT = 0.15;
 
-export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate }: Props) {
+export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled = true, onCreate }: Props) {
   const anchor = useRef<THREE.Group>(null);
   const camera = useThree((s) => s.camera);
   const ring = useMemo(() => createProgressRing(), []);
@@ -96,6 +97,16 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
     const pinching = left.pinching || right.pinching;
     const pinchStarted = pinching && !wasPinching.current;
     wasPinching.current = pinching;
+
+    if (!enabled) {
+      reset();
+      if (handLock.current === 'create') handLock.current = null;
+      message.current = null;
+      ring.mesh.visible = false;
+      if (sphere.current) sphere.current.visible = false;
+      label.mesh.visible = false;
+      return;
+    }
 
     // 両手の真ん中（宇宙の置き場所の中の位置、m）
     if (a && b && anchor.current) {
