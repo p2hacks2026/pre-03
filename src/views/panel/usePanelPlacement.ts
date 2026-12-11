@@ -5,7 +5,6 @@ import type { RoomPoint } from '../../input/hands';
 
 const distance = 0.58;
 const palmGap = 0.05;
-const sessionHeights = new WeakMap<XRSession, number>();
 
 export function usePanelPlacement(palm: RoomPoint | null = null, height = 0) {
   const panel = useRef<Group>(null);
@@ -29,10 +28,7 @@ export function usePanelPlacement(palm: RoomPoint | null = null, height = 0) {
     direction.current.normalize();
     const forward = direction.current;
     target.current.copy(eye.current).addScaledVector(forward, distance);
-    const eyeHeight = eye.current.y - 0.07;
-    const centerHeight = session ? sessionHeights.get(session) ?? eyeHeight : eyeHeight;
-    if (session) sessionHeights.set(session, centerHeight);
-    target.current.y = centerHeight;
+    target.current.y = eye.current.y - 0.07;
     let yaw = Math.atan2(-forward.x, -forward.z);
 
     if (palm) {

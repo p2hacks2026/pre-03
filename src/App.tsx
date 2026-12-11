@@ -1,6 +1,6 @@
 import { Canvas } from '@react-three/fiber';
 import { XR } from '@react-three/xr';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Camera } from 'three';
 import { BodyEditorPanel } from './components/BodyEditorPanel';
 import { BODY_MODELS, type BodyModelId } from './bodyModels';
@@ -70,6 +70,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const [xrWorkspaceOpen, setXrWorkspaceOpen] = useState(false);
   const [xrPreview, setXrPreview] = useState(false);
   const [xrNaming, setXrNaming] = useState(false);
+  const [xrDialogOpen, setXrDialogOpen] = useState(false);
   const [browserName, setBrowserName] = useState<BrowserNameRequest | null>(null);
   const [browserNameError, setBrowserNameError] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
@@ -85,21 +86,28 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const [playing, setPlaying] = useState(false);
   const [timeScale, setTimeScale] = useState<TimeScale>(1);
   const [hints, setHints] = useState<string[]>([]);
+  const [inactiveBodyIds, setInactiveBodyIds] = useState<string[]>([]);
   const [pcRewindTrigger, setPcRewindTrigger] = useState(0);
   const [xrRewindTrigger, setXrRewindTrigger] = useState(0);
 
   const handleSimEvents = (newEvents: SimEvent[]) => {
+    setInactiveBodyIds(simRef.current.bodies.filter((body) => !body.alive).map((body) => body.id));
     const newHints = newEvents.map((event) => hintFor(event, universe.bodies));
     setHints((previous) => [...previous, ...newHints]);
   };
+
+  const resetSimulation = useCallback((nextBodies: CelestialBody[]) => {
+    simRef.current = initSimulation(nextBodies);
+    setInactiveBodyIds((ids) => ids.length ? [] : ids);
+    setHints([]);
+  }, []);
 
   /** 再生画面から「編集に戻る」：初期配置に戻し、ユーザー変更速度(speedRatio)のみ保持し、衝突結果を破棄する */
   const returnToEdit = () => {
     setPlaying(false);
     setTimeScale(1);
     setEditing(mode === 'xr');
-    setHints([]);
-    simRef.current = initSimulation(universe.bodies);
+    resetSimulation(universe.bodies);
     if (pcSession) setPcStage('edit');
   };
 
@@ -123,9 +131,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       keepSimulationOnce.current = false;
       return;
     }
-    simRef.current = initSimulation(bodies);
-    setHints([]);
-  }, [bodies]);
+    resetSimulation(bodies);
+  }, [bodies, resetSimulation]);
 
   // 両手の状態。パー・グー（HandControls）とつまむ操作（PinchToMove）で同じものを使う
   const hands = useMemo(createHands, []);
@@ -157,16 +164,18 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setUniverse((u) => ({ ...u, bodies: updated }));
   };
 
+  const changeXrSpeedRatio = (id: string, nextRatio: number) => {
+    if (!simRef.current.bodies.some((body) => body.id === id && body.alive)) return;
+    changeSpeedRatio(id, nextRatio);
+  };
+
   // 編集の間（3Dパネル #56）は再生を止めて、天体を一列に並べる。編集で何か変えたら、並べ直す
   const [editing, setEditing] = useState(false);
   // 3Dパネル・再生中速度調整で選んでいる天体
   const [selectedId, setSelectedId] = useState<string | null>(null);
   useEffect(() => {
-    if (editing) {
-      simRef.current = initSimulation(universe.bodies);
-      setHints([]);
-    }
-  }, [editing, universe]);
+    if (editing) resetSimulation(universe.bodies);
+  }, [editing, universe, resetSimulation]);
 
   // 両手で作ったばかりの天体（下書き）。編集の間は一列に入れず、作った場所（目の前）に浮かべる
   // from：できた場所（両手の間）。position：編集しやすい場所（目の前の少し先）
@@ -212,8 +221,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     const nextBodies = [...current.bodies, current.draft.body];
     latestEdit.current = { ...current, bodies: nextBodies, draft: null };
     setUniverse((u) => ({ ...u, bodies: nextBodies }));
-    simRef.current = initSimulation(nextBodies);
-    setHints([]);
+    resetSimulation(nextBodies);
     setDraft(null);
   };
 
@@ -438,6 +446,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const inPcFlow = Boolean(pcSession && mode !== 'xr');
   const inXrFlow = xrWorkflow && mode === 'xr';
   const showWorkspace = !inXrFlow || xrWorkspaceOpen;
+  const canOpenXrEditor = !xrEditorPalm && !xrNaming && !xrEditorRequest &&
+    !(inXrFlow && xrDialogOpen) && !browserName && !helpOpen && !xrBusy;
   const hasHints = hints.length > 0;
   const showTimeControls = placed && showWorkspace && Boolean(universe.name) &&
     (!inPcFlow || pcStage === 'play') && !(mode === 'xr' && editing);
@@ -462,8 +472,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setPlaying(false);
     setTimeScale(1);
     setEditing(forEditing);
-    setHints([]);
-    simRef.current = initSimulation(next.bodies);
+    resetSimulation(next.bodies);
     handLock.current = null;
     keepSimulationOnce.current = false;
     universeHeight.current = XR_DEFAULT_HEIGHT;
@@ -762,7 +771,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               {mode === 'xr' && showWorkspace && (
                 <>
                   <HandControls hands={hands} playing={playing} onPlayingChange={changePlayingByHand} handLock={handLock} />
-                  <PalmToEdit hands={hands} handLock={handLock} enabled={!xrEditorPalm}
+                  <PalmToEdit hands={hands} handLock={handLock} enabled={canOpenXrEditor}
                     onOpen={(palm) => { changeEditing(true); setXrEditorPalm(palm); }}
                     onIdle={() => { recordedGesture.current = null; }} />
                   {draft && <DraftBody key={draft.body.id} body={draft.body} from={draft.from} position={draft.position} />}
@@ -783,7 +792,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     onUndo={undoXrEdit}
                     onFinish={requestXrCompletion}
                     onHome={inXrFlow ? () => setXrEditorRequest({ action: 'home' }) : undefined}
-                    onSpeedRatioChange={changeSpeedRatio}
+                    onSpeedRatioChange={changeXrSpeedRatio}
                     hints={hints}
                     onReturnToEdit={requestReturnFromHint}
                   />
@@ -817,11 +826,12 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               rewindTrigger={xrRewindTrigger}
               editorRequest={xrEditorRequest}
               onEditorRequestDone={() => setXrEditorRequest(undefined)}
+              onDialogOpenChange={setXrDialogOpen}
               hints={hints}
-              speedBodies={bodies.slice(1).filter((body) => simRef.current.bodies.some((sim) => sim.id === body.id && sim.alive))}
+              speedBodies={bodies.slice(1).filter((body) => !inactiveBodyIds.includes(body.id))}
               selectedId={selectedId}
               onSelectBody={setSelectedId}
-              onSpeedRatioChange={changeSpeedRatio}
+              onSpeedRatioChange={changeXrSpeedRatio}
               onPreview={(next) => {
                 if (next) setUniverse(next);
                 setXrPreview(Boolean(next));
@@ -854,8 +864,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             onEdit={() => {
               changePlaying(false);
               setTimeScale(1);
-              simRef.current = initSimulation(bodies);
-              setHints([]);
+              resetSimulation(bodies);
               setPcStage('edit');
             }} />
         </div>
