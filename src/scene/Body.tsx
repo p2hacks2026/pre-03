@@ -5,6 +5,7 @@ import type { Group } from 'three';
 import { BODY_MODELS, isBodyModelId, type BodyModelId } from '../bodyModels';
 import { toMeters } from '../config';
 import type { CelestialBody } from '../types';
+import { StarGlow } from './StarGlow';
 
 type BodyProps = {
   body: CelestialBody;
@@ -58,6 +59,7 @@ export function Body({ body, ref, onClick, previewRadius, onModelError }: BodyPr
   return (
     <group ref={ref} onClick={onClick}>
       <group scale={previewRadius ?? toMeters(body.radius)}>
+        {body.kind === 'star' && <StarGlow color={body.color} />}
         {model ? (
           <ModelErrorBoundary key={model} fallback={sphere} onError={() => onModelError(model)}>
             <Suspense fallback={sphere}>
