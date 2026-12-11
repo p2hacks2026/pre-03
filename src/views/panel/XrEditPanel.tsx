@@ -7,18 +7,20 @@ import type { RoomPoint } from '../../input/hands';
 import { planetPresets, starPresets } from '../../presets';
 import type { SimulationState } from '../../physics/simulation';
 import type { BodyPattern, CelestialBody, Universe } from '../../types';
+import { draftViewRadius } from '../DraftBody';
 import { PanelButton, PanelText } from './PanelParts';
 import { PanelBackdrop } from './PanelAppearance';
 import { XrColorWheel } from './XrColorWheel';
 import { usePanelPlacement } from './usePanelPlacement';
 
-// Questで天体を作る・編集する3Dパネル。編集時は、開いた手の上に置く。
+// Questで天体を作る・編集する3Dパネル。天体の左隣か、開いた手の上に置く。
 
 type Props = {
   universe: Universe;
   simRef: RefObject<SimulationState>;
   editing: boolean;
   palm: RoomPoint | null;
+  besideDraft?: { group: RefObject<THREE.Group | null>; radius: number };
   showPlayback: boolean;
   /** 選んでいる天体（両手で天体を作ったときは、その天体が選ばれた状態で開く） */
   selectedId: string | null;
@@ -46,12 +48,14 @@ type Props = {
 
 const PATTERNS: BodyPattern[] = ['none', 'stripe', 'spot'];
 const SPEED_STEP = 0.1;
+const PANEL_WIDTH = 0.37;
 
 export function XrEditPanel({
   universe,
   simRef,
   editing,
   palm,
+  besideDraft,
   showPlayback,
   selectedId,
   onSelect: setSelectedId,
@@ -69,18 +73,23 @@ export function XrEditPanel({
 }: Props) {
   const [tab, setTab] = useState<'preset' | 'new' | null>(null);
   const [showHelp, setShowHelp] = useState(false);
+  const editorOpen = editing && Boolean(palm || besideDraft);
   useEffect(() => {
-    if (!palm || !editing) {
+    if (!editorOpen) {
       setTab(null);
       setShowHelp(false);
     }
-  }, [palm, editing]);
+  }, [editorOpen]);
   const [hintIndex, setHintIndex] = useState(0);
   const marker = useRef<THREE.Mesh>(null);
   const choosingPrimary = !!onConfirmPrimary;
   const editorHeight = choosingPrimary ? 0.46 : showHelp ? 0.317 : tab === 'new' ? 0.553 : tab === 'preset' ? 0.401 : 0.221;
   const top = editorHeight / 2;
-  const panel = usePanelPlacement(editing ? palm : null, editorHeight);
+  const panel = usePanelPlacement(editing ? palm : null, editorHeight, editing && besideDraft ? {
+    group: besideDraft.group,
+    radius: draftViewRadius(besideDraft.radius) * 1.2,
+    panelWidth: PANEL_WIDTH,
+  } : undefined);
 
   useEffect(() => {
     if (hints.length === 0) {
@@ -138,7 +147,7 @@ export function XrEditPanel({
   const selectedSim = selected ? simRef.current.bodies.find((b) => b.id === selected.id) : undefined;
   const isSelectedAlive = !selectedSim || selectedSim.alive;
   const isSpeedEditable = !!selected && index > 0 && isSelectedAlive;
-  if (editing ? !palm : !showPlayback) return null;
+  if (editing ? !editorOpen : !showPlayback) return null;
 
   return (
     <>
@@ -324,7 +333,7 @@ function PrimaryChoices({ top, body, showHelp, onChoose }: {
 }
 
 function Background({ height, centerY }: { height: number; centerY: number }) {
-  return <PanelBackdrop width={0.37} height={height} centerY={centerY} />;
+  return <PanelBackdrop width={PANEL_WIDTH} height={height} centerY={centerY} />;
 }
 
 const sliderWidth = 0.27;

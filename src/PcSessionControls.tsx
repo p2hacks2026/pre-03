@@ -9,9 +9,7 @@ export type PcStage = 'place' | 'edit' | 'play';
 export type PcSession = {
   startAt: PcStage;
   savedId?: string;
-  onBack: (stage: PcStage) => void;
   onHome: () => void;
-  onMode: () => void;
   onLibrary: () => void;
 };
 
@@ -28,8 +26,9 @@ type Props = {
   rewindTrigger?: number;
 };
 
-type Dialog = { kind: 'help' | 'rewind' | 'save' | 'new-save' | 'saved' } |
-  { kind: 'exit'; destination: 'back' | 'home' };
+type WorkspaceDestination = 'library' | 'home';
+type Dialog = { kind: 'help' | 'rewind' | 'save' | 'new-save' } |
+  { kind: 'exit'; destination: WorkspaceDestination };
 
 const helpText: Record<PcStage, string> = {
   place: '床をクリックして主星の場所を決めます。ドラッグで視点を回せます。',
@@ -49,6 +48,7 @@ export function PcSessionControls({
 }: Props) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [savedId, setSavedId] = useState(session.savedId);
+  const [savedNotice, setSavedNotice] = useState(false);
   const [savedUniverse, setSavedUniverse] = useState(session.startAt === 'place' ? null : universe);
   const [error, setError] = useState('');
   const { saving, save } = useUniverseSave();
@@ -62,17 +62,18 @@ export function PcSessionControls({
 
   function show(next: Dialog | null) {
     setError('');
+    setSavedNotice(false);
     setDialog(next);
   }
 
   const close = () => { if (!saving) show(null); };
 
-  function leave(destination: 'back' | 'home') {
+  function leave(destination: WorkspaceDestination) {
     if (destination === 'home') session.onHome();
-    else session.onBack(stage);
+    else session.onLibrary();
   }
 
-  function requestLeave(destination: 'back' | 'home') {
+  function requestLeave(destination: WorkspaceDestination) {
     if (universe !== savedUniverse) show({ kind: 'exit', destination });
     else leave(destination);
   }
@@ -83,7 +84,8 @@ export function PcSessionControls({
       setSavedId(next.id);
       setSavedUniverse(next);
       onRestoreSaved(next);
-      show({ kind: 'saved' });
+      show(null);
+      setSavedNotice(true);
     }).then((failure) => { if (failure) setError(failure); });
   }
 
@@ -126,29 +128,22 @@ export function PcSessionControls({
         {saveStatus || errorMessage}
         {!saving && confirm('再試行', () => saveSettings())}
       </PcDialog>;
-      case 'saved': return <PcDialog title="保存しました" onClose={close}>
-        <p>「{universe.name}」をこのブラウザに保存しました。</p>
-        <div className="pc-flow-actions">
-          <button type="button" onClick={close}>閉じる</button>
-          <button type="button" onClick={session.onMode}>モード選択</button>
-          <button type="button" className="primary" onClick={session.onLibrary}>保存一覧</button>
-        </div>
-      </PcDialog>;
     }
   }
 
   return (
     <>
       <nav className="pc-flow-actions pc-session-actions" aria-label="画面の移動">
-        <button type="button" onClick={() => requestLeave('back')}>戻る</button>
-        <button type="button" onClick={() => requestLeave('home')}>ホーム</button>
+        <button type="button" className="pc-home-button" aria-label="ホームに戻る" onClick={() => requestLeave('home')} />
         <button type="button" aria-label="操作説明" onClick={() => show({ kind: 'help' })}>？</button>
         {stage === 'edit' && <button type="button" className="primary" onClick={onPlay}>完成</button>}
         {stage === 'play' && <>
           {!hideRewind && <button type="button" onClick={() => show({ kind: 'rewind' })}>編集に戻る</button>}
           <button type="button" className="primary" onClick={saveUniverse}>保存</button>
+          {savedId && <button type="button" onClick={() => requestLeave('library')}>保存一覧</button>}
         </>}
       </nav>
+      {stage === 'play' && savedNotice && universe === savedUniverse && <p role="status">「{universe.name}」を保存しました。</p>}
       {renderDialog()}
     </>
   );

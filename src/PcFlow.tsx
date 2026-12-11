@@ -108,13 +108,12 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
     finally { setUpdatingRecord(false); }
   }
 
-  if (screen.stage === 'bang') return <BigBang onComplete={finishBigBang} onSkip={finishBigBang} />;
+  if (screen.stage === 'bang') return <BigBang onComplete={finishBigBang} />;
   if (screen.stage === 'ready' && immersive) return <App initialUniverse={xrUniverse} xrWorkflow onPcHome={() => setScreen({ stage: 'mode' })} />;
   if (screen.stage === 'workspace') {
     const { recordId, startAt, universe } = screen;
     return <App initialUniverse={universe} browserMode={browserMode} pcSession={{ startAt, savedId: recordId === sampleUniverse.id ? undefined : recordId,
-      onBack: (stage) => recordId ? goLibrary(recordId) : setScreen({ stage: stage === 'place' ? 'primary' : 'mode' }),
-      onHome: () => setScreen({ stage: 'title' }), onMode: () => setScreen({ stage: 'mode' }), onLibrary: () => goLibrary() }} />;
+      onHome: () => setScreen({ stage: 'mode' }), onLibrary: () => goLibrary() }} />;
   }
 
   if (screen.stage === 'title') return (
@@ -123,22 +122,19 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
     </main>
   );
 
-  function back() {
-    switch (screen.stage) {
-      case 'safety': case 'ready': setScreen({ stage: 'title' }); break;
-      case 'mode': setScreen({ stage: 'ready' }); break;
-      case 'detail': goLibrary(); break;
-      default: setScreen({ stage: 'mode' });
-    }
+  function home() {
+    show(null);
+    setScreen({ stage: screen.stage === 'safety' || screen.stage === 'ready' ? 'title' : 'mode' });
   }
 
   return (
     <main>
       <header className="app-bar">
         <h1>{screen.stage === 'detail' ? screen.record.name : titles[screen.stage]}</h1>
-        <button type="button" onClick={back}>戻る</button>
-        <button type="button" onClick={() => setScreen({ stage: 'title' })}>ホーム</button>
-        <button type="button" aria-label="操作説明" onClick={() => show('help')}>？</button>
+        {screen.stage !== 'mode' && <>
+          <button type="button" className="pc-home-button" aria-label="ホームに戻る" onClick={home} />
+          <button type="button" aria-label="操作説明" onClick={() => show('help')}>？</button>
+        </>}
       </header>
 
       {screen.stage === 'safety' && <section className="pc-flow-panel">
@@ -160,7 +156,7 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
         <button type="button" onClick={() => goLibrary()}>みる</button>
       </div>}
 
-      {screen.stage === 'primary' && <BodyPresetPicker primary canAdd={(kind) => kind === 'star'} onConfirm={pickPrimary} onCancel={back} />}
+      {screen.stage === 'primary' && <BodyPresetPicker primary canAdd={(kind) => kind === 'star'} onConfirm={pickPrimary} onCancel={home} />}
 
       {screen.stage === 'library' && <section className="pc-flow-panel" aria-label="保存一覧">
         {libraryError ? <><p role="alert">{libraryError}</p><button type="button" onClick={() => goLibrary()}>再読み込み</button></> :
@@ -178,6 +174,7 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
         <div className="pc-flow-actions">
           <button type="button" className="primary" onClick={() => openRecord('play')}>みる</button>
           <button type="button" onClick={() => openRecord('edit')}>{screen.record.id === sampleUniverse.id ? 'コピーして編集' : '編集'}</button>
+          <button type="button" onClick={() => goLibrary()}>保存一覧</button>
           {screen.record.id !== sampleUniverse.id && <>
             <button type="button" onClick={() => show('rename')}>名前変更</button>
             <button type="button" onClick={() => show('delete')}>削除</button>
