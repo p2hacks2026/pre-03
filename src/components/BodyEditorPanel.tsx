@@ -32,7 +32,7 @@ type PresetDefinition = BodyTemplate & {
 /** 既存の天体プリセット一覧（特徴説明付き） */
 const PRESET_BODIES: PresetDefinition[] = [
   {
-    id: 'preset-sun',
+    id: 'preset-sun', model: 'sun',
     label: '🌞 太陽（恒星）',
     kind: 'star',
     name: '太陽',
@@ -54,7 +54,7 @@ const PRESET_BODIES: PresetDefinition[] = [
     description: '私たちが住む標準的な岩石惑星です。バランスの良い軌道を描きます。',
   },
   {
-    id: 'preset-mars',
+    id: 'preset-mars', model: 'mars',
     label: '🔴 火星',
     kind: 'planet',
     name: '火星',
@@ -65,7 +65,7 @@ const PRESET_BODIES: PresetDefinition[] = [
     description: '地球の約10分の1の重さの小さな赤い惑星です。他の大きな惑星の影響を受けやすい性質があります。',
   },
   {
-    id: 'preset-jupiter',
+    id: 'preset-jupiter', model: 'jupiter',
     label: '🟠 木星',
     kind: 'planet',
     name: '木星',
@@ -75,7 +75,8 @@ const PRESET_BODIES: PresetDefinition[] = [
     pattern: 'stripe',
     description: '地球の約318倍の重さを持つ巨大なガス惑星です。しま模様が特徴で、近くの小惑星の軌道を大きく曲げます。',
   },
-  ...bodyPresets.filter(({ body }) => body.model !== undefined).map(({ body, feature }) => ({
+  // 上で並べた太陽・火星・木星は、2回出さない
+  ...bodyPresets.filter(({ body }) => body.model !== undefined && !['sun', 'mars', 'jupiter'].includes(body.model)).map(({ body, feature }) => ({
     ...body,
     label: body.name,
     description: feature,
