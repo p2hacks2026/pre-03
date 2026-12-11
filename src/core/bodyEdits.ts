@@ -24,6 +24,9 @@ export const MASS_RANGE: Record<BodyKind, { min: number; max: number }> = {
 /** 主星からの距離の範囲 */
 export const DISTANCE_RANGE = { min: 0.3, max: 10 } as const;
 
+/** 個別天体の速度倍率（speedRatio）の範囲（No.21 / #24） */
+export const SPEED_RATIO_RANGE = { min: 0.1, max: 3.0 } as const;
+
 /** 種類ごとの上限（惑星 MAX_PLANETS 個・恒星 MAX_STARS 個。合計では数えない） */
 export const BODY_LIMIT: Record<BodyKind, number> = { planet: MAX_PLANETS, star: MAX_STARS };
 
@@ -61,6 +64,7 @@ export function updateBody(bodies: CelestialBody[], id: string, patch: Partial<O
     next.radius = clamp(next.radius, RADIUS_RANGE.min, RADIUS_RANGE.max);
     next.mass = clamp(next.mass, MASS_RANGE[body.kind].min, MASS_RANGE[body.kind].max);
     next.distance = index === 0 ? 0 : clamp(next.distance, DISTANCE_RANGE.min, DISTANCE_RANGE.max);
+    next.speedRatio = index === 0 ? 1 : Math.round(clamp(next.speedRatio, SPEED_RATIO_RANGE.min, SPEED_RATIO_RANGE.max) * 100) / 100;
     return next;
   });
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BIG_BANG_DURATION_MS } from '../../config';
+import { BIG_BANG_DURATION_MS, TIME_SCALES } from '../../config';
 import { canAddBody } from '../../core/bodyEdits';
 import { bodyPresets, createPresetBody, type BodyPreset } from '../../presets';
 import { sampleUniverse } from '../../sample';
@@ -12,6 +12,7 @@ import { type BrowserNameRequest, XrNamePanel } from './XrNamePanel';
 
 type Stage = 'mode' | 'bang' | 'primary' | 'place' | 'library' | 'detail' | 'workspace';
 type Dialog = 'help' | 'preset' | 'rewind' | 'save' | 'new-save' | 'saved' | 'copy' | 'rename' | 'delete' | 'exit-back' | 'exit-home';
+type TimeScale = (typeof TIME_SCALES)[number];
 
 type Props = {
   session: XRSession | undefined;
@@ -20,6 +21,7 @@ type Props = {
   playing: boolean;
   editing: boolean;
   naming: boolean;
+  timeScale: TimeScale;
   onPreview: (universe: Universe | null) => void;
   onLoad: (universe: Universe, editing: boolean) => void;
   onComplete: (name?: string, saved?: Universe) => void;
@@ -28,6 +30,7 @@ type Props = {
   onEdit: () => void;
   onAddPreset: (preset: BodyPreset) => void;
   onPlayingChange: (playing: boolean) => void;
+  onTimeScaleChange: (timeScale: TimeScale) => void;
   onSaved: (universe: Universe) => void;
   onLeave: () => void;
   onExitAr: () => void;
@@ -49,7 +52,7 @@ function message(error: unknown, fallback: string) {
 }
 
 export function XrUniverseFlow(props: Props) {
-  const { session, universe, editing, playing, naming, rewindTrigger = 0 } = props;
+  const { session, universe, editing, playing, naming, timeScale, rewindTrigger = 0 } = props;
   const [stage, setStage] = useState<Stage>('mode');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [error, setError] = useState('');
@@ -277,9 +280,16 @@ export function XrUniverseFlow(props: Props) {
       ...(editing ? [{ label: '既存の天体を追加',
         disabled: !canAddBody(props.editableBodies, 'star') && !canAddBody(props.editableBodies, 'planet'),
         run: () => { setPreset(undefined); show('preset'); } }] : []),
-      ...(editing || !universe.name ? [{ label: '完成', run: props.onFinishEditing }] :
-        [{ label: playing ? '一時停止' : '再生', run: () => props.onPlayingChange(!playing) },
-        { label: '編集に戻る', run: () => show('rewind') }, { label: '保存', run: saveUniverse }]),
+      ...(editing || !universe.name ? [{ label: '完成', run: props.onFinishEditing }] : [
+        { label: playing ? '一時停止' : '再生', run: () => props.onPlayingChange(!playing) },
+        ...TIME_SCALES.map((scale) => ({
+          label: `×${scale}`,
+          active: timeScale === scale,
+          run: () => props.onTimeScaleChange(scale),
+        })),
+        { label: '編集に戻る', run: () => show('rewind') },
+        { label: '保存', run: saveUniverse },
+      ]),
       { label: '戻る', run: () => requestLeave('back') }, { label: 'モード選択', run: () => requestLeave('home') }, help,
     ]);
   }

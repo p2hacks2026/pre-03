@@ -48,8 +48,8 @@ export function stepSimulation(
     return { nextState: state, newEvents: [] };
   }
 
-  // 精度を高める＆早送り時のすり抜けを防ぐため、1フレームを4分割（サブステップ）して計算
-  const subSteps = 4;
+  // 早送り（×2・×5・×10）でも1ステップあたりの刻み幅を通常時（最大0.0125秒）以下に保ち、軌道崩れ・すり抜けを防ぐ
+  const subSteps = Math.max(4, Math.ceil(4 * timeScale));
   const subDt = effectiveDt / subSteps;
 
   // つかんでいる天体は計算に入れない（動かさない・ぶつからない・他の天体を引っぱらない）
