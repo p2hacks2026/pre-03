@@ -18,7 +18,31 @@ type TextStyle = {
   /** 文字の高さ（m） */
   fontSize: number;
   align: 'left' | 'center';
+  wrap?: boolean;
 };
+
+/** キャンバスの横幅に収まるように文字を折り返す */
+function wrapLines(ctx: CanvasRenderingContext2D, lines: string[], maxWidth: number): string[] {
+  const wrapped: string[] = [];
+  for (const raw of lines) {
+    if (!raw) {
+      wrapped.push('');
+      continue;
+    }
+    let current = '';
+    for (const ch of raw) {
+      const next = current + ch;
+      if (current && ctx.measureText(next).width > maxWidth) {
+        wrapped.push(current);
+        current = ch;
+      } else {
+        current = next;
+      }
+    }
+    if (current) wrapped.push(current);
+  }
+  return wrapped;
+}
 
 function useTextTexture(lines: string[], width: number, height: number, style: TextStyle) {
   const key = lines.join('\n');
@@ -34,15 +58,17 @@ function useTextTexture(lines: string[], width: number, height: number, style: T
     ctx.font = `${fontPx}px sans-serif`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = style.align;
-    const x = style.align === 'center' ? canvas.width / 2 : fontPx * 0.4;
+    const pad = fontPx * 0.4;
+    const displayLines = style.wrap ? wrapLines(ctx, lines, canvas.width - pad * 2) : lines;
+    const x = style.align === 'center' ? canvas.width / 2 : pad;
     const lineHeight = fontPx * 1.3;
-    const top = canvas.height / 2 - (lineHeight * (lines.length - 1)) / 2;
-    lines.forEach((line, i) => ctx.fillText(line, x, top + i * lineHeight));
+    const top = canvas.height / 2 - (lineHeight * (displayLines.length - 1)) / 2;
+    displayLines.forEach((line, i) => ctx.fillText(line, x, top + i * lineHeight));
     const t = new THREE.CanvasTexture(canvas);
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, width, height, style.background, style.color, style.fontSize, style.align]);
+  }, [key, width, height, style.background, style.color, style.fontSize, style.align, style.wrap]);
   useEffect(() => () => texture.dispose(), [texture]);
   return texture;
 }
@@ -119,11 +145,12 @@ type TextProps = {
   fontSize?: number;
   align?: 'left' | 'center';
   background?: string;
+  wrap?: boolean;
 };
 
 /** 文字だけの板 */
-export function PanelText({ position, width, height, lines, fontSize = 0.016, align = 'left', background = '#00000000' }: TextProps) {
-  const texture = useTextTexture(lines, width, height, { background, color: '#ffffff', fontSize, align });
+export function PanelText({ position, width, height, lines, fontSize = 0.016, align = 'left', background = '#00000000', wrap = false }: TextProps) {
+  const texture = useTextTexture(lines, width, height, { background, color: '#ffffff', fontSize, align, wrap });
   return (
     <mesh position={[position[0], position[1], 0.003]}>
       <planeGeometry args={[width, height]} />

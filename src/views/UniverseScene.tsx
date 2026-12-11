@@ -3,7 +3,7 @@ import { useRef, type RefObject } from 'react';
 import type { Mesh } from 'three';
 import { toMeters } from '../config';
 import { stepSimulation, type SimulationState } from '../physics/simulation';
-import type { Universe } from '../types';
+import type { SimEvent, Universe } from '../types';
 
 // 宇宙を動かして描く（仮）。
 // 天体の見た目は①の #28（恒星と惑星の描画）ができたら置き換える。
@@ -13,14 +13,21 @@ type Props = {
   universe: Universe;
   simRef: RefObject<SimulationState>;
   playing: boolean;
+  onEvents?: (events: SimEvent[]) => void;
 };
 
-export function UniverseScene({ universe, simRef, playing }: Props) {
+export function UniverseScene({ universe, simRef, playing, onEvents }: Props) {
   const meshes = useRef<Record<string, Mesh | null>>({});
 
   useFrame((_, delta) => {
     // ②の stepSimulation で進める（重力・衝突・飲み込み・飛び出し。1フレームの上限もこの中で決めている）
-    if (playing) simRef.current = stepSimulation(simRef.current, universe.bodies, delta).nextState;
+    if (playing) {
+      const { nextState, newEvents } = stepSimulation(simRef.current, universe.bodies, delta);
+      simRef.current = nextState;
+      if (newEvents.length > 0) {
+        onEvents?.(newEvents);
+      }
+    }
     for (const body of simRef.current.bodies) {
       const mesh = meshes.current[body.id];
       if (!mesh) continue;

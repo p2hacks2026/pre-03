@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { GalaxyNameForm } from './GalaxyNameForm';
 import { PcDialog } from './PcDialog';
 import type { Universe } from './types';
@@ -23,6 +23,10 @@ type Props = {
   onPlay: () => void;
   onEdit: () => void;
   onRestoreSaved: (universe: Universe) => void;
+  /** ヒント枠側に「編集に戻る」を移している間はナビ側のボタンを隠す */
+  hideRewind?: boolean;
+  /** 外部（ヒント枠など）から確認ダイアログを開くためのトリガー値 */
+  rewindTrigger?: number;
 };
 
 type Dialog = { kind: 'help' | 'name' | 'rewind' | 'save' | 'new-save' | 'save-copy' | 'saved' } |
@@ -34,11 +38,28 @@ const helpText: Record<PcStage, string> = {
   play: '再生・一時停止で動きを確認できます。設定を変えるときは「編集に戻る」を選んでください。',
 };
 
-export function PcSessionControls({ session, stage, universe, onName, onPlay, onEdit, onRestoreSaved }: Props) {
+export function PcSessionControls({
+  session,
+  stage,
+  universe,
+  onName,
+  onPlay,
+  onEdit,
+  onRestoreSaved,
+  hideRewind = false,
+  rewindTrigger = 0,
+}: Props) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [savedId, setSavedId] = useState(session.savedId);
   const [savedUniverse, setSavedUniverse] = useState(session.startAt === 'place' ? null : universe);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (rewindTrigger > 0) {
+      setError('');
+      setDialog({ kind: 'rewind' });
+    }
+  }, [rewindTrigger]);
 
   function show(next: Dialog | null) {
     setError('');
@@ -136,7 +157,7 @@ export function PcSessionControls({ session, stage, universe, onName, onPlay, on
         <button type="button" aria-label="操作説明" onClick={() => show({ kind: 'help' })}>？</button>
         {stage === 'edit' && <button type="button" className="primary" onClick={() => universe.name ? onPlay() : show({ kind: 'name' })}>完成</button>}
         {stage === 'play' && <>
-          <button type="button" onClick={() => show({ kind: 'rewind' })}>編集に戻る</button>
+          {!hideRewind && <button type="button" onClick={() => show({ kind: 'rewind' })}>編集に戻る</button>}
           <button type="button" className="primary" onClick={saveUniverse}>保存</button>
         </>}
       </nav>
