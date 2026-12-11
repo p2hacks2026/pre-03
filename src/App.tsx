@@ -359,9 +359,16 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     return true;
   }
 
-  function completeXrUniverse(name?: string) {
-    changeEditing(false);
-    if (name) setUniverse((current) => ({ ...current, name }));
+  function completeXrUniverse(name?: string, saved?: Universe) {
+    if (saved) {
+      setUniverse(saved);
+      setDraft(null);
+      setEditing(false);
+      setPlaying(true);
+    } else {
+      changeEditing(false);
+      if (name) setUniverse((current) => ({ ...current, name }));
+    }
     setXrNaming(false);
     if (pcSession) setPcStage('play');
   }

@@ -22,7 +22,7 @@ type Props = {
   naming: boolean;
   onPreview: (universe: Universe | null) => void;
   onLoad: (universe: Universe, editing: boolean) => void;
-  onComplete: (name?: string) => void;
+  onComplete: (name?: string, saved?: Universe) => void;
   onFinishEditing: () => void;
   onCancelName: () => void;
   onEdit: () => void;
@@ -144,12 +144,13 @@ export function XrUniverseFlow(props: Props) {
     show(null);
   }
 
-  function saveSettings(name: string, overwrite = false, snapshot = universe) {
+  function saveSettings(name: string, overwrite = false, snapshot = universe, completeAfterSave = false) {
     setError('');
     return save(snapshot, name, overwrite ? savedId : undefined, (next) => {
       setSavedId(next.id);
       setBaseline(next);
-      props.onSaved(next);
+      if (completeAfterSave) props.onComplete(next.name, next);
+      else props.onSaved(next);
       show('saved');
     });
   }
@@ -196,10 +197,11 @@ export function XrUniverseFlow(props: Props) {
       initialName: !naming && dialog === 'rename' ? detail.name : universe.name,
       onConfirm: naming ? complete : dialog === 'rename' ? rename : (name) => saveSettings(name),
       onCancel: naming ? props.onCancelName : cancel.run,
+      onConfirmAndSave: naming ? (name) => saveSettings(name, false, { ...universe, bodies: props.editableBodies }, true) : undefined,
       saveAfterNaming: naming ? (snapshot) => saveSettings(snapshot.name, false, snapshot) : undefined,
     };
     return <XrNamePanel key={naming ? 'name' : dialog} session={session} request={request} onBrowserInput={props.onBrowserInput}
-      side={side} saving={saving} />;
+      side={naming ? false : side} saving={saving} />;
   }
 
   if (saving) return panel('宇宙を保存しています…', []);
