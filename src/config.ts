@@ -52,6 +52,12 @@ export const FIST_STRAIGHTNESS = 0.7;
 /** 同じ手の形がこの秒数続いたら確定にする（関係ない手の動きで反応しないように） */
 export const GESTURE_CONFIRM_SECONDS = 0.3;
 
+/**
+ * 手の関節が取れないフレームが続いても、この秒数までは直前の手の状態を使う（手が一瞬隠れただけで見失わないように）。
+ * Quest は指が重なったり、手が視界の端に寄ったりすると、数フレームだけ関節を返さないことがある
+ */
+export const HAND_DROP_GRACE_SECONDS = 0.2;
+
 /** つまむ位置から、天体の表面までがこの距離（m）より近ければ、その天体をつかむ（#43） */
 export const GRAB_REACH_METERS = 0.1;
 
