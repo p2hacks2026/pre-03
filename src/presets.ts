@@ -53,6 +53,9 @@ export const bodyPresets: readonly BodyPreset[] = [
   modelPreset('makemake', { color: '#c59a80', radius: 0.03, mass: 0.1 * EARTH_MASS, pattern: 'none' }, '海王星の外側を回る赤みがかった準惑星です。'),
 ];
 
+/** 主星にできる恒星（Quest で最初に作った天体を、この中から選ぶ） */
+export const starPresets: readonly BodyPreset[] = bodyPresets.filter(({ body }) => body.kind === 'star');
+
 export const planetPresets: readonly BodyPreset[] = [
   mercury,
   venus,

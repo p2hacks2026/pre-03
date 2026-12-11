@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TIME_SCALES } from '../../config';
 import { SPEED_RATIO_RANGE } from '../../core/bodyEdits';
-import { bodyPresets, createPresetBody, type BodyPreset } from '../../presets';
 import { sampleUniverse } from '../../sample';
 import type { Universe } from '../../types';
 import { usageNoticeLines } from '../../UsageNotice';
@@ -11,7 +10,7 @@ import { XrFlowPanel, type XrPanelAction } from './XrFlowPanel';
 import { XrBigBang } from './XrBigBang';
 import { type BrowserNameRequest, XrNamePanel } from './XrNamePanel';
 
-type Stage = 'mode' | 'bang' | 'primary' | 'library' | 'detail' | 'workspace';
+type Stage = 'mode' | 'bang' | 'library' | 'detail' | 'workspace';
 type Dialog = 'help' | 'rewind' | 'save' | 'new-save' | 'rename' | 'delete' | 'exit-library' | 'exit-home' | 'speed' | 'hints';
 type WorkspaceDestination = 'library' | 'home';
 type TimeScale = (typeof TIME_SCALES)[number];
@@ -44,7 +43,6 @@ type Props = {
   onSpeedRatioChange: (id: string, ratio: number) => void;
 };
 
-const stars = bodyPresets.filter(({ body }) => body.kind === 'star');
 const pageSize = 3;
 
 function shortName(name: string, limit = 9) {
@@ -61,7 +59,6 @@ export function XrUniverseFlow(props: Props) {
   const [stage, setStage] = useState<Stage>('mode');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [error, setError] = useState('');
-  const [primary, setPrimary] = useState(stars[0]);
   const [draftUniverse, setDraftUniverse] = useState<Universe>();
   const [records, setRecords] = useState<SavedUniverse[]>([]);
   const [page, setPage] = useState(0);
@@ -97,9 +94,10 @@ export function XrUniverseFlow(props: Props) {
     }
   }, [rewindTrigger, stage]);
 
-  const finishBigBang = useCallback(() => {
-    setStage((current) => current === 'bang' ? 'primary' : current);
-  }, []);
+  // ビッグバンが終わったら、まっさらな宇宙で編集を始める（主星は両手を合わせて作る）。
+  // XrBigBang は onComplete が変わると再生し直すので、関数は変えずに最新の処理を呼ぶ
+  const openBlankWorkspace = useRef(() => {});
+  const finishBigBang = useCallback(() => openBlankWorkspace.current(), []);
 
   function show(next: Dialog | null) {
     setError('');
@@ -138,13 +136,13 @@ export function XrUniverseFlow(props: Props) {
     go('bang');
   }
 
-  function confirmPrimary(preset: BodyPreset) {
-    if (!draftUniverse) return;
+  openBlankWorkspace.current = () => {
+    if (stage !== 'bang') return;
     setSavedId(undefined);
     setBaseline(null);
-    props.onLoad({ ...draftUniverse, bodies: [{ ...createPresetBody(preset), distance: 0 }] }, true);
+    props.onLoad(draftUniverse ?? createDraftUniverse(), true);
     go('workspace');
-  }
+  };
 
   function leaveWorkspace(destination: WorkspaceDestination) {
     props.onLeave();
@@ -262,9 +260,6 @@ export function XrUniverseFlow(props: Props) {
       { label: 'つくる', run: beginCreate }, { label: 'みる', run: library },
     ]);
     case 'bang': return <XrBigBang onComplete={finishBigBang} />;
-    case 'primary': return panel('主星を選ぶ',
-      stars.map((preset) => ({ label: preset.body.name, run: () => setPrimary(preset), active: preset === primary })),
-      [primary.feature], [primary.body], [home, { label: '主星にする', run: () => confirmPrimary(primary) }]);
     case 'library': {
       const count = Math.max(1, Math.ceil(records.length / pageSize));
       const items = records.slice(page * pageSize, (page + 1) * pageSize);
@@ -281,6 +276,7 @@ export function XrUniverseFlow(props: Props) {
       ...(detail.id === sampleUniverse.id ? [] : [{ label: '名前変更', run: () => show('rename') }, { label: '削除', run: () => show('delete') }]),
       { label: '保存一覧', run: library }, home, help,
     ], [`天体 ${detail.bodies.length}個・主星 ${detail.bodies[0]?.name ?? ''}`], detail.bodies);
+    // 編集中はパネルを出さない（ビッグバンのあとのまっさらな宇宙にも、説明は挟まない）
     case 'workspace': return editing ? null : panel(shortName(universe.name || '宇宙をつくる', 20), [
       { label: playing ? '一時停止' : '再生', run: () => props.onPlayingChange(!playing) },
       ...TIME_SCALES.map((scale) => ({

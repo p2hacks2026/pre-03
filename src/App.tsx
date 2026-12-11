@@ -248,6 +248,14 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setDraft(null);
     setDraftInHand(false);
   };
+  // まっさらな宇宙で、最初に作った天体（主星）を編集している間（3Dパネルに主星の候補を出す。手で置く操作は使わない）
+  const choosingPrimary = draft !== null && universe.bodies.length === 0;
+  /** 主星を決める：宇宙の中心に入れ、パネルを閉じる（編集は続ける。次に両手を合わせると惑星ができる） */
+  const confirmPrimary = () => {
+    commitDraft(0);
+    setXrEditorPalm(null);
+    setPlacedPreview(null);
+  };
   // 下書きを両手で握って、手の中に移している間は true（浮かべている下書きを隠す。PlaceDraftGesture）
   const [draftInHand, setDraftInHand] = useState(false);
   const foregroundTarget = foreground && !(activeDraft && draftInHand)
@@ -884,7 +892,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     hands={hands}
                     simRef={sceneSimRef}
                     handLock={handLock}
-                    draft={canEditWithHands && activeDraft ? { body: activeDraft.body, position: activeDraft.position } : null}
+                    draft={canEditWithHands && activeDraft && !choosingPrimary ? { body: activeDraft.body, position: activeDraft.position } : null}
                     onModelError={handleModelError}
                     onHoldChange={setDraftInHand}
                     onPlace={placeDraftByHand}
@@ -914,6 +922,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     onSpeedRatioChange={changeXrSpeedRatio}
                     hints={hints}
                     onReturnToEdit={requestReturnFromHint}
+                    onConfirmPrimary={choosingPrimary ? confirmPrimary : undefined}
                   />
                   </FingerTouchContext.Provider>
                   {/* 編集中でも作れる（新しい宇宙は編集から始まるので）。作りかけの天体があるときは作らない */}
