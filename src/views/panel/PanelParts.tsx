@@ -41,6 +41,7 @@ type TextStyle = {
   wrap?: boolean;
   cutCorners?: boolean;
   selected?: boolean;
+  icon?: 'home';
 };
 
 /** キャンバスの横幅に収まるように文字を折り返す */
@@ -111,12 +112,34 @@ function useTextTexture(lines: string[], width: number, height: number, style: T
     const x = style.align === 'center' ? canvas.width / 2 : pad;
     const lineHeight = fontPx * 1.3;
     const top = canvas.height / 2 - (lineHeight * (displayLines.length - 1)) / 2;
-    displayLines.forEach((line, i) => ctx.fillText(line, x, top + i * lineHeight));
+    if (style.icon === 'home') {
+      const half = canvas.height * 0.27;
+      ctx.save();
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.scale(half, half);
+      ctx.beginPath();
+      ctx.moveTo(-1, -0.08);
+      ctx.lineTo(0, -1);
+      ctx.lineTo(1, -0.08);
+      ctx.lineTo(0.73, -0.08);
+      ctx.lineTo(0.73, 0.9);
+      ctx.lineTo(0.25, 0.9);
+      ctx.lineTo(0.25, 0.25);
+      ctx.lineTo(-0.25, 0.25);
+      ctx.lineTo(-0.25, 0.9);
+      ctx.lineTo(-0.73, 0.9);
+      ctx.lineTo(-0.73, -0.08);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    } else {
+      displayLines.forEach((line, i) => ctx.fillText(line, x, top + i * lineHeight));
+    }
     const t = new THREE.CanvasTexture(canvas);
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, width, height, style.background, style.color, style.fontSize, style.align, style.wrap, style.cutCorners, style.selected]);
+  }, [key, width, height, style.background, style.color, style.fontSize, style.align, style.wrap, style.cutCorners, style.selected, style.icon]);
   useEffect(() => () => texture.dispose(), [texture]);
   return texture;
 }
@@ -126,6 +149,7 @@ type ButtonProps = {
   width: number;
   height?: number;
   label: string;
+  icon?: 'home';
   fontSize?: number;
   /** ボタンの色。色を選ぶボタンは、その色にする */
   color?: string;
@@ -142,6 +166,7 @@ export function PanelButton({
   width,
   height = 0.04,
   label,
+  icon,
   fontSize = height * 0.5,
   color = '#86caff',
   textColor,
@@ -176,6 +201,7 @@ export function PanelButton({
     align: 'center',
     cutCorners: true,
     selected: active,
+    icon,
   });
 
   /** 押す。待ち時間の中などで受け付けなかったら false */
@@ -247,7 +273,7 @@ export function PanelButton({
   });
 
   return (
-    <group position={[position[0], position[1], 0.004]}>
+    <group name={icon ? label : undefined} position={[position[0], position[1], 0.004]}>
       <mesh
         ref={plane}
         onClick={press}

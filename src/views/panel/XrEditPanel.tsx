@@ -2,13 +2,14 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import { EARTH_MASS, toMeters } from '../../config';
-import { BODY_COLORS, canAddBody, MASS_RANGE, PATTERN_LABEL, SPEED_RATIO_RANGE, updateBody } from '../../core/bodyEdits';
+import { MASS_RANGE, PATTERN_LABEL, SPEED_RATIO_RANGE, updateBody } from '../../core/bodyEdits';
 import type { RoomPoint } from '../../input/hands';
-import { appendPresetBody, createPresetBody, planetPresets } from '../../presets';
+import { planetPresets } from '../../presets';
 import type { SimulationState } from '../../physics/simulation';
 import type { BodyPattern, CelestialBody, Universe } from '../../types';
 import { PanelButton, PanelText } from './PanelParts';
 import { PanelBackdrop } from './PanelAppearance';
+import { XrColorWheel } from './XrColorWheel';
 import { usePanelPlacement } from './usePanelPlacement';
 
 // Questで天体を作る・編集する3Dパネル。編集時は、開いた手の上に置く。
@@ -22,6 +23,7 @@ type Props = {
   /** 選んでいる天体（両手で天体を作ったときは、その天体が選ばれた状態で開く） */
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  onResumeDraft?: () => void;
   /** 「止めて編集する」で true、「再生」で false */
   onEditingChange: (editing: boolean) => void;
   /** 天体の一覧を変える。今の一覧を受け取って新しい一覧を返す関数を渡す */
@@ -48,6 +50,7 @@ export function XrEditPanel({
   showPlayback,
   selectedId,
   onSelect: setSelectedId,
+  onResumeDraft,
   onEditingChange,
   onBodiesChange,
   canUndo,
@@ -58,12 +61,17 @@ export function XrEditPanel({
   hints = [],
   onReturnToEdit,
 }: Props) {
-  const [options, setOptions] = useState<'preset' | 'new' | 'help' | null>(null);
-  const toggle = (next: typeof options) => setOptions((previous) => previous === next ? null : next);
-  useEffect(() => { if (!palm || !editing) setOptions(null); }, [palm, editing]);
+  const [tab, setTab] = useState<'preset' | 'new' | null>(null);
+  const [showHelp, setShowHelp] = useState(false);
+  useEffect(() => {
+    if (!palm || !editing) {
+      setTab(null);
+      setShowHelp(false);
+    }
+  }, [palm, editing]);
   const [hintIndex, setHintIndex] = useState(0);
   const marker = useRef<THREE.Mesh>(null);
-  const editorHeight = options === 'new' ? 0.414 : options === 'preset' ? 0.36 : options === 'help' ? 0.275 : 0.174;
+  const editorHeight = showHelp ? 0.317 : tab === 'new' ? 0.553 : tab === 'preset' ? 0.401 : 0.221;
   const top = editorHeight / 2;
   const panel = usePanelPlacement(editing ? palm : null, editorHeight);
 
@@ -97,6 +105,10 @@ export function XrEditPanel({
 
   const change = (patch: Partial<Omit<CelestialBody, 'id' | 'kind'>>) => {
     if (editedBody) onBodiesChange((current) => updateBody(current, editedBody.id, patch));
+  };
+  const selectTab = (next: typeof tab) => {
+    setShowHelp(false);
+    setTab(next);
   };
   const changeSpeed = (nextRatio: number) => {
     if (!selected || index === 0) return;
@@ -222,42 +234,53 @@ export function XrEditPanel({
         ) : (
           <>
             <Background height={editorHeight} centerY={0} />
-            <PanelButton position={[-0.087, top - 0.033]} width={0.158} label="既存の天体" active={options === 'preset'} onPress={() => toggle('preset')} />
-            <PanelButton position={[0.087, top - 0.033]} width={0.158} label="新規の天体" active={options === 'new'} onPress={() => toggle('new')} />
-            <PanelButton position={[-0.087, top - 0.087]} width={0.158} label="ヘルプ" active={options === 'help'} onPress={() => toggle('help')} />
-            <PanelButton position={[0.087, top - 0.087]} width={0.158} label="ホームに戻る" disabled={!onHome} onPress={() => onHome?.()} />
-            <PanelButton position={[-0.087, top - 0.141]} width={0.158} label="完成" onPress={onFinish} />
             <group name="一手戻る">
-              <PanelButton position={[0.087, top - 0.141]} width={0.158} label="↶" disabled={!canUndo} onPress={onUndo} />
+              <PanelButton position={[-0.143, top - 0.037]} width={0.046} label="↶" disabled={!canUndo} onPress={onUndo} />
+            </group>
+            <group name="ヘルプ">
+              <PanelButton position={[0.143, top - 0.037]} width={0.046} label="？" active={showHelp} onPress={() => setShowHelp((open) => !open)} />
+            </group>
+            {onResumeDraft ? <PanelButton position={[0, top - 0.037]} width={0.205} label="作成中の天体に戻る" fontSize={0.012} onPress={onResumeDraft} />
+              : !showHelp && tab === 'preset' && <PanelText position={[0, top - 0.037]} width={0.215} height={0.034} align="center"
+                fontSize={0.012} wrap lines={[editedBody?.kind === 'planet' ? editedBody.name : '惑星を選んでください']} />}
+            <group name="天体のタブ">
+              <mesh position={[0, top - 0.109, 0.002]}>
+                <planeGeometry args={[0.326, 0.004]} />
+                <meshBasicMaterial color="#86caff" />
+              </mesh>
+              <PanelButton position={[-0.082, top - 0.086]} width={0.158} label="新規の天体"
+                active={tab === 'new' && !showHelp} onPress={() => selectTab('new')} />
+              <PanelButton position={[0.082, top - 0.086]} width={0.158} label="既存の天体"
+                active={tab === 'preset' && !showHelp} onPress={() => selectTab('preset')} />
             </group>
 
-            {options === 'preset' && planetPresets.map((preset, i) => (
-              <PanelButton key={preset.body.id} position={[i % 2 ? 0.087 : -0.087, top - 0.194 - Math.floor(i / 2) * 0.045]}
-                width={0.158} height={0.038} label={preset.body.name} disabled={!canAddBody(bodies, 'planet')}
-                onPress={() => {
-                  const body = createPresetBody(preset);
-                  onBodiesChange((current) => appendPresetBody(current, body));
-                  setSelectedId(body.id);
-                  setOptions(null);
-                }} />
+            {!showHelp && tab === 'preset' && planetPresets.map(({ body }, i) => (
+              <PanelButton key={body.id} position={[i % 2 ? 0.082 : -0.082, top - 0.142 - Math.floor(i / 2) * 0.044]}
+                width={0.158} height={0.038} label={body.name} disabled={editedBody?.kind !== 'planet'}
+                onPress={() => change({ name: body.name, color: body.color, radius: body.radius,
+                  mass: body.mass, pattern: body.pattern, model: body.model })} />
             ))}
-            {options === 'new' && <>
-              <PanelText position={[0, top - 0.185]} width={0.33} height={0.025} align="center" fontSize={0.012}
-                lines={[editedBody?.name ?? '両手の操作で新しい天体を作れます']} />
-              <PanelText position={[-0.15, top - 0.225]} width={0.034} height={0.032} align="center" lines={['色']} />
-              {BODY_COLORS.map((color, i) => <PanelButton key={color} position={[-0.105 + i * 0.05, top - 0.225]}
-                width={0.041} height={0.034} label="" color={color} disabled={!editedBody}
-                active={editedBody?.color.toLowerCase() === color} onPress={() => change({ color })} />)}
-              <PanelText position={[-0.15, top - 0.269]} width={0.034} height={0.032} align="center" lines={['柄']} />
-              {PATTERNS.map((pattern, i) => <PanelButton key={pattern} position={[-0.08 + i * 0.096, top - 0.269]}
+            {!showHelp && tab === 'new' && <>
+              <PanelText position={[0, top - 0.129]} width={0.33} height={0.019} align="center" fontSize={0.012}
+                lines={[editedBody?.name ?? '天体を作るか、一列の天体を選びます']} />
+              <PanelText position={[-0.15, top - 0.228]} width={0.034} height={0.032} align="center" lines={['色']} />
+              <group position={[0, top - 0.228, 0.005]}>
+                <XrColorWheel key={editedBody?.id} color={editedBody?.color ?? '#ffffff'} disabled={!editedBody}
+                  onChange={(color) => change({ color })} />
+              </group>
+              <PanelText position={[-0.15, top - 0.337]} width={0.034} height={0.032} align="center" lines={['柄']} />
+              {PATTERNS.map((pattern, i) => <PanelButton key={pattern} position={[-0.08 + i * 0.096, top - 0.337]}
                 width={0.085} height={0.034} label={PATTERN_LABEL[pattern]} disabled={!editedBody}
                 active={editedBody?.pattern === pattern} onPress={() => change({ pattern })} />)}
-              {selected && <group position={[0, top - 0.215, 0]}>
+              {selected && <group position={[0, top - 0.425, 0]}>
                 <MassSlider key={selected.id} body={selected} disabled={!editedBody} onChange={(mass) => change({ mass })} />
               </group>}
             </>}
-            {options === 'help' && <PanelText position={[0, top - 0.22]} width={0.34} height={0.08} fontSize={0.012} wrap
+            {showHelp && <PanelText position={[0, top - 0.171]} width={0.34} height={0.098} fontSize={0.012} wrap
               lines={['手のひらを上に向けて2秒で編集を開く', 'つまんで距離を調整・両手の枠で大きさを調整', '↶ で直前の編集を取り消す']} />}
+            <PanelButton position={[0, -top + 0.089]} width={0.06} height={0.042} label="ホームに戻る" icon="home"
+              disabled={!onHome} onPress={() => onHome?.()} />
+            <PanelButton position={[0, -top + 0.035]} width={0.324} height={0.046} label="完成" onPress={onFinish} />
           </>
         )}
         </group>
@@ -271,6 +294,7 @@ function Background({ height, centerY }: { height: number; centerY: number }) {
 }
 
 const sliderWidth = 0.27;
+const earthMassFormat = new Intl.NumberFormat('ja-JP', { maximumSignificantDigits: 3 });
 function MassSlider({ body, disabled, onChange }: { body: CelestialBody; disabled: boolean; onChange: (mass: number) => void }) {
   const [preview, setPreview] = useState<number | null>(null);
   const drag = useRef(false);
@@ -279,19 +303,19 @@ function MassSlider({ body, disabled, onChange }: { body: CelestialBody; disable
   const range = Math.log(max / min);
   const mass = preview ?? body.mass;
   const fraction = THREE.MathUtils.clamp(Math.log(mass / min) / range, 0, 1);
-  const unit = body.kind === 'star' ? '太陽' : '地球';
-  const ratio = body.kind === 'star' ? mass : mass / EARTH_MASS;
+  const ratio = earthMassFormat.format(mass / EARTH_MASS);
 
   function read(event: ThreeEvent<PointerEvent | MouseEvent>) {
     const local = event.object.worldToLocal(event.point.clone());
     const amount = THREE.MathUtils.clamp(local.x / sliderWidth + 0.5, 0, 1);
-    return Number((min * Math.exp(amount * range)).toPrecision(3));
+    const earthMasses = (min / EARTH_MASS) * Math.exp(amount * range);
+    return THREE.MathUtils.clamp(Number(earthMasses.toPrecision(3)) * EARTH_MASS, min, max);
   }
 
   return <>
-    <PanelText position={[0, -0.115]} width={0.32} height={0.04} fontSize={0.016} align="center"
-      lines={[disabled ? '重さ' : `重さ　${unit}の${Number(ratio.toPrecision(3))}倍`]} />
-    <group position={[0, -0.166, 0.006]}>
+    <PanelText position={[0, 0.051]} width={0.32} height={0.032} fontSize={0.016} align="center"
+      lines={[disabled ? '重さ（地球の何倍）' : `重さ　地球の${ratio}倍`]} />
+    <group position={[0, 0, 0.006]}>
       <mesh position={[0, 0, -0.001]}>
         <planeGeometry args={[sliderWidth, 0.009]} /><meshBasicMaterial color={disabled ? '#536a86' : '#86caff'} />
       </mesh>

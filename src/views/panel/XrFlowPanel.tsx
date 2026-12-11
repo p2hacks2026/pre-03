@@ -9,10 +9,11 @@ import { usePanelPlacement } from './usePanelPlacement';
 
 export type XrPanelAction = { id?: string; label: string; run: () => void; disabled?: boolean; active?: boolean };
 
-export function XrFlowPanel({ title, lines = [], actions, bodies, children, nameField, adjustAppearance = false }: {
+export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies, children, nameField, adjustAppearance = false }: {
   title: string;
   lines?: string[];
   actions: XrPanelAction[];
+  footerActions?: [XrPanelAction, XrPanelAction];
   side?: boolean;
   bodies?: CelestialBody[];
   children?: ReactNode;
@@ -22,7 +23,10 @@ export function XrFlowPanel({ title, lines = [], actions, bodies, children, name
   const group = usePanelPlacement();
   const { light, toggle } = usePanelAppearance();
   const buttons: XrPanelAction[] = adjustAppearance ? [...actions, { label: light ? '明るい部屋向け' : '暗い部屋向け', run: toggle }] : actions;
-  const rows = Math.ceil(buttons.length / 2);
+  const footerRow = Math.ceil(buttons.length / 2);
+  const rows = footerRow + (footerActions ? 1 : 0);
+  const placedButtons = [...buttons.map((action, index) => ({ action, column: index % 2, row: Math.floor(index / 2) })),
+    ...(footerActions?.map((action, column) => ({ action, column, row: footerRow })) ?? [])];
   const width = 0.53;
   const textRows = lines.reduce((sum, line) => sum + Math.max(1, Math.ceil(Array.from(line).length / 26)), 0);
   const textHeight = textRows ? Math.max(0.045, textRows * 0.027) : 0;
@@ -50,9 +54,9 @@ export function XrFlowPanel({ title, lines = [], actions, bodies, children, name
           <meshBasicMaterial color={body.color} />
         </mesh>
       ))}
-      {buttons.map(({ id, label, run, disabled, active }, index) => (
+      {placedButtons.map(({ action: { id, label, run, disabled, active }, column, row }) => (
         <group key={id ?? label} name={label}>
-          <PanelButton position={[index % 2 ? 0.124 : -0.124, height / 2 - 0.12 - fieldHeight - textHeight - previewHeight - Math.floor(index / 2) * 0.07]}
+          <PanelButton position={[column ? 0.124 : -0.124, height / 2 - 0.12 - fieldHeight - textHeight - previewHeight - row * 0.07]}
             width={0.23} height={0.05} label={label} onPress={run} disabled={disabled} active={active} />
         </group>
       ))}

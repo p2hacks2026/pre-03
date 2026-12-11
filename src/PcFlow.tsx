@@ -35,6 +35,7 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
   const [records, setRecords] = useState<SavedUniverse[]>([]);
   const [libraryError, setLibraryError] = useState('');
   const [dialogError, setDialogError] = useState('');
+  const [updatingRecord, setUpdatingRecord] = useState(false);
   const [dialog, setDialog] = useState<'help' | 'rename' | 'delete' | null>(null);
   const [draftUniverse, setDraftUniverse] = useState<Universe>();
   const [xrUniverse] = useState(() => createDraftUniverse());
@@ -87,20 +88,24 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
     setScreen({ stage: 'workspace', universe, startAt, recordId: record.id });
   }
 
-  function rename(name: string) {
-    if (screen.stage !== 'detail') return;
+  async function rename(name: string) {
+    if (screen.stage !== 'detail' || updatingRecord) return;
+    setUpdatingRecord(true);
     try {
-      universeRepository.rename(screen.record.id, name);
+      await universeRepository.rename(screen.record.id, name);
       goLibrary(screen.record.id);
     } catch (error) { setDialogError(error instanceof Error ? error.message : '名前を変更できませんでした。'); }
+    finally { setUpdatingRecord(false); }
   }
 
-  function remove() {
-    if (screen.stage !== 'detail') return;
+  async function remove() {
+    if (screen.stage !== 'detail' || updatingRecord) return;
+    setUpdatingRecord(true);
     try {
-      universeRepository.remove(screen.record.id);
+      await universeRepository.remove(screen.record.id);
       goLibrary();
     } catch (error) { setDialogError(error instanceof Error ? error.message : '削除できませんでした。'); }
+    finally { setUpdatingRecord(false); }
   }
 
   if (screen.stage === 'bang') return <BigBang onComplete={finishBigBang} onSkip={finishBigBang} />;
@@ -184,15 +189,15 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
         {screen.stage === 'library' || screen.stage === 'detail' ? <p>保存した宇宙は、詳細から再生・編集できます。</p> :
           <p>「つくる」で新しい宇宙を作り、「みる」で保存した宇宙を開きます。</p>}
       </UsageHelp>}
-      {screen.stage === 'detail' && dialog === 'rename' && <PcDialog title="宇宙の名前を変更" onClose={() => show(null)}>
+      {screen.stage === 'detail' && dialog === 'rename' && <PcDialog title="宇宙の名前を変更" onClose={() => { if (!updatingRecord) show(null); }}>
         {dialogError && <p role="alert">{dialogError}</p>}
-        <GalaxyNameForm initialName={screen.record.name} action="変更" onConfirm={rename} onCancel={() => show(null)} />
+        <GalaxyNameForm initialName={screen.record.name} action="変更" busy={updatingRecord} onConfirm={rename} onCancel={() => show(null)} />
       </PcDialog>}
-      {screen.stage === 'detail' && dialog === 'delete' && <PcDialog title="宇宙を削除しますか？" onClose={() => show(null)}>
+      {screen.stage === 'detail' && dialog === 'delete' && <PcDialog title="宇宙を削除しますか？" onClose={() => { if (!updatingRecord) show(null); }}>
         <p>「{screen.record.name}」を保存一覧から削除します。</p>
         {dialogError && <p role="alert">{dialogError}</p>}
-        <div className="pc-flow-actions"><button type="button" onClick={() => show(null)}>キャンセル</button>
-          <button type="button" onClick={remove}>削除</button></div>
+        <div className="pc-flow-actions"><button type="button" disabled={updatingRecord} onClick={() => show(null)}>キャンセル</button>
+          <button type="button" disabled={updatingRecord} onClick={() => void remove()}>削除</button></div>
       </PcDialog>}
     </main>
   );

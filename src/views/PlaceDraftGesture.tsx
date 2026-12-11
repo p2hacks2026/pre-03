@@ -1,5 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef, type RefObject } from 'react';
+import type { BodyModelId } from '../bodyModels';
 import * as THREE from 'three';
 import {
   CARRY_FLOAT_METERS,
@@ -38,6 +39,7 @@ type Props = {
   onPlace: (distance: number) => void;
   /** 浮かべている下書きを見せる大きさの倍率。握るとき、手の幅に合わせてここを書き換える（DraftBody が読む） */
   draftScale: RefObject<number>;
+  onModelError: (model: BodyModelId) => void;
 };
 
 /**
@@ -49,7 +51,7 @@ type Phase = 'idle' | 'clasping' | 'holding' | 'pointing' | 'releasing';
 /** 両手とも見えない時間がこれより長くなったら、取り消して元の場所に戻す */
 const CANCEL_LOST_SECONDS = 2;
 
-export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange, onPlace, draftScale }: Props) {
+export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange, onPlace, draftScale, onModelError }: Props) {
   const anchor = useRef<THREE.Group>(null);
   const glow = useRef<THREE.Group>(null);
   const carried = useRef<THREE.Group>(null);
@@ -234,7 +236,7 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
       </group>
       {/* 指先の天体 */}
       <group ref={carried} visible={false}>
-        <group ref={carriedSpin}>{draft && <DraftLook body={draft.body} />}</group>
+        <group ref={carriedSpin}>{draft && <DraftLook body={draft.body} onModelError={onModelError} />}</group>
       </group>
       {/* 一列のどこに入るか */}
       <mesh ref={landing} visible={false}>

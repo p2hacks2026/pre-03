@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { GalaxyNameForm } from './GalaxyNameForm';
 import { PcDialog } from './PcDialog';
 import type { Universe } from './types';
 import { UsageHelp } from './UsageNotice';
@@ -20,7 +19,6 @@ type Props = {
   session: PcSession;
   stage: PcStage;
   universe: Universe;
-  onName: (name: string) => void;
   onPlay: () => void;
   onEdit: () => void;
   onRestoreSaved: (universe: Universe) => void;
@@ -30,7 +28,7 @@ type Props = {
   rewindTrigger?: number;
 };
 
-type Dialog = { kind: 'help' | 'name' | 'rewind' | 'save' | 'new-save' | 'save-copy' | 'saved' } |
+type Dialog = { kind: 'help' | 'rewind' | 'save' | 'new-save' | 'saved' } |
   { kind: 'exit'; destination: 'back' | 'home' };
 
 const helpText: Record<PcStage, string> = {
@@ -43,7 +41,6 @@ export function PcSessionControls({
   session,
   stage,
   universe,
-  onName,
   onPlay,
   onEdit,
   onRestoreSaved,
@@ -80,9 +77,9 @@ export function PcSessionControls({
     else leave(destination);
   }
 
-  function saveSettings(name: string, overwrite = false) {
+  function saveSettings(overwrite = false) {
     setError('');
-    void save(universe, name, overwrite ? savedId : undefined, (next) => {
+    void save(universe, overwrite ? savedId : undefined, (next) => {
       setSavedId(next.id);
       setSavedUniverse(next);
       onRestoreSaved(next);
@@ -94,7 +91,7 @@ export function PcSessionControls({
     if (savedId) show({ kind: 'save' });
     else {
       show({ kind: 'new-save' });
-      saveSettings(universe.name);
+      saveSettings();
     }
   }
 
@@ -111,9 +108,6 @@ export function PcSessionControls({
     const saveStatus = saving && <p role="status">宇宙を保存しています…</p>;
     switch (dialog.kind) {
       case 'help': return <UsageHelp onClose={close}><p>{helpText[stage]}</p></UsageHelp>;
-      case 'name': return <PcDialog title="宇宙に名前をつける" onClose={close}>
-        <GalaxyNameForm action="決定" onCancel={close} onConfirm={(name) => { onName(name); onPlay(); close(); }} />
-      </PcDialog>;
       case 'rewind': return <PcDialog title="編集に戻りますか？" onClose={close}>
         <p>再生を止め、天体を初期配置に戻します。天体の設定は引き継ぎます。</p>{confirm('編集に戻る', () => { onEdit(); close(); })}
       </PcDialog>;
@@ -124,17 +118,13 @@ export function PcSessionControls({
         {saveStatus || errorMessage}
         <div className="pc-flow-actions">
           <button type="button" disabled={saving} onClick={close}>キャンセル</button>
-          <button type="button" disabled={saving} onClick={() => show({ kind: 'save-copy' })}>別名保存</button>
-          <button type="button" disabled={saving} className="primary" onClick={() => saveSettings(universe.name, true)}>上書き保存</button>
+          <button type="button" disabled={saving} onClick={() => saveSettings()}>新規保存</button>
+          <button type="button" disabled={saving} className="primary" onClick={() => saveSettings(true)}>上書き保存</button>
         </div>
       </PcDialog>;
       case 'new-save': return <PcDialog title="宇宙を保存" onClose={close}>
         {saveStatus || errorMessage}
-        {!saving && confirm('再試行', () => saveSettings(universe.name))}
-      </PcDialog>;
-      case 'save-copy': return <PcDialog title="別名で保存" onClose={close}>
-        {saveStatus || errorMessage}
-        <GalaxyNameForm initialName={universe.name} action="保存" busy={saving} onCancel={close} onConfirm={saveSettings} />
+        {!saving && confirm('再試行', () => saveSettings())}
       </PcDialog>;
       case 'saved': return <PcDialog title="保存しました" onClose={close}>
         <p>「{universe.name}」をこのブラウザに保存しました。</p>
@@ -153,7 +143,7 @@ export function PcSessionControls({
         <button type="button" onClick={() => requestLeave('back')}>戻る</button>
         <button type="button" onClick={() => requestLeave('home')}>ホーム</button>
         <button type="button" aria-label="操作説明" onClick={() => show({ kind: 'help' })}>？</button>
-        {stage === 'edit' && <button type="button" className="primary" onClick={() => universe.name ? onPlay() : show({ kind: 'name' })}>完成</button>}
+        {stage === 'edit' && <button type="button" className="primary" onClick={onPlay}>完成</button>}
         {stage === 'play' && <>
           {!hideRewind && <button type="button" onClick={() => show({ kind: 'rewind' })}>編集に戻る</button>}
           <button type="button" className="primary" onClick={saveUniverse}>保存</button>
