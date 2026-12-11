@@ -7,13 +7,14 @@ import { PanelButton, PanelText } from './PanelParts';
 
 export type XrPanelAction = { id?: string; label: string; run: () => void; disabled?: boolean; active?: boolean };
 
-export function XrFlowPanel({ title, lines = [], actions, side = false, bodies, children }: {
+export function XrFlowPanel({ title, lines = [], actions, side = false, bodies, children, nameField }: {
   title: string;
   lines?: string[];
   actions: XrPanelAction[];
   side?: boolean;
   bodies?: CelestialBody[];
   children?: ReactNode;
+  nameField?: { value: string; onPress?: () => void };
 }) {
   const group = useRef<Group>(null);
   const anchored = useRef(false);
@@ -23,7 +24,9 @@ export function XrFlowPanel({ title, lines = [], actions, side = false, bodies, 
   const width = 0.58;
   const textHeight = lines.length ? Math.max(0.045, lines.length * 0.027) : 0;
   const previewHeight = bodies?.length ? 0.065 : 0;
-  const height = 0.12 + textHeight + previewHeight + rows * 0.07;
+  const fieldHeight = nameField ? 0.065 : 0;
+  const height = 0.12 + fieldHeight + textHeight + previewHeight + rows * 0.07;
+  const fieldY = height / 2 - 0.085;
 
   useFrame(({ gl, camera }) => {
     const panel = group.current;
@@ -50,7 +53,13 @@ export function XrFlowPanel({ title, lines = [], actions, side = false, bodies, 
         <meshBasicMaterial color="#131c31" transparent opacity={0.95} />
       </mesh>
       <PanelText position={[0, height / 2 - 0.04]} width={width - 0.04} height={0.055} lines={[title]} align="center" fontSize={0.024} />
-      {textHeight > 0 && <PanelText position={[0, height / 2 - 0.08 - textHeight / 2]} width={width - 0.04}
+      {nameField && <group name="名前を入力">
+        {nameField.onPress ? <PanelButton position={[0, fieldY]} width={width - 0.05} height={0.05} fontSize={0.019}
+          label={nameField.value} onPress={nameField.onPress} active /> :
+          <PanelText position={[0, fieldY]} width={width - 0.05} height={0.05} fontSize={0.019}
+            lines={[nameField.value]} align="center" background="#2b3550" />}
+      </group>}
+      {textHeight > 0 && <PanelText position={[0, height / 2 - 0.08 - fieldHeight - textHeight / 2]} width={width - 0.04}
         height={textHeight} lines={lines} align="center" fontSize={0.017} />}
       {children}
       {bodies?.slice(0, 6).map((body, index) => (
@@ -61,7 +70,7 @@ export function XrFlowPanel({ title, lines = [], actions, side = false, bodies, 
       ))}
       {actions.map(({ id, label, run, disabled, active }, index) => (
         <group key={id ?? label} name={label}>
-          <PanelButton position={[index % 2 ? 0.137 : -0.137, height / 2 - 0.12 - textHeight - previewHeight - Math.floor(index / 2) * 0.07]}
+          <PanelButton position={[index % 2 ? 0.137 : -0.137, height / 2 - 0.12 - fieldHeight - textHeight - previewHeight - Math.floor(index / 2) * 0.07]}
             width={0.25} height={0.05} label={label} onPress={run} disabled={disabled} active={active} />
         </group>
       ))}

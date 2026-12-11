@@ -699,6 +699,10 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                       disabled={disabled}
                       maxLength={16}
                       onChange={(e) => handleUpdateBody(body.id, { name: e.target.value })}
+                      onBlur={(e) => {
+                        const name = e.target.value.trim() || (isPrimary ? '主星' : body.kind === 'star' ? '恒星' : '惑星');
+                        if (name !== body.name) handleUpdateBody(body.id, { name });
+                      }}
                     />
                   </label>
 
