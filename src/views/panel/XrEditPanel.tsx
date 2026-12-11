@@ -100,8 +100,9 @@ export function XrEditPanel({
   const choosingPrimary = !!onConfirmPrimary;
   const showFooter = Boolean(playbackControls && !choosingPrimary && !onChooseKind);
   const hintsRowHeight = playbackControls?.onHints ? 0.045 : 0;
-  const footerHeight = showFooter ? 0.135 + hintsRowHeight : 0;
-  const editorHeight = (onChooseKind ? 0.17 : choosingPrimary ? 0.49 : showHelp ? 0.317 : tab === 'new' ? 0.553 + PATTERN_EXTRA : tab === 'preset' ? 0.401 : 0.221) + footerHeight;
+  const saveRowHeight = 0.055;
+  const footerHeight = showFooter ? 0.135 + hintsRowHeight + saveRowHeight : 0;
+  const editorHeight = (onChooseKind ? 0.125 : choosingPrimary ? 0.49 : showHelp ? 0.317 : tab === 'new' ? 0.553 + PATTERN_EXTRA : tab === 'preset' ? 0.401 : 0.221) + footerHeight;
   const top = editorHeight / 2;
   const panel = usePanelPlacement(editing ? palm : null, editorHeight, editing && besideDraft ? {
     group: besideDraft.group,
@@ -168,9 +169,9 @@ export function XrEditPanel({
   if (editing ? !editorOpen : !showPlayback) return null;
   if (onChooseKind) return <group ref={panel} name="xr-editor-panel">
     <Background height={editorHeight} centerY={0} />
-    <PanelText position={[0, 0.043]} width={0.33} height={0.031} lines={['天体の種類を選ぶ']} align="center" />
+    <PanelText position={[0, 0.033]} width={0.33} height={0.031} lines={['天体の種類を選ぶ']} align="center" />
     {(['star', 'planet'] as const).map((kind, index) => (
-      <PanelButton key={kind} position={[index ? 0.082 : -0.082, -0.003]} width={0.153}
+      <PanelButton key={kind} position={[index ? 0.082 : -0.082, -0.019]} width={0.153}
         label={kind === 'star' ? '恒星' : '惑星'} disabled={kind === 'star' ? !canChooseStar : !canChoosePlanet}
         onPress={() => {
           setShowHelp(false);
@@ -178,9 +179,6 @@ export function XrEditPanel({
           onChooseKind(kind);
         }} />
     ))}
-    <PanelButton position={[-0.125, -0.052]} width={0.066} height={0.03} label="↶" disabled={!canUndo} onPress={onUndo} />
-    <PanelButton position={[-0.045, -0.052]} width={0.052} height={0.03} label="ホームに戻る" icon="home"
-      disabled={!onHome} onPress={() => onHome?.()} />
   </group>;
 
   return (
@@ -287,9 +285,9 @@ export function XrEditPanel({
             <group name="一手戻る">
               <PanelButton position={[-0.143, top - 0.037]} width={0.046} label="↶" disabled={!canUndo} onPress={onUndo} />
             </group>
-            {!showFooter && <group name="ヘルプ">
+            <group name="操作説明">
               <PanelButton position={[0.143, top - 0.037]} width={0.046} label="？" active={showHelp} onPress={() => setShowHelp((open) => !open)} />
-            </group>}
+            </group>
             {onConfirmPrimary ? <PrimaryChoices top={top} body={editedBody} showHelp={showHelp} onConfirm={onConfirmPrimary}
               onChoose={(body) => change({ name: body.name, color: body.color, radius: body.radius,
                 mass: body.mass, pattern: body.pattern, model: body.model })} />
@@ -337,15 +335,15 @@ export function XrEditPanel({
             </>}
             {!showFooter && <PanelButton position={[0, -top + 0.029]} width={0.06} height={0.042} label="ホームに戻る" icon="home"
               disabled={!onHome} onPress={() => onHome?.()} />}
-            {showFooter && playbackControls && <><group position={[0, hintsRowHeight, 0]}>
-              <group position={[0, -top + 0.088, 0]}>
+            {showFooter && playbackControls && <>
+              <group position={[0, -top + 0.088 + hintsRowHeight + saveRowHeight, 0]}>
                 <XrPlaybackSpeed scale={playbackControls.timeScale} onChange={playbackControls.onTimeScaleChange} trackWidth={0.27} />
               </group>
-              <PanelButton position={[-0.137, -top + 0.026]} width={0.055} label="ホームに戻る" icon="home" onPress={() => onHome?.()} />
-              <PanelButton position={[-0.047, -top + 0.026]} width={0.105} label="保存" onPress={playbackControls.onSave} />
-              <PanelButton position={[0.102, -top + 0.026]} width={0.15} label="操作説明" active={showHelp} onPress={() => setShowHelp((open) => !open)} />
-            </group>
-              {playbackControls.onHints && <PanelButton position={[0, -top + 0.024]} width={0.25} label="調整のヒント" onPress={playbackControls.onHints} />}
+              <PanelButton position={[-0.137, -top + 0.026 + hintsRowHeight + saveRowHeight]} width={0.055}
+                label="ホームに戻る" icon="home" onPress={() => onHome?.()} />
+              {playbackControls.onHints && <PanelButton position={[0, -top + 0.024 + saveRowHeight]} width={0.25} label="調整のヒント" onPress={playbackControls.onHints} />}
+              <PanelButton position={[0, -top + 0.035]} width={0.324} height={0.056} label="保存"
+                color="#164a94" onPress={playbackControls.onSave} />
             </>}
           </>
         )}
