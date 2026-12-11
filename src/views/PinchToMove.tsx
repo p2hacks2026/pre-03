@@ -21,6 +21,7 @@ import { placeOnOrbit } from './placeOnOrbit';
 
 type Props = {
   universe: Universe;
+  enabled?: boolean;
   hands: Hands;
   simRef: RefObject<SimulationState>;
   /** 編集中：一列の並びを保ったまま距離を変える。false（再生中）は水平面のどこへでも動かせる */
@@ -63,12 +64,13 @@ const APPLY_INTERVAL = 0.1;
 /** 表示を書き換える間隔（秒） */
 const LABEL_INTERVAL = 0.2;
 
-export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceChange, handLock, universeHeight }: Props) {
+export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceChange, handLock, universeHeight, enabled = true }: Props) {
   // 宇宙の置き場所（親の group）。手の位置（部屋の中の位置）を宇宙の中の位置に直すのに使う
   const anchor = useRef<THREE.Group>(null);
   const grabMarker = useRef<THREE.Mesh>(null);
   const hoverMarker = useRef<THREE.Mesh>(null);
   const grab = useRef<Grab | null>(null);
+  const waitForRelease = useRef(false);
   const local = useRef(new THREE.Vector3());
   const label = useMemo(() => createLabel(), []);
   const labelTimer = useRef(0);
@@ -98,6 +100,28 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
   useFrame((_, delta) => {
     const bodies = simRef.current.bodies;
     const primary = bodies[0];
+    const anyPinch = hands.left.pinching || hands.right.pinching;
+    if (!enabled) {
+      const held = grab.current;
+      const body = held && bodies.find((item) => item.id === held.id && item.alive);
+      if (held && body && primary && body !== primary) {
+        // ダイアログを開いた時点までの設定だけを残し、つかんでいるだけの移動は確定しない。
+        body.position = keepOnLine && held.appliedDistance !== undefined
+          ? [primary.position[0] + held.appliedDistance, primary.position[1], primary.position[2]]
+          : [...held.startPosition];
+        body.velocity = [...held.startVelocity];
+      }
+      grab.current = null;
+      waitForRelease.current = anyPinch;
+      if (handLock.current === 'move') handLock.current = null;
+      simRef.current.heldIds = [];
+      if (grabMarker.current) grabMarker.current.visible = false;
+      if (hoverMarker.current) hoverMarker.current.visible = false;
+      label.mesh.visible = false;
+      return;
+    }
+    if (!anyPinch) waitForRelease.current = false;
+    label.mesh.visible = true;
     const reach = fromMeters(GRAB_REACH_METERS);
 
     // 手ごとに、一番近い惑星（または主星）を調べる（表示と、つかむ判定に使う）
@@ -108,7 +132,7 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
     }
 
     // つまんでいる手が惑星の近くにあれば、つかむ（ほかの操作が手を使っている間はつかまない）
-    if (!grab.current && !handLock.current) {
+    if (!grab.current && !handLock.current && !waitForRelease.current) {
       for (const side of SIDES) {
         const n = nearest[side];
         const body = n ? bodies.find((b) => b.id === n.id) : undefined;

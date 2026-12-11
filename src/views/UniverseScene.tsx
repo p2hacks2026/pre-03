@@ -1,4 +1,5 @@
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
+import { isXRInputSourceState } from '@react-three/xr';
 import { useRef, useState, type RefObject } from 'react';
 import type { Group } from 'three';
 import type { BodyModelId } from '../bodyModels';
@@ -7,6 +8,7 @@ import { stepSimulation, type SimulationState } from '../physics/simulation';
 import { Body } from '../scene/Body';
 import { Explosion } from '../scene/Explosion';
 import type { SimEvent, Universe } from '../types';
+import { bodyEditPosition, type BodyEditPlacement } from './DraftBody';
 
 // 再生の状態（simRef・playing）は App が持つので、モードを切り替えても消えない。
 
@@ -16,11 +18,13 @@ type Props = {
   playing: boolean;
   timeScale?: number;
   onEvents?: (events: SimEvent[]) => void;
+  onSelectBody?: (id: string, placement: BodyEditPlacement) => void;
   onModelError: (model: BodyModelId) => void;
 };
 
-export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEvents, onModelError }: Props) {
+export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEvents, onModelError, onSelectBody }: Props) {
   const bodyGroups = useRef<Record<string, Group | null>>({});
+  const camera = useThree((state) => state.camera);
   const nextExplosionId = useRef(0);
   const lastElapsed = useRef(simRef.current.elapsedTime);
   const [explosions, setExplosions] = useState<{ id: number; position: SimEvent['position'] }[]>([]);
@@ -70,6 +74,22 @@ export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEven
           body={body}
           ref={(group) => void (bodyGroups.current[body.id] = group)}
           onModelError={onModelError}
+          onClick={onSelectBody && ((event) => {
+            // XRのつまみとコントローラーは同じclickを発生させる。手の選択はPokeToSelectに任せる。
+            const source = 'pointerState' in event ? event.pointerState : undefined;
+            const native = event.nativeEvent;
+            const canSelect = isXRInputSourceState(source)
+              ? source.type === 'controller'
+              : native instanceof MouseEvent && (!('pointerType' in native) || native.pointerType === 'mouse');
+            if (!canSelect) return;
+            const group = bodyGroups.current[body.id];
+            if (!group?.parent || !group.visible || event.delta > 4) return;
+            event.stopPropagation();
+            onSelectBody(body.id, {
+              from: [group.position.x, group.position.y, group.position.z],
+              position: bodyEditPosition(group.parent, camera),
+            });
+          })}
         />
       ))}
     </>
