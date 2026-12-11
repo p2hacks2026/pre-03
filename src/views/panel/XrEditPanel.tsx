@@ -319,9 +319,9 @@ function MassSlider({ body, disabled, onChange }: { body: CelestialBody; disable
       <mesh position={[0, 0, -0.001]}>
         <planeGeometry args={[sliderWidth, 0.009]} /><meshBasicMaterial color={disabled ? '#536a86' : '#86caff'} />
       </mesh>
-      <mesh position={[(fraction - 0.5) * sliderWidth, 0, 0]}>
-        <circleGeometry args={[0.014, 18]} /><meshBasicMaterial color={disabled ? '#536a86' : '#fff1a6'} />
-      </mesh>
+      {!disabled && <mesh position={[(fraction - 0.5) * sliderWidth, 0, 0]}>
+        <circleGeometry args={[0.014, 18]} /><meshBasicMaterial color="#fff1a6" />
+      </mesh>}
       {!disabled && <mesh name="重さスライド" position={[0, 0, 0.002]}
         onPointerDown={(e) => { e.stopPropagation(); drag.current = true; handledClick.current = false; setPreview(read(e)); }}
         onPointerMove={(e) => { if (drag.current) setPreview(read(e)); }}

@@ -17,7 +17,8 @@ export function PalmToEdit({ hands, handLock, enabled, onOpen, onIdle }: {
   hands: Hands;
   handLock: RefObject<HandLockOwner | null>;
   enabled: boolean;
-  onOpen: (palm: RoomPoint) => void;
+  /** 手のひらの場所と、どちらの手か（光線で切る操作 CutToDelete は、もう片方の手だけで使う。③） */
+  onOpen: (palm: RoomPoint, side: Handedness) => void;
   onIdle: () => void;
 }) {
   const hold = useRef<{ side?: Handedness; seconds: number; opened: boolean }>({ seconds: 0, opened: false });
@@ -43,7 +44,7 @@ export function PalmToEdit({ hands, handLock, enabled, onOpen, onIdle }: {
     const palm = hands[side].palmCenter;
     if (current.seconds >= holdSeconds && palm) {
       current.opened = true;
-      onOpen({ ...palm });
+      onOpen({ ...palm }, side);
     }
   });
   return null;

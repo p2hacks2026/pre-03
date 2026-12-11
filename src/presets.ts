@@ -20,23 +20,33 @@ function modelPreset(
   return { body: { ...settings, id: model, model, name, kind, distance: 1, speedRatio: 1 }, feature };
 }
 
+// 水星・金星・地球〜木星・土星・海王星は、PC と Quest の両方の候補（bodyPresets・planetPresets）で同じものを使う。
+// 水星の本当の質量は地球の0.055倍だが、惑星の質量の下限（MASS_RANGE）に合わせる（PC で追加したときと同じ値にする）
+const mercury = modelPreset('mercury', { color: '#a29c91', radius: 0.024, mass: 0.1 * EARTH_MASS, pattern: 'none' }, '太陽にいちばん近い、クレーターだらけの小さな惑星です。');
+const venus = modelPreset('venus', { color: '#e5bd77', radius: 0.047, mass: 0.815 * EARTH_MASS, pattern: 'none' }, '厚い雲に覆われた、地球とほぼ同じ大きさの惑星です。');
 const earthToJupiter = [
   { body: earth, feature: '表面の多くが海に覆われた青い岩石惑星です。' },
-  { body: mars, feature: '表面の酸化鉄で赤く見える岩石惑星です。' },
-  { body: jupiter, feature: '太陽系で最も大きな惑星。雲の縞模様が特徴です。' },
+  modelPreset('mars', mars, '表面の酸化鉄で赤く見える岩石惑星です。'),
+  modelPreset('jupiter', jupiter, '太陽系で最も大きな惑星。雲の縞模様が特徴です。'),
 ];
 const saturn = modelPreset('saturn', { color: '#e6c88a', radius: 0.09, mass: 95.2 * EARTH_MASS, pattern: 'stripe' }, '氷や岩の粒からなる大きな環を持つガス惑星です。');
 const neptune = modelPreset('neptune', { color: '#3b66e2', radius: 0.06, mass: 17.1 * EARTH_MASS, pattern: 'spot' }, '太陽系のいちばん外側を回る氷惑星です。');
 
 export const bodyPresets: readonly BodyPreset[] = [
-  { body: sun, feature: '太陽系の中心にある恒星。自ら光を放ちます。' },
+  modelPreset('sun', sun, '太陽系の中心にある恒星。自ら光を放ちます。'),
+  mercury,
+  venus,
   ...earthToJupiter,
   saturn,
   neptune,
   modelPreset('antares', { color: '#ff6b6b', radius: 0.22, mass: 10, pattern: 'none' }, 'さそり座で赤く輝く赤色超巨星です。'),
   modelPreset('rigel', { color: '#a8c9ff', radius: 0.2, mass: 10, pattern: 'none' }, 'オリオン座で青白く輝く超巨星です。'),
   modelPreset('polaris', { color: '#fff2cf', radius: 0.17, mass: 5, pattern: 'none' }, '北の空の目印になる恒星です。'),
+  modelPreset('sirius', { color: '#cfe0ff', radius: 0.17, mass: 2, pattern: 'none' }, '夜空でいちばん明るく見える、青白い恒星です。'),
+  modelPreset('betelgeuse', { color: '#ff8a4c', radius: 0.24, mass: 10, pattern: 'none' }, 'オリオン座の肩で赤く輝く赤色超巨星です。'),
+  modelPreset('vega', { color: '#e3ecff', radius: 0.17, mass: 2, pattern: 'none' }, 'こと座の白い一等星。織姫星とも呼ばれます。'),
   // 準惑星の質量は編集範囲の下限に合わせる。
+  modelPreset('ceres', { color: '#a7a29a', radius: 0.03, mass: 0.1 * EARTH_MASS, pattern: 'none' }, '火星と木星の間の小惑星帯にある準惑星です。'),
   modelPreset('pluto', { color: '#c5a78b', radius: 0.03, mass: 0.1 * EARTH_MASS, pattern: 'none' }, '表面にハート形の明るい地形がある準惑星です。'),
   modelPreset('eris', { color: '#c7c6bf', radius: 0.03, mass: 0.1 * EARTH_MASS, pattern: 'none' }, '太陽から遠く離れた軌道を回る準惑星です。'),
   modelPreset('haumea', { color: '#bfc4cc', radius: 0.03, mass: 0.1 * EARTH_MASS, pattern: 'none' }, '自転が速く、細長い形をした準惑星です。'),
@@ -44,8 +54,8 @@ export const bodyPresets: readonly BodyPreset[] = [
 ];
 
 export const planetPresets: readonly BodyPreset[] = [
-  { body: { ...earth, id: 'mercury', name: '水星', color: '#a29c91', radius: 0.024, mass: 0.1 * EARTH_MASS }, feature: '太陽に最も近い惑星です。' },
-  { body: { ...earth, id: 'venus', name: '金星', color: '#e5bd77', radius: 0.047, mass: 0.815 * EARTH_MASS }, feature: '厚い雲に覆われています。' },
+  mercury,
+  venus,
   ...earthToJupiter,
   saturn,
   { body: { ...earth, id: 'uranus', name: '天王星', color: '#8ed5d9', radius: 0.07, mass: 14.5 * EARTH_MASS }, feature: '自転軸が大きく傾いています。' },

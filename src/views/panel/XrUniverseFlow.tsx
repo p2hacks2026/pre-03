@@ -28,6 +28,8 @@ type Props = {
   onFinishEditing: () => void;
   onCancelName: () => void;
   onEdit: () => void;
+  /** 「編集に戻りますか？」を取り消したとき（手のひらで開こうとした場所を忘れる。③） */
+  onRewindCancel?: () => void;
   onPlayingChange: (playing: boolean) => void;
   onTimeScaleChange: (timeScale: TimeScale) => void;
   onSaved: (universe: Universe) => void;
@@ -225,9 +227,10 @@ export function XrUniverseFlow(props: Props) {
   const mode = { label: 'モード選択', run: () => go('mode') };
   const help = { label: '操作説明', run: () => show('help') };
   const notices = error ? [shortName(error, 29)] : [];
-  const panel = (title: string, actions: XrPanelAction[], lines?: string[], bodies?: Universe['bodies']) =>
+  const panel = (title: string, actions: XrPanelAction[], lines?: string[], bodies?: Universe['bodies'],
+    footerActions?: [XrPanelAction, XrPanelAction]) =>
     <XrFlowPanel key={dialog ?? stage} title={title} actions={actions} lines={lines} bodies={bodies}
-      adjustAppearance={stage === 'workspace' && !dialog} />;
+      adjustAppearance={stage === 'workspace' && !dialog} footerActions={footerActions} />;
 
   if (naming || dialog === 'copy' || dialog === 'rename') {
     const request: BrowserNameRequest = {
@@ -276,7 +279,7 @@ export function XrUniverseFlow(props: Props) {
       side ? '指でボタンを押すと天体を編集できます。' : '「つくる」で新規作成、「みる」で保存一覧へ。',
       ...usageNoticeLines,
     ]);
-    case 'rewind': return panel('編集に戻りますか？', [cancel, { label: '編集に戻る', run: () => { props.onEdit(); show(null); } }], ['再生を止め、天体を初期配置に戻します。']);
+    case 'rewind': return panel('編集に戻りますか？', [{ ...cancel, run: () => { props.onRewindCancel?.(); show(null); } }, { label: '編集に戻る', run: () => { props.onEdit(); show(null); } }], ['再生を止め、天体を初期配置に戻します。']);
     case 'save': return panel('保存方法を選ぶ', [cancel, { label: '上書き保存', run: () => saveWithNotice(true) }, { label: '別名保存', run: () => show('copy') }], notices);
     case 'new-save': return panel('宇宙を保存', [cancel, { label: '再試行', run: () => saveWithNotice() }], notices);
     case 'saved': return panel('保存しました', [
@@ -294,10 +297,9 @@ export function XrUniverseFlow(props: Props) {
       { label: 'つくる', run: beginCreate }, { label: 'みる', run: library }, help, { label: 'ARを終了', run: props.onExitAr },
     ]);
     case 'bang': return <XrFlowPanel key="bang" title="ビッグバン" actions={[mode, { label: 'スキップ', run: () => go('primary') }]}><XrBangLight /></XrFlowPanel>;
-    case 'primary': return panel('主星を選ぶ', [
-      ...stars.map((preset) => ({ label: preset.body.name, run: () => setPrimary(preset), active: preset === primary })),
-      mode, { label: '主星にする', run: () => confirmPrimary(primary) },
-    ], [primary.feature], [primary.body]);
+    case 'primary': return panel('主星を選ぶ',
+      stars.map((preset) => ({ label: preset.body.name, run: () => setPrimary(preset), active: preset === primary })),
+      [primary.feature], [primary.body], [mode, { label: '主星にする', run: () => confirmPrimary(primary) }]);
     case 'place': return panel('恒星を配置する', [
       { label: '戻る', run: () => { props.onPreview(null); go('primary'); } }, { label: '配置を決定', run: openNewWorkspace },
     ], ['主星の仮位置を確認してください。']);

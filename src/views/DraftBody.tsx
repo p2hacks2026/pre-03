@@ -1,13 +1,15 @@
 import { useFrame } from '@react-three/fiber';
-import { useRef } from 'react';
+import { useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import type { BodyModelId } from '../bodyModels';
 import { RADIUS_RANGE } from '../core/bodyEdits';
+import type { Hands } from '../input/hands';
 import { Body } from '../scene/Body';
 import type { CelestialBody, Vec3 } from '../types';
+import { useSwipeSpin } from './swipeSpin';
 
 // 両手で作ったばかりの天体（下書き）。編集の間は宇宙の一列には入れず、目の前に浮かべておく（#56）。
-// できた場所（両手の間）から、編集しやすい場所（目の前の少し先）へすっと動かし、ゆっくり回す。
+// できた場所（両手の間）から、編集しやすい場所（目の前の少し先）へすっと動かし、ゆっくり回す。指でなでると、その勢いで回る（useSwipeSpin）。
 
 /** 見せる半径（m）の範囲。本当の大きさのままだと小さすぎ、大きくするとパネルや顔にかぶるので、この範囲に収める */
 export const DRAFT_VIEW_RADIUS = { min: 0.03, max: 0.1 } as const;
@@ -16,7 +18,7 @@ export const DRAFT_VIEW_RADIUS = { min: 0.03, max: 0.1 } as const;
 const MOVE_SECONDS = 0.6;
 
 /** 1秒に回る角度（ラジアン） */
-const SPIN_SPEED = 0.6;
+export const DRAFT_SPIN_SPEED = 0.6;
 
 /** 天体の大きさ（距離の単位）を、見せる半径（m）に直す。大きさの範囲の中での割合を、見せる範囲に当てはめる */
 export function draftViewRadius(radius: number): number {
@@ -48,14 +50,19 @@ export type BodyEditPlacement = {
 type Props = BodyEditPlacement & {
   body: CelestialBody;
   onModelError: (model: BodyModelId) => void;
+  /** 見せる大きさの倍率（両手で握るとき、手の幅に合わせて小さくする。PlaceDraftGesture が書く）。ないときは 1 */
+  scaleRef?: RefObject<number>;
+  /** 手の状態（指でなでて回すため）。ないときは、ゆっくり回すだけ */
+  hands?: Hands;
 };
 
-export function DraftBody({ body, from, position, onModelError }: Props) {
+export function DraftBody({ body, from, position, onModelError, scaleRef, hands }: Props) {
   const mover = useRef<THREE.Group>(null);
   const spin = useRef<THREE.Group>(null);
   const elapsed = useRef(0);
   const start = useRef(new THREE.Vector3());
   const end = useRef(new THREE.Vector3());
+  useSwipeSpin(spin, () => draftViewRadius(body.radius) * (scaleRef?.current ?? 1), hands ?? null, DRAFT_SPIN_SPEED);
 
   useFrame((_, delta) => {
     elapsed.current += delta;
@@ -64,21 +71,32 @@ export function DraftBody({ body, from, position, onModelError }: Props) {
     start.current.set(...from);
     end.current.set(...position);
     mover.current?.position.lerpVectors(start.current, end.current, eased);
-    if (spin.current) spin.current.rotation.y += delta * SPIN_SPEED;
+    spin.current?.scale.setScalar(scaleRef?.current ?? 1);
   });
-
-  const radius = draftViewRadius(body.radius);
 
   return (
     <group ref={mover} position={from} name="天体の編集プレビュー">
       <group ref={spin}>
-        <Body body={body} previewRadius={radius} onModelError={onModelError} />
-        {/* 編集中の印（白い網） */}
-        <mesh scale={1.2}>
-          <sphereGeometry args={[radius, 16, 12]} />
-          <meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.35} />
-        </mesh>
+        <DraftLook body={body} onModelError={onModelError} />
       </group>
     </group>
+  );
+}
+
+/** 下書きの天体の見た目（見せる大きさの球と、編集中の印の白い網）。指先に移したとき（PlaceDraftGesture）も同じものを使う */
+export function DraftLook({ body, onModelError = () => {} }: {
+  body: CelestialBody;
+  onModelError?: (model: BodyModelId) => void;
+}) {
+  const radius = draftViewRadius(body.radius);
+  return (
+    <>
+      <Body body={body} previewRadius={radius} onModelError={onModelError} />
+      {/* 編集中の印（白い網） */}
+      <mesh scale={1.2}>
+        <sphereGeometry args={[radius, 16, 12]} />
+        <meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.35} />
+      </mesh>
+    </>
   );
 }
