@@ -290,12 +290,8 @@ export function XrUniverseFlow(props: Props) {
       ...(detail.id === sampleUniverse.id ? [] : [{ label: '名前変更', run: () => show('rename') }, { label: '削除', run: () => show('delete') }]),
       { label: '保存一覧', run: library }, help,
     ], [`天体 ${detail.bodies.length}個・主星 ${detail.bodies[0]?.name ?? ''}`], detail.bodies);
-    case 'workspace': if (editing) {
-      // まっさらな宇宙：最初の天体（主星）の作り方を出しておく。作ると消える
-      return props.editableBodies.length === 0 ? panel('まっさらな宇宙', [{ label: 'モード選択', run: () => leaveWorkspace('home') }, help],
-        ['両手を合わせて開くと、主星ができます。', '手のひらを上に向けると、主星を選べます。']) : null;
-    }
-    return panel(shortName(universe.name || '宇宙をつくる', 20), [
+    // 編集中はパネルを出さない（ビッグバンのあとのまっさらな宇宙にも、説明は挟まない）
+    case 'workspace': return editing ? null : panel(shortName(universe.name || '宇宙をつくる', 20), [
       { label: playing ? '一時停止' : '再生', run: () => props.onPlayingChange(!playing) },
       ...TIME_SCALES.map((scale) => ({
         label: `×${scale}`,
