@@ -10,6 +10,7 @@ type Props = {
   /** 左右の手の状態。ここで毎フレーム書き換え、ほかの手の操作（つまむ #43 など）も同じものを読む */
   hands: Hands;
   playing: boolean;
+  preview?: boolean;
   enabled?: boolean;
   onPlayingChange: (playing: boolean) => void;
   /** ほかの手の操作（両手で作る #67・つまんで動かす #43・L字で大きさを変える）が使っている間は、パー・グーで再生・一時停止しない */
@@ -22,7 +23,7 @@ const SIDE_LABEL: Record<Handedness, string> = { left: '左手', right: '右手'
 /** 表示を書き換える間隔（秒）。毎フレーム書き換えると重いので間引く */
 const LABEL_INTERVAL = 0.2;
 
-export function HandControls({ hands, playing, enabled = true, onPlayingChange, handLock }: Props) {
+export function HandControls({ hands, playing, preview = false, enabled = true, onPlayingChange, handLock }: Props) {
   const lastGesture = useRef<Record<Handedness, HandGesture>>({ left: 'none', right: 'none' });
   const label = useMemo(() => createLabel(), []);
   const labelTimer = useRef(0);
@@ -62,7 +63,9 @@ export function HandControls({ hands, playing, enabled = true, onPlayingChange, 
     if (labelTimer.current >= LABEL_INTERVAL) {
       labelTimer.current = 0;
       label.draw([
-        playingRef.current ? '▶ 再生中（グーで一時停止）' : '❚❚ 一時停止中（パーで再生）',
+        playingRef.current
+          ? (preview ? '▶ 試し再生中（グーで一時停止）' : '▶ 再生中（グーで一時停止）')
+          : (preview ? '❚❚ 編集中（パーで試し再生）' : '❚❚ 一時停止中（パーで再生）'),
         SIDES.map((s) => `${SIDE_LABEL[s]}：${hands[s].visible ? GESTURE_LABEL[hands[s].gesture] : '見えない'}`).join('　'),
       ]);
     }

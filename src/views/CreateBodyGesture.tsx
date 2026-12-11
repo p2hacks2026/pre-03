@@ -13,7 +13,7 @@ import {
   PALMS_FACING,
   PALMS_TOGETHER_METERS,
 } from '../config';
-import type { HandLockOwner, Hands, RoomPoint } from '../input/hands';
+import type { Handedness, HandLockOwner, Hands, RoomPoint } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
 import type { CelestialBody, Universe, Vec3 } from '../types';
 import { bodyEditPosition } from './DraftBody';
@@ -41,7 +41,7 @@ type Props = {
    * 天体ができたときに呼ぶ（位置はどれも宇宙の置き場所の中の位置、m）。
    * from：できた場所（両手の間）。view：編集しやすい場所（目の前の少し先）
    */
-  onCreate: (body: CelestialBody, from: Vec3, view: Vec3) => void;
+  onCreate: (body: CelestialBody, from: Vec3, view: Vec3, editorHand?: { palm: RoomPoint; side: Handedness }) => void;
 };
 
 /** releasing：置いたあと、つまんだ指を離すのを待っている（離すまでに新しくつかんでしまわないように） */
@@ -150,7 +150,9 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
         const room = (spread - CLASP_HAND_THICKNESS_METERS) / 2 - HAND_BODY_GAP_METERS;
         radiusMeters.current = clamp(room, MIN_RADIUS_METERS, MAX_RADIUS_METERS);
         if (pinchStarted && spread > CREATE_MIN_SPREAD_METERS) {
-          message.current = { text: place(), seconds: MESSAGE_SECONDS };
+          const side = right.pinching ? 'left' : 'right';
+          const palm = hands[side].palmCenter;
+          message.current = { text: place(palm ? { palm: { ...palm }, side } : undefined), seconds: MESSAGE_SECONDS };
           reset();
           phase.current = 'releasing';
         }
@@ -199,7 +201,7 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
   const planetCount = () => universe.bodies.filter((b) => b.kind === 'planet').length;
 
   /** 今の場所・大きさで天体を置く。表示する文を返す */
-  const place = (): string => {
+  const place = (editorHand?: { palm: RoomPoint; side: Handedness }): string => {
     const primary = simRef.current.bodies[0];
     const primaryBody = universe.bodies[0];
     if (!primary || !primaryBody) return '主星がないので置けません';
@@ -222,7 +224,7 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
       speedRatio: 1,
     };
     const from: Vec3 = [p.x, p.y, p.z];
-    onCreate(body, from, anchor.current ? bodyEditPosition(anchor.current, camera) : from);
+    onCreate(body, from, anchor.current ? bodyEditPosition(anchor.current, camera) : from, editorHand);
     return `${body.name}ができました`;
   };
 
