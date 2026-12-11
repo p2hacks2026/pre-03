@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { BIG_BANG_DURATION_MS } from '../../config';
-import { canAddBody } from '../../core/bodyEdits';
 import { bodyPresets, createPresetBody, type BodyPreset } from '../../presets';
 import { sampleUniverse } from '../../sample';
 import type { Universe } from '../../types';
@@ -9,7 +8,7 @@ import { XrBangLight, XrFlowPanel, type XrPanelAction } from './XrFlowPanel';
 import { type BrowserNameRequest, XrNamePanel } from './XrNamePanel';
 
 type Stage = 'mode' | 'bang' | 'primary' | 'place' | 'library' | 'detail' | 'workspace';
-type Dialog = 'help' | 'preset' | 'name' | 'rewind' | 'save' | 'new-save' | 'saved' | 'copy' | 'rename' | 'delete' | 'exit-back' | 'exit-home';
+type Dialog = 'help' | 'name' | 'rewind' | 'save' | 'new-save' | 'saved' | 'copy' | 'rename' | 'delete' | 'exit-back' | 'exit-home';
 
 type Props = {
   session: XRSession | undefined;
@@ -21,7 +20,6 @@ type Props = {
   onLoad: (universe: Universe, editing: boolean) => void;
   onComplete: (name?: string) => void;
   onEdit: () => void;
-  onAddPreset: (preset: BodyPreset) => void;
   onPlayingChange: (playing: boolean) => void;
   onSaved: (universe: Universe) => void;
   onLeave: () => void;
@@ -29,6 +27,7 @@ type Props = {
   onBrowserInput: (request: BrowserNameRequest) => Promise<boolean>;
   /** ヒント側など外部から「編集に戻る」確認ダイアログを開くためのトリガー値 */
   rewindTrigger?: number;
+  editorRequest?: { action: 'complete' | 'home' };
 };
 
 const stars = bodyPresets.filter(({ body }) => body.kind === 'star');
@@ -49,7 +48,6 @@ export function XrUniverseFlow(props: Props) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [error, setError] = useState('');
   const [primary, setPrimary] = useState(stars[0]);
-  const [preset, setPreset] = useState<BodyPreset>();
   const [records, setRecords] = useState<SavedUniverse[]>([]);
   const [page, setPage] = useState(0);
   const [detail, setDetail] = useState<SavedUniverse | Universe>(sampleUniverse);
@@ -57,6 +55,17 @@ export function XrUniverseFlow(props: Props) {
   const [savedId, setSavedId] = useState<string>();
   const [baseline, setBaseline] = useState<Universe | null>(null);
   const handledRewindTrigger = useRef(rewindTrigger);
+  const handledEditorRequest = useRef<Props['editorRequest']>(undefined);
+
+  useEffect(() => {
+    const request = props.editorRequest;
+    if (!request || handledEditorRequest.current === request) return;
+    handledEditorRequest.current = request;
+    if (stage !== 'workspace') return;
+    if (request.action === 'home') requestLeave('home');
+    else if (universe.name) complete();
+    else show('name');
+  }, [props.editorRequest, stage, universe]);
 
   useEffect(() => {
     if (rewindTrigger === handledRewindTrigger.current) return;
@@ -204,15 +213,6 @@ export function XrUniverseFlow(props: Props) {
     case 'help': return panel('操作説明', [{ label: '閉じる', run: cancel.run }], side ?
       ['指でボタンを押します。', '天体の調整は既存の3D編集パネルで行えます。'] : ['「つくる」で新規作成、「みる」で保存一覧へ進みます。']);
     case 'rewind': return panel('編集に戻りますか？', [cancel, { label: '編集に戻る', run: () => { props.onEdit(); show(null); } }], ['再生を止め、天体を初期配置に戻します。']);
-    case 'preset': return panel('既存の天体を追加', [
-      ...bodyPresets.map((option) => ({ label: option.body.name, run: () => setPreset(option),
-        active: option === preset, disabled: !canAddBody(props.editableBodies, option.body.kind) })),
-      cancel, { label: 'この天体を追加', disabled: !preset || !canAddBody(props.editableBodies, preset.body.kind), run: () => {
-        if (!preset) return;
-        props.onAddPreset(preset);
-        show(null);
-      } },
-    ], preset ? [preset.feature] : [], preset ? [preset.body] : []);
     case 'save': return panel('保存方法を選ぶ', [cancel, { label: '上書き保存', run: () => setError(save(universe.name, true) ?? '') }, { label: '別名保存', run: () => show('copy') }], notices);
     case 'new-save': return panel('宇宙を保存', [cancel, { label: '再試行', run: () => setError(save(universe.name) ?? '') }], notices);
     case 'saved': return panel('保存しました', [
@@ -253,10 +253,7 @@ export function XrUniverseFlow(props: Props) {
       ...(detail.id === sampleUniverse.id ? [] : [{ label: '名前変更', run: () => show('rename') }, { label: '削除', run: () => show('delete') }]),
       { label: '保存一覧', run: library }, help,
     ], [`天体 ${detail.bodies.length}個・主星 ${detail.bodies[0]?.name ?? ''}`], detail.bodies);
-    case 'workspace': return panel(shortName(universe.name || '宇宙をつくる', 20), [
-      ...(editing ? [{ label: '既存の天体を追加',
-        disabled: !canAddBody(props.editableBodies, 'star') && !canAddBody(props.editableBodies, 'planet'),
-        run: () => { setPreset(undefined); show('preset'); } }] : []),
+    case 'workspace': return editing ? null : panel(shortName(universe.name || '宇宙をつくる', 20), [
       ...(editing || !universe.name ? [{ label: '完成', run: () => {
         if (universe.name) complete();
         else { props.onPlayingChange(false); show('name'); }
