@@ -643,7 +643,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setUniverse(createDraftUniverse());
   }
 
-  async function useBrowserName(request: BrowserNameRequest) {
+  /** ARを終えて、ブラウザーの画面で宇宙名を入力する。フックではない普通の関数（#95） */
+  async function openBrowserNameInput(request: BrowserNameRequest) {
     if (!(await endAr())) return false;
     setBrowserName(request);
     return true;
@@ -691,7 +692,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       {helpOpen && <UsageHelp onClose={() => setHelpOpen(false)}>
         <p>{mode === 'xr' ? '「ARをはじめる」を押すと、空間内に操作パネルが表示されます。' :
           mode === 'pseudo-ar' ? '画面中央の照準で恒星を配置できます。' :
-          'クリックで恒星を配置し、ドラッグで見回せます。'}</p>
+          'クリックで恒星を配置し、ドラッグで回転・スクロールで拡大縮小できます。'}</p>
       </UsageHelp>}
       {mode === 'xr' && (
         <section className="ar-preparation" aria-labelledby="ar-preparation-title">
@@ -987,7 +988,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               onRewindCancel={() => { pendingPalm.current = null; }}
               onPlayingChange={changePlaying}
               onTimeScaleChange={setTimeScale}
-              onBrowserInput={useBrowserName} />}
+              onBrowserInput={openBrowserNameInput} />}
           </XR>
           </PanelAppearanceProvider>
         </Canvas>

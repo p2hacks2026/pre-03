@@ -1,35 +1,16 @@
-import { type CSSProperties, useEffect } from 'react';
-import { BIG_BANG_DURATION_MS } from './config';
+import { useEffect, useRef } from 'react';
+import { playBigBang } from './bigBangVideo';
 
 export function BigBang({ onComplete }: { onComplete: () => void }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
-    const timeout = window.setTimeout(onComplete, BIG_BANG_DURATION_MS);
-    return () => window.clearTimeout(timeout);
+    if (videoRef.current) return playBigBang(videoRef.current, onComplete);
   }, [onComplete]);
 
   return (
     <main className="big-bang">
-      <div
-        className="big-bang-effects"
-        style={{ animationDuration: `${BIG_BANG_DURATION_MS}ms` }}
-        aria-hidden="true"
-      >
-        <div className="big-bang-light" />
-        <div className="big-bang-ring" />
-        {bigBangSparks.map(({ angle, distance }) => (
-          <span
-            key={angle}
-            className="big-bang-spark"
-            style={{ '--angle': `${angle}deg`, '--distance': `${distance}vmax` } as CSSProperties}
-          />
-        ))}
-      </div>
+      <video ref={videoRef} className="big-bang-video" muted playsInline aria-hidden="true" />
       <p role="status">宇宙が広がっています</p>
     </main>
   );
 }
-
-const bigBangSparks = Array.from({ length: 24 }, (_, index) => ({
-  angle: index * 15,
-  distance: 19 + ((index * 11) % 29),
-}));

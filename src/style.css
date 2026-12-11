@@ -50,55 +50,28 @@ h1 {
 }
 
 .big-bang {
-  position: relative;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  isolation: isolate;
   max-width: none;
   overflow: hidden;
-  background: #080c18;
+  background: #000;
 }
 
-.big-bang-effects {
+.big-bang-video {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   pointer-events: none;
 }
 
-.big-bang-light {
-  position: absolute;
-  width: 115vmax;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(circle, #fff 0%, #b9f5ff 5%, #568afe 17%, #794dda 34%, transparent 68%);
-  animation: expand-light ease-out both;
-  animation-duration: inherit;
-}
-
-.big-bang-ring {
-  position: absolute;
-  width: 92vmax;
-  aspect-ratio: 1;
-  border: 2px solid #c2cbff;
-  border-radius: 50%;
-  box-shadow: 0 0 1.6rem #8265ff, inset 0 0 1rem #6088ff;
-  animation: expand-ring ease-out both;
-  animation-duration: inherit;
-}
-
-.big-bang-spark {
-  position: absolute;
-  width: clamp(0.6rem, 2vmin, 1.4rem);
-  height: 2px;
-  border-radius: 50%;
-  color: #7edbff;
-  background: currentColor;
-  box-shadow: 0 0 0.45rem currentColor;
-  animation: scatter-spark cubic-bezier(0.15, 0.65, 0.25, 1) both;
-  animation-duration: inherit;
-}
-
-.big-bang-spark:nth-of-type(3n) {
-  color: #e6abff;
+@media (max-aspect-ratio: 1/1) {
+  .big-bang-video {
+    object-fit: contain;
+  }
 }
 
 .big-bang [role="status"] {
@@ -109,36 +82,6 @@ h1 {
   clip-path: inset(50%);
 }
 
-@keyframes expand-light {
-  0% { transform: scale(0.01); opacity: 0.65; }
-  18% { opacity: 1; }
-  100% { transform: scale(1); opacity: 0; }
-}
-
-@keyframes expand-ring {
-  0% { transform: scale(0.02); opacity: 0; }
-  14% { opacity: 0.9; }
-  100% { transform: scale(1); opacity: 0; }
-}
-
-@keyframes scatter-spark {
-  0% { transform: rotate(var(--angle)) translateX(0) scaleX(0.2); opacity: 0; }
-  20% { opacity: 1; }
-  100% { transform: rotate(var(--angle)) translateX(var(--distance)) scaleX(0.7); opacity: 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .big-bang-light {
-    animation-name: none;
-    transform: scale(0.4);
-    opacity: 0.3;
-  }
-
-  .big-bang-ring,
-  .big-bang-spark {
-    display: none;
-  }
-}
 
 p {
   color: #bdc9e2;
