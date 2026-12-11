@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
-import { GESTURE_LABEL, loseHand, updateHand, type HandGesture, type Handedness, type HandLockOwner, type Hands } from '../input/hands';
+import { GESTURE_LABEL, missHand, updateHand, type HandGesture, type Handedness, type HandLockOwner, type Hands } from '../input/hands';
 import { palmFacesUp } from './PalmToEdit';
 
 // No.42（#45）パーで再生・グーで一時停止。Quest のモード（xr）のときだけ置く。
@@ -24,10 +24,16 @@ const SIDE_LABEL: Record<Handedness, string> = { left: '左手', right: '右手'
 /** 表示を書き換える間隔（秒）。毎フレーム書き換えると重いので間引く */
 const LABEL_INTERVAL = 0.2;
 
+/** 両手ともこの秒数より長く見えないと、手を映すための案内を出す */
+const HANDS_UNSEEN_HINT_SECONDS = 3;
+/** 板は2行しか入らないので、案内を出すときは2行とも置き換える */
+const HANDS_UNSEEN_HINT = ['手が見えません', 'コントローラーを置き、手を胸の前へ'];
+
 export function HandControls({ hands, playing, preview = false, enabled = true, onPlayingChange, handLock }: Props) {
   const lastGesture = useRef<Record<Handedness, HandGesture>>({ left: 'none', right: 'none' });
   const label = useMemo(() => createLabel(), []);
   const labelTimer = useRef(0);
+  const unseenSeconds = useRef(0);
   const playingRef = useRef(playing);
   playingRef.current = playing;
 
@@ -46,7 +52,11 @@ export function HandControls({ hands, playing, preview = false, enabled = true, 
         seen[side] = true;
       }
     }
-    for (const side of SIDES) if (!seen[side]) loseHand(hands[side]);
+    // Quest が手を一瞬だけ見失ったとき（inputSources から手が消えたとき）も、少しの間は直前の状態を使う
+    for (const side of SIDES) if (!seen[side]) missHand(hands[side], delta);
+
+    // 両手とも見えない時間（長く続いたら、手を映すための案内を出す）
+    unseenSeconds.current = SIDES.some((side) => hands[side].visible) ? 0 : unseenSeconds.current + delta;
 
     // 形が変わった瞬間だけ反応する（パーにし続けても何度も呼ばない）
     for (const side of SIDES) {
@@ -64,7 +74,7 @@ export function HandControls({ hands, playing, preview = false, enabled = true, 
     labelTimer.current += delta;
     if (labelTimer.current >= LABEL_INTERVAL) {
       labelTimer.current = 0;
-      label.draw([
+      label.draw(unseenSeconds.current > HANDS_UNSEEN_HINT_SECONDS ? HANDS_UNSEEN_HINT : [
         playingRef.current
           ? `▶ ${preview ? '試し再生中' : '再生中'}（グーで一時停止）`
           : preview ? '❚❚ 編集中（パーで試し再生）' : '❚❚ 一時停止中（パーで再生）',

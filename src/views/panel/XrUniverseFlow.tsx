@@ -61,7 +61,7 @@ export function XrUniverseFlow(props: Props) {
   const [page, setPage] = useState(0);
   const [detail, setDetail] = useState<SavedUniverse | Universe>(sampleUniverse);
   const [savedId, setSavedId] = useState<string>();
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [savedNoticeId, setSavedNoticeId] = useState<string>();
   const [baseline, setBaseline] = useState<Universe | null>(null);
   const [removing, setRemoving] = useState(false);
   const { saving, save } = useUniverseSave();
@@ -97,7 +97,7 @@ export function XrUniverseFlow(props: Props) {
 
   function show(next: Dialog | null) {
     setError('');
-    setSavedNotice(false);
+    setSavedNoticeId(undefined);
     setDialog(next);
     if (!next && props.editorRequest) props.onEditorRequestDone();
   }
@@ -159,7 +159,7 @@ export function XrUniverseFlow(props: Props) {
       setBaseline(next);
       props.onSaved(next);
       show(null);
-      setSavedNotice(true);
+      setSavedNoticeId(next.id);
     }).then((failure) => { if (failure) setError(failure); });
   }
 
@@ -255,7 +255,7 @@ export function XrUniverseFlow(props: Props) {
       { label: '保存', run: saveUniverse },
       { ...home, run: () => requestLeave() },
       help,
-    ]} lines={[...(savedNotice && baseline === universe ? ['保存しました'] : []), ...props.hints.slice(0, 1)]}>
+    ]} lines={[...(savedNoticeId === universe.id && baseline === universe ? ['保存しました'] : []), ...props.hints.slice(0, 1)]}>
       <XrPlaybackSpeed scale={timeScale} onChange={props.onTimeScaleChange} />
     </XrFlowPanel>;
   }

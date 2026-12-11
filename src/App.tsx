@@ -885,7 +885,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                   {/* 両手で握って、右人差し指に載せ、左手でつまんで置く（ダイアログを出している間などは止める） */}
                   <PlaceDraftGesture
                     hands={hands}
-                    simRef={simRef}
+                    simRef={sceneSimRef}
                     handLock={handLock}
                     draft={canEditWithHands && activeDraft ? { body: activeDraft.body, position: activeDraft.position } : null}
                     onModelError={handleModelError}
@@ -897,7 +897,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                   <FingerTouchContext.Provider value={hands}>
                   <XrEditPanel
                     universe={editUniverse}
-                    simRef={simRef}
+                    simRef={sceneSimRef}
                     editing={editing}
                     palm={xrGesturesEnabled ? xrEditorPalm : null}
                     besideDraft={besideDraft}
