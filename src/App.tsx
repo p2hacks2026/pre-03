@@ -25,6 +25,7 @@ import { PinchToMove } from './views/PinchToMove';
 import { getArStarPosition, needsOrientationPermission, requestOrientation, useCameraFeed } from './views/pseudoAr';
 import { UniverseScene } from './views/UniverseScene';
 import { XrEditPanel } from './views/panel/XrEditPanel';
+import { PanelAppearanceProvider } from './views/panel/PanelAppearance';
 import type { BrowserNameRequest } from './views/panel/XrNamePanel';
 import { XrUniverseFlow } from './views/panel/XrUniverseFlow';
 import { detectDevice, modeSupportOf, onXrDeviceChange, pickInitialMode, type DeviceInfo, type ModeSupport, type ViewMode } from './views/viewMode';
@@ -489,6 +490,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
           }}
           fallback={<p>3D表示にはWebGL対応のブラウザが必要です。</p>}
         >
+          <PanelAppearanceProvider>
           <XR store={xrStore}>
             <ModeView
               mode={mode}
@@ -508,6 +510,8 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
                     universe={editUniverse}
                     simRef={simRef}
                     editing={editing}
+                    playing={playing}
+                    alongsideNavigation={inXrFlow}
                     selectedId={selectedId}
                     onSelect={setSelectedId}
                     onEditingChange={changeEditing}
@@ -562,6 +566,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
               onEdit={() => changeEditing(true)} onPlayingChange={changePlaying} onExitAr={() => void endAr()}
               onBrowserInput={useBrowserName} />}
           </XR>
+          </PanelAppearanceProvider>
         </Canvas>
         {mode === 'pseudo-ar' && !starPosition && (
           <button type="button" className="crosshair" aria-label="画面中央の照準の先に恒星を置く" onClick={placeWithArCrosshair}>

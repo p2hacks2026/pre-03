@@ -187,7 +187,8 @@ export function XrUniverseFlow(props: Props) {
   const help = { label: '操作説明', run: () => show('help') };
   const notices = error ? [shortName(error, 29)] : [];
   const panel = (title: string, actions: XrPanelAction[], lines?: string[], bodies?: Universe['bodies']) =>
-    <XrFlowPanel key={dialog ?? stage} title={title} actions={actions} lines={lines} bodies={bodies} side={side} />;
+    <XrFlowPanel key={dialog ?? stage} title={title} actions={actions} lines={lines} bodies={bodies}
+      adjustAppearance={stage === 'workspace' && !dialog} />;
 
   if (dialog === 'name' || dialog === 'copy' || dialog === 'rename') {
     const request: BrowserNameRequest = {

@@ -1,4 +1,4 @@
-import { useFrame, useThree } from '@react-three/fiber';
+import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import { EARTH_MASS, toMeters } from '../../config';
@@ -7,17 +7,20 @@ import { calcOrbitalPeriod } from '../../physics/orbit';
 import type { SimulationState } from '../../physics/simulation';
 import type { BodyPattern, CelestialBody, Universe, Vec3 } from '../../types';
 import { PanelButton, PanelText } from './PanelParts';
+import { PanelBackdrop } from './PanelAppearance';
+import { usePanelPlacement } from './usePanelPlacement';
 
 // No.51（#56）Quest の中で天体を作る・編集する3Dパネル。Quest のモード（xr）のときだけ、宇宙の左に置く。
 // 天体の選択・特徴の表示・追加と削除・色・柄・重さ・距離の変更・？ヘルプ。
 // 大きさはパネルではなく、両手のL字の枠で変える（FrameToResize）。
 // 編集の間は再生を止めて、天体を一列に並べる（App が受け持つ）。速さの変更は再生中の操作（#44 弾く）で行う。
-// 両手で作ったばかりの天体（下書き）があるときは、パネルをその左隣に、自分の方へ向けて出す。
 
 type Props = {
   universe: Universe;
   simRef: RefObject<SimulationState>;
   editing: boolean;
+  playing: boolean;
+  alongsideNavigation: boolean;
   /** 選んでいる天体（両手で天体を作ったときは、その天体が選ばれた状態で開く） */
   selectedId: string | null;
   onSelect: (id: string | null) => void;
@@ -34,16 +37,6 @@ type Props = {
   /** ヒントから「編集に戻る」を押したときの処理（#32） */
   onReturnToEdit?: () => void;
 };
-
-/** パネルの置き場所（宇宙の主星から見て左手前、少しこちらを向ける） */
-const PANEL_POSITION: [number, number, number] = [-0.5, 0.05, 0.15];
-const PANEL_ROTATION_Y = 0.4;
-
-/**
-- 下書きの中心から、パネルの中心までの横の距離（m）。
-- パネルの幅の半分（0.185）＋ 下書きの見せる半径の最大（0.1）と白い網（×1.2）＋ すき間 で、大きくしてもかぶらないようにする
- */
-const PANEL_BESIDE_DRAFT = 0.37;
 
 /** ボタン1回で変える量 */
 const MASS_STEP = 2;
@@ -68,6 +61,8 @@ export function XrEditPanel({
   universe,
   simRef,
   editing,
+  playing,
+  alongsideNavigation,
   selectedId,
   onSelect: setSelectedId,
   onEditingChange,
@@ -80,9 +75,7 @@ export function XrEditPanel({
   const [showHelp, setShowHelp] = useState(false);
   const [hintIndex, setHintIndex] = useState(0);
   const marker = useRef<THREE.Mesh>(null);
-  const panel = useRef<THREE.Group>(null);
-  const placedFor = useRef<string | null | undefined>(undefined);
-  const camera = useThree((s) => s.camera);
+  const panel = usePanelPlacement(editing ? 'left-fixed' : alongsideNavigation ? 'front-left' : 'front');
 
   useEffect(() => {
     if (hints.length === 0) {
@@ -96,9 +89,8 @@ export function XrEditPanel({
   const index = Math.max(0, bodies.findIndex((b) => b.id === selectedId));
   const selected = bodies[index];
 
-  // 選んでいる天体に白い網をかぶせる（編集の間だけ）。パネルの置き場所も決める
+  // 選んでいる天体に白い網をかぶせる（編集の間だけ）。
   useFrame(() => {
-    placePanel();
     const m = marker.current;
     if (!m) return;
     const sim = selected && simRef.current.bodies.find((b) => b.id === selected.id);
@@ -108,29 +100,6 @@ export function XrEditPanel({
       m.scale.setScalar(toMeters(selected.radius) * 1.6);
     }
   });
-
-  /** 下書きがあれば左隣に、自分の方へ向けて置く（下書きが変わったときだけ決め直す。押している間に動かないように） */
-  const placePanel = () => {
-    const g = panel.current;
-    if (!g || !g.parent) return;
-    const key = draft ? `${draft.id}:${draft.position.join(',')}` : null;
-    if (key === placedFor.current) return;
-    placedFor.current = key;
-    if (!draft) {
-      g.position.set(...PANEL_POSITION);
-      g.rotation.set(0, PANEL_ROTATION_Y, 0);
-      return;
-    }
-    const eye = g.parent.worldToLocal(camera.getWorldPosition(new THREE.Vector3()));
-    const [x, y, z] = draft.position;
-    const toEye = Math.atan2(eye.x - x, eye.z - z); // 下書きから自分の方への向き
-    // 自分から見て右向きは (cos, 0, -sin)。その反対（左）にずらす
-    const px = x - Math.cos(toEye) * PANEL_BESIDE_DRAFT;
-    const pz = z + Math.sin(toEye) * PANEL_BESIDE_DRAFT;
-    g.position.set(px, y + 0.02, pz);
-    // パネルそのものを自分の方へ向ける
-    g.rotation.set(0, Math.atan2(eye.x - px, eye.z - pz), 0);
-  };
 
   const isDraft = !!draft && selected?.id === draft.id;
 
@@ -172,8 +141,8 @@ export function XrEditPanel({
         <meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.7} />
       </mesh>
 
-      {/* 置き場所は placePanel で決める（props で渡すと、描き直すたびに戻ってしまうため） */}
-      <group ref={panel}>
+      <group ref={panel} name="xr-editor-panel">
+        <group position={[0, editing ? 0.02 : currentHint ? -0.11 : -0.15, 0]}>
         {!editing ? (
           currentHint ? (
             hasMultipleHints ? (
@@ -210,8 +179,8 @@ export function XrEditPanel({
           ) : (
             <>
               <Background height={0.12} centerY={0.15} />
-              <PanelText position={[0, 0.18]} width={0.32} height={0.04} lines={['再生中']} align="center" fontSize={0.02} />
-              <PanelButton position={[0, 0.125]} width={0.3} label="■ 止めて編集する" onPress={() => onEditingChange(true)} />
+                <PanelText position={[0, 0.18]} width={0.32} height={0.04} lines={[playing ? '▶ 再生中' : '■ 停止中']} align="center" fontSize={0.02} />
+                <PanelButton position={[0, 0.125]} width={0.3} label="編集に戻る" onPress={() => onEditingChange(true)} />
             </>
           )
         ) : (
@@ -221,7 +190,7 @@ export function XrEditPanel({
             <PanelButton position={[0.14, 0.2]} width={0.04} label="？" active={showHelp} onPress={() => setShowHelp((s) => !s)} />
 
             {showHelp ? (
-              <PanelText position={[0, 0]} width={0.34} height={0.34} lines={HELP_LINES} fontSize={0.014} />
+              <PanelText position={[0, 0]} width={0.34} height={0.34} lines={HELP_LINES} fontSize={0.013} wrap />
             ) : (
               selected && (
                 <>
@@ -289,21 +258,17 @@ export function XrEditPanel({
               )
             )}
 
-            <PanelButton position={[0, -0.22]} width={0.32} height={0.045} label="▶ 再生" color="#2f7a46" onPress={() => onEditingChange(false)} />
+            <PanelButton position={[0, -0.22]} width={0.32} height={0.045} label="▶ 再生" onPress={() => onEditingChange(false)} />
           </>
         )}
+        </group>
       </group>
     </>
   );
 }
 
 function Background({ height, centerY }: { height: number; centerY: number }) {
-  return (
-    <mesh position={[0, centerY, 0]}>
-      <planeGeometry args={[0.37, height]} />
-      <meshBasicMaterial color="#0b1020" transparent opacity={0.85} />
-    </mesh>
-  );
+  return <PanelBackdrop width={0.37} height={height} centerY={centerY} />;
 }
 
 type StepperProps = { x: number; y: number; label: string; disabled?: boolean; onMinus: () => void; onPlus: () => void };
