@@ -105,6 +105,7 @@ export function DialToSpeed({ hands, handLock, editing, timeScale, onTimeScaleCh
 
     // 表示：ひねっている間、手の上に今の速さを出す
     labelTimer.current += delta;
+    if (!side.current) label.mesh.visible = false; // 離したら、すぐ消す
     if (labelTimer.current >= LABEL_INTERVAL) {
       labelTimer.current = 0;
       const point = side.current ? hands[side.current].pinchPoint : null;

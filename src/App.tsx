@@ -571,7 +571,16 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     return bodies[1];
   }, [bodies, selectedId]);
 
+  /** 下書き・手で置く操作・手のひらで開く途中の状態を忘れる（宇宙を開き直す・離れる・保存して完成したとき） */
+  function forgetHandDraftState() {
+    beforeDraft.current = null;
+    pendingPalm.current = null;
+    setDraftInHand(false);
+    setPanelSide(null);
+  }
+
   function loadXrWorkspace(next: Universe, forEditing: boolean) {
+    forgetHandDraftState();
     setXrEditorPalm(null);
     setXrEditorRequest(undefined);
     editHistory.current = [];
@@ -592,6 +601,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   }
 
   function leaveXrWorkspace() {
+    forgetHandDraftState();
     setXrEditorPalm(null);
     setXrEditorRequest(undefined);
     editHistory.current = [];
@@ -615,6 +625,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
 
   function completeXrUniverse(name?: string, saved?: Universe) {
     if (saved) {
+      forgetHandDraftState();
       setUniverse(saved);
       setDraft(null);
       setXrEditorPalm(null);

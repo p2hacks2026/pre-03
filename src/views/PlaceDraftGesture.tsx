@@ -122,8 +122,9 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
         reset();
       }
     } else {
-      // 手の中にある：右手の人差し指を立てると出てきて、左手でつまむと置く
-      lostSeconds.current = left.visible || right.visible ? 0 : lostSeconds.current + delta;
+      // 手の中にある：右手の人差し指を立てると出てきて、左手でつまむと置く。
+      // 天体を載せている右手を見失ったまま続いたら取り消す（左手が見えていても。待っている間に左手は外れやすいので、右手で決める）
+      lostSeconds.current = right.visible ? 0 : lostSeconds.current + delta;
       if (lostSeconds.current > CANCEL_LOST_SECONDS) {
         reset(); // 手を下ろした：取り消して元の場所に戻す
       } else if (right.visible && right.indexTip) {

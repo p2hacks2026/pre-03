@@ -135,7 +135,10 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
       const other = hands[otherSide(side.current)];
       const otherPinchStarted = other.pinching && !otherWasPinching.current;
       otherWasPinching.current = other.pinching;
-      if (otherPinchStarted) {
+      if (!universe.bodies.some((body) => body.id === t.id)) {
+        // 大きさを変えている天体が消えた（パネルや光線で消した）：何も書き換えずに終える
+        release();
+      } else if (otherPinchStarted) {
         // もう片方の手でつまんだら、今の大きさで決める
         apply(t.id, radius.current);
         release();

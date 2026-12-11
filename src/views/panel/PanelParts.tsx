@@ -198,6 +198,11 @@ export function PanelButton({
     const mesh = plane.current;
     if (!hands || !mesh || !shownInWorld(mesh)) {
       shown.current = false;
+      // 隠れたら、指を近づけたときの明るさも消す（次に出たとき残らないように）
+      if (fingerHover.current) {
+        fingerHover.current = false;
+        setHover(false);
+      }
       return;
     }
     // 出たばかりのボタンは、指先がいったん正面で離れてから押せる（手の上にパネルが出たとき、そのまま押してしまわないように）
@@ -218,6 +223,9 @@ export function PanelButton({
       const inside = Math.abs(p.x) <= width / 2 + TOUCH_MARGIN && Math.abs(p.y) <= height / 2 + TOUCH_MARGIN;
       const inFront = Math.abs(p.x) <= width / 2 + TOUCH_ARM_MARGIN && Math.abs(p.y) <= height / 2 + TOUCH_ARM_MARGIN;
       if (!inFront || p.z < -TOUCH_RELEASE_DEPTH) {
+        armed.current[side] = false;
+      } else if (disabled && p.z <= TOUCH_RELEASE_DEPTH) {
+        // 押せないボタンに触れた：押せるようになっても、そのまま押さない（一度正面で離れてから）
         armed.current[side] = false;
       } else if (p.z > TOUCH_RELEASE_DEPTH) {
         armed.current[side] = true;

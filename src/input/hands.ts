@@ -180,6 +180,7 @@ export function updateHand(state: HandState, hand: XRHand, frame: XRFrame, space
   } else {
     state.palmCenter = null;
     state.palmNormal = null;
+    state.palmForward = null;
   }
 
   // パー・グー（4本の指のまっすぐ度）
