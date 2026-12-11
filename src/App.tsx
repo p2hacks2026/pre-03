@@ -866,7 +866,9 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     ? selectBodyForEdit : undefined}
                 />
               )}
-              {showWorkspace && <OffscreenAlert simRef={simRef} overlayRef={offscreenAlertRef} />}
+              {showWorkspace && <group visible={mode !== 'xr' || !(playing || editPlaybackPlaying)}>
+                <OffscreenAlert simRef={simRef} overlayRef={offscreenAlertRef} />
+              </group>}
               {mode === 'xr' && showWorkspace && (
                 <>
                   <HandControls hands={hands} playing={editing ? editPlaybackPlaying : playing} preview={editing}
@@ -898,7 +900,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     editing={editing}
                     palm={xrGesturesEnabled ? xrEditorPalm : null}
                     besideDraft={besideDraft}
-                    showPlayback={!inXrFlow}
+                    showPlayback={!inXrFlow && !playing}
                     selectedId={editing ? foreground?.body.id ?? null : selectedId}
                     onSelect={setSelectedId}
                     onResumeDraft={draft && draft.body.id !== selectedId ? () => setSelectedId(draft.body.id) : undefined}
@@ -969,24 +971,19 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             </ModeView>
             {xrWorkflow && <XrUniverseFlow session={inXrFlow ? xrSession : undefined} universe={universe}
               editableBodies={editUniverse.bodies}
-              editing={editing} playing={playing}
+              editing={editing}
               timeScale={timeScale}
               rewindTrigger={xrRewindTrigger}
               editorRequest={xrEditorRequest}
               onEditorRequestDone={() => setXrEditorRequest(undefined)}
               onDialogOpenChange={setXrDialogOpen}
               hints={hints}
-              speedBodies={bodies.slice(1).filter((body) => !inactiveBodyIds.includes(body.id))}
-              selectedId={selectedId}
-              onSelectBody={setSelectedId}
-              onSpeedRatioChange={changeXrSpeedRatio}
               onLoad={loadXrWorkspace} onSaved={applySavedUniverse} onLeave={leaveXrWorkspace}
               onEdit={() => {
                 changeEditing(true);
                 applyPendingPalm();
               }}
               onRewindCancel={() => { pendingPalm.current = null; }}
-              onPlayingChange={changePlaying}
               onTimeScaleChange={setTimeScale}
               onBrowserInput={openBrowserNameInput} />}
           </XR>

@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import type { CelestialBody } from '../../types';
 import { PanelButton, PanelText } from './PanelParts';
-import { PanelBackdrop, usePanelAppearance } from './PanelAppearance';
+import { PanelBackdrop } from './PanelAppearance';
 import { usePanelPlacement } from './usePanelPlacement';
 
-export type XrPanelAction = { id?: string; label: string; run: () => void; disabled?: boolean; active?: boolean; icon?: 'home' };
+export type XrPanelAction = { id?: string; label: string; run: () => void; disabled?: boolean; active?: boolean; icon?: 'home'; color?: string; compact?: boolean };
 
-export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies, children, nameField, adjustAppearance = false }: {
+export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies, children, nameField }: {
   title: string;
   lines?: string[];
   actions: XrPanelAction[];
@@ -14,12 +14,10 @@ export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies,
   side?: boolean;
   bodies?: CelestialBody[];
   children?: ReactNode;
-  adjustAppearance?: boolean;
   nameField?: { value: string; onPress?: () => void };
 }) {
   const group = usePanelPlacement();
-  const { light, toggle } = usePanelAppearance();
-  const buttons: XrPanelAction[] = adjustAppearance ? [...actions, { label: light ? '明るい部屋向け' : '暗い部屋向け', run: toggle }] : actions;
+  const buttons = actions;
   const footerRow = Math.ceil(buttons.length / 2);
   const rows = footerRow + (footerActions ? 1 : 0);
   const placedButtons = [...buttons.map((action, index) => ({ action, column: index % 2, row: Math.floor(index / 2) })),
@@ -29,7 +27,8 @@ export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies,
   const textHeight = textRows ? Math.max(0.045, textRows * 0.027) : 0;
   const previewHeight = bodies?.length ? 0.065 : 0;
   const fieldHeight = nameField ? 0.065 : 0;
-  const height = 0.12 + fieldHeight + textHeight + previewHeight + rows * 0.07;
+  const controlsHeight = children ? 0.095 : 0;
+  const height = 0.12 + fieldHeight + textHeight + previewHeight + controlsHeight + rows * 0.07;
   const fieldY = height / 2 - 0.085;
 
   return (
@@ -44,17 +43,17 @@ export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies,
       </group>}
       {textHeight > 0 && <PanelText position={[0, height / 2 - 0.08 - fieldHeight - textHeight / 2]} width={width - 0.04}
         height={textHeight} lines={lines} align="center" fontSize={0.017} wrap />}
-      {children}
+      <group position={[0, height / 2 - 0.155 - fieldHeight - textHeight - previewHeight, 0]}>{children}</group>
       {bodies?.slice(0, 6).map((body, index) => (
         <mesh key={body.id} position={[(index - (Math.min(6, bodies.length) - 1) / 2) * 0.065, height / 2 - 0.11 - fieldHeight - textHeight, 0.03]}>
           <sphereGeometry args={[index === 0 ? 0.022 : 0.015, 16, 12]} />
           <meshBasicMaterial color={body.color} />
         </mesh>
       ))}
-      {placedButtons.map(({ action: { id, label, run, disabled, active, icon }, column, row }) => (
+      {placedButtons.map(({ action: { id, label, run, disabled, active, icon, color, compact }, column, row }) => (
         <group key={id ?? label} name={label}>
-          <PanelButton position={[column ? 0.124 : -0.124, height / 2 - 0.12 - fieldHeight - textHeight - previewHeight - row * 0.07]}
-            width={0.23} height={0.05} label={label} icon={icon} onPress={run} disabled={disabled} active={active} />
+          <PanelButton position={[column ? 0.124 : compact ? -0.208 : -0.124, height / 2 - 0.12 - fieldHeight - textHeight - previewHeight - controlsHeight - row * 0.07]}
+            width={compact ? 0.064 : 0.23} height={compact ? 0.04 : 0.05} label={label} icon={icon} color={color} onPress={run} disabled={disabled} active={active} />
         </group>
       ))}
     </group>
