@@ -149,10 +149,10 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
     onStarOriginChange?.(null);
   };
 
-  const addBody = (kind: BodyKind) => {
+  const addBody = (kind: BodyKind, model?: CelestialBody['model']) => {
     const number = nextBodyNumber.current++;
     const template = kind === 'star' ? primaryStar : planetTemplate;
-    const name = kind === 'star' ? '恒星' : '惑星';
+    const name = model === 'moon' ? '月' : kind === 'star' ? '恒星' : '惑星';
 
     updateBodies((current) => {
       if (current.length >= MAX_BODIES) return current;
@@ -162,6 +162,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
       const lastDistance = Math.max(...current.map((body) => body.distance));
       const body = {
         ...template,
+        model,
         id: `body-${number}`,
         name: `${name}${number}`,
         distance: lastDistance + planetTemplate.distance,

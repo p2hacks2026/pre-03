@@ -3,7 +3,7 @@ import type { BodyKind, CelestialBody } from './types';
 
 type BodyEditorProps = {
   bodies: CelestialBody[];
-  onAdd: (kind: BodyKind) => void;
+  onAdd: (kind: BodyKind, model?: CelestialBody['model']) => void;
   onRemove: (id: string) => void;
   onDistanceChange: (id: string, distance: number) => void;
 };
@@ -19,6 +19,9 @@ export function BodyEditor({ bodies, onAdd, onRemove, onDistanceChange }: BodyEd
       <div className="body-editor-actions">
         <button type="button" disabled={atBodyLimit} onClick={() => onAdd('planet')}>
           惑星を追加
+        </button>
+        <button type="button" disabled={atBodyLimit} onClick={() => onAdd('planet', 'moon')}>
+          月を追加
         </button>
         <button type="button" disabled={atBodyLimit || atStarLimit} onClick={() => onAdd('star')}>
           恒星を追加

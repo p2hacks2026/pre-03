@@ -14,6 +14,7 @@ export type PlaybackState = 'editing' | 'playing' | 'paused';
 export type CelestialBody = {
   id: string;
   kind: BodyKind;
+  model?: 'moon';
   name: string;
   /** 色。例: '#ffcc33' */
   color: string;
