@@ -666,7 +666,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       {helpOpen && <UsageHelp onClose={() => setHelpOpen(false)}>
         <p>{mode === 'xr' ? '「ARをはじめる」を押すと、空間内に操作パネルが表示されます。' :
           mode === 'pseudo-ar' ? '画面中央の照準で恒星を配置できます。' :
-          'クリックで恒星を配置し、ドラッグで見回せます。'}</p>
+          'クリックで恒星を配置し、ドラッグで回転・スクロールで拡大縮小できます。'}</p>
       </UsageHelp>}
       {mode === 'xr' && (
         <section className="ar-preparation" aria-labelledby="ar-preparation-title">

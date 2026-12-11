@@ -1,8 +1,8 @@
 import { OrbitControls } from '@react-three/drei';
 import { type ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import { useXR } from '@react-three/xr';
-import { type ReactNode, type RefObject, useLayoutEffect, useRef } from 'react';
-import type { Group } from 'three';
+import { type ComponentRef, type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef } from 'react';
+import type { Camera, Group } from 'three';
 import type { Vec3 } from '../types';
 import { useDeviceOrientationCamera } from './pseudoAr';
 import type { ViewMode } from './viewMode';
@@ -19,6 +19,15 @@ const XR_UNIVERSE_POSITION: Vec3 = [0, 1.2, -0.8];
 export const XR_DEFAULT_HEIGHT = XR_UNIVERSE_POSITION[1];
 
 const SPACE_COLOR = '#05060f';
+
+/** PC でまだ主星を置いていないときの原点 */
+const DEFAULT_ORIGIN: Vec3 = [0, 0, 0];
+/** PC の初期視点（主星からの相対位置、m） */
+const PC_CAMERA_OFFSET: Vec3 = [0, 3, 6];
+/** PC で主星に近づける最小距離（m）。最大半径の恒星（0.15m）の内側に入らず、内側の惑星も拡大できる */
+const PC_MIN_DISTANCE = 0.4;
+/** PC で主星から離れられる最大距離（m）。飛び出し距離（10m）まで見渡せる */
+const PC_MAX_DISTANCE = 24;
 
 type ModeViewProps = {
   mode: ViewMode;
@@ -54,13 +63,37 @@ function AtOrigin({ origin, children }: { origin: Vec3 | null; children: ReactNo
   return origin ? <group position={origin}>{children}</group> : null;
 }
 
-/** PC：床をクリックして主星を置き、マウスで視点を回す（視点の操作は #36 で作り込む） */
+/** PC：床をクリックして主星を置き、主星（原点）を中心にマウスで回転・拡大縮小する（#36） */
 function PcView({ origin, onPlace, children }: { origin: Vec3 | null; onPlace: (p: Vec3) => void; children: ReactNode }) {
   const camera = useThree((s) => s.camera);
+  const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
+  const previousView = useRef<{ camera: Camera; target: Vec3 } | null>(null);
+  const [targetX, targetY, targetZ] = origin ?? DEFAULT_ORIGIN;
+  const target = useMemo<Vec3>(() => [targetX, targetY, targetZ], [targetX, targetY, targetZ]);
+
   useLayoutEffect(() => {
-    camera.position.set(0, 3, 6);
-    camera.lookAt(0, 0, 0);
-  }, [camera]);
+    const prev = previousView.current;
+    if (!prev || prev.camera !== camera) {
+      camera.up.set(0, 1, 0);
+      camera.position.set(
+        targetX + PC_CAMERA_OFFSET[0],
+        targetY + PC_CAMERA_OFFSET[1],
+        targetZ + PC_CAMERA_OFFSET[2],
+      );
+    } else {
+      camera.position.x += targetX - prev.target[0];
+      camera.position.y += targetY - prev.target[1];
+      camera.position.z += targetZ - prev.target[2];
+    }
+    previousView.current = { camera, target: [targetX, targetY, targetZ] };
+
+    if (controlsRef.current) {
+      controlsRef.current.target.set(targetX, targetY, targetZ);
+      controlsRef.current.update();
+    } else {
+      camera.lookAt(targetX, targetY, targetZ);
+    }
+  }, [camera, targetX, targetY, targetZ]);
 
   const placeFromClick = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation();
@@ -73,7 +106,17 @@ function PcView({ origin, onPlace, children }: { origin: Vec3 | null; onPlace: (
       <color attach="background" args={[SPACE_COLOR]} />
       <ambientLight intensity={0.5} />
       <directionalLight position={[3, 4, 5]} intensity={1.5} />
-      <OrbitControls makeDefault enablePan={false} minDistance={2} maxDistance={12} />
+      <OrbitControls
+        ref={controlsRef}
+        makeDefault
+        target={target}
+        enableRotate
+        enableZoom
+        enablePan={false}
+        enableDamping
+        minDistance={PC_MIN_DISTANCE}
+        maxDistance={PC_MAX_DISTANCE}
+      />
       {!origin && (
         <mesh rotation={[-Math.PI / 2, 0, 0]} onClick={placeFromClick}>
           <planeGeometry args={[20, 20]} />
