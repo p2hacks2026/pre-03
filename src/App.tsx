@@ -617,7 +617,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setUniverse(createDraftUniverse());
   }
 
-  async function useBrowserName(request: BrowserNameRequest) {
+  /** ARを終えて、ブラウザーの画面で宇宙名を入力する。フックではない普通の関数（#95） */
+  async function openBrowserNameInput(request: BrowserNameRequest) {
     if (!(await endAr())) return false;
     setBrowserName(request);
     return true;
@@ -961,7 +962,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               onRewindCancel={() => { pendingPalm.current = null; }}
               onPlayingChange={changePlaying}
               onTimeScaleChange={setTimeScale} onExitAr={() => void endAr()}
-              onBrowserInput={useBrowserName} />}
+              onBrowserInput={openBrowserNameInput} />}
           </XR>
           </PanelAppearanceProvider>
         </Canvas>
