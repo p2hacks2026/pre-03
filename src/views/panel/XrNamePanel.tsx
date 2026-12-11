@@ -1,7 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef, useState } from 'react';
 import { MAX_UNIVERSE_NAME_LENGTH } from '../../config';
-import type { Universe } from '../../types';
 import { validateUniverseName } from '../../universeName';
 import { XrFlowPanel } from './XrFlowPanel';
 
@@ -10,19 +9,16 @@ export type BrowserNameRequest = {
   initialName: string;
   onConfirm: (name: string) => string | void | Promise<string | void>;
   onCancel: () => void;
-  onConfirmAndSave?: (name: string) => Promise<string | void>;
-  saveAfterNaming?: (universe: Universe) => Promise<string | void>;
 };
 
-export function XrNamePanel({ session, request, onBrowserInput, side, saving }: {
+export function XrNamePanel({ session, request, onBrowserInput }: {
   session: XRSession;
   request: BrowserNameRequest;
   onBrowserInput: (request: BrowserNameRequest) => Promise<boolean>;
-  side: boolean;
-  saving: boolean;
 }) {
   const [name, setName] = useState(request.initialName);
   const [error, setError] = useState('');
+  const [renaming, setRenaming] = useState(false);
   const [panelPositionVersion, setPanelPositionVersion] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const switchingToBrowser = useRef(false);
@@ -67,7 +63,7 @@ export function XrNamePanel({ session, request, onBrowserInput, side, saving }: 
   }, [initialName, session, supported]);
 
   async function openBrowserInput() {
-    if (switchingToBrowser.current) return;
+    if (switchingToBrowser.current || renaming) return;
     switchingToBrowser.current = true;
     const ok = await onBrowserInput({ ...request, initialName: input.current?.value ?? name });
     if (!ok) {
@@ -91,8 +87,8 @@ export function XrNamePanel({ session, request, onBrowserInput, side, saving }: 
     setError('キーボードを開けませんでした。「ブラウザで入力」を押してください。');
   }
 
-  async function confirm(submit: BrowserNameRequest['onConfirm']) {
-    if (switchingToBrowser.current) return;
+  async function confirm() {
+    if (switchingToBrowser.current || renaming) return;
     const currentName = input.current?.value ?? name;
     setName(currentName);
     const result = validateUniverseName(currentName);
@@ -100,25 +96,26 @@ export function XrNamePanel({ session, request, onBrowserInput, side, saving }: 
       setError(result.error);
       return;
     }
-    setError((await submit(result.name)) ?? '');
+    setRenaming(true);
+    try {
+      setError((await request.onConfirm(result.name)) ?? '');
+    } finally {
+      setRenaming(false);
+    }
   }
 
   const characters = Array.from(name);
   const preview = characters.length > MAX_UNIVERSE_NAME_LENGTH
     ? `${characters.slice(0, MAX_UNIVERSE_NAME_LENGTH - 1).join('')}…` : name;
-  const confirmAndSave = request.onConfirmAndSave;
-  return <XrFlowPanel key={panelPositionVersion} title={request.title} side={side} nameField={{
+  return <XrFlowPanel key={panelPositionVersion} title={request.title} nameField={{
     value: preview.trim() ? preview : 'ここを押して名前を入力',
-    onPress: saving ? undefined : supported ? openKeyboard : () => void openBrowserInput(),
+    onPress: renaming ? undefined : supported ? openKeyboard : () => void openBrowserInput(),
   }} lines={[
-    saving ? '宇宙を保存しています…' : error ||
+    renaming ? '宇宙の名前を変更しています…' : error ||
       (supported ? 'キーボードが開かない場合は「ブラウザで入力」を押してください。' : 'ブラウザの入力画面が開きます。'),
   ]} actions={[
-    { label: 'ブラウザで入力', disabled: saving, run: () => void openBrowserInput() },
-    ...(confirmAndSave ? [{
-      label: '決定して保存', run: () => void confirm(confirmAndSave), disabled: saving,
-    }] : []),
-    { label: '決定', run: () => void confirm(request.onConfirm), disabled: saving },
-    { label: 'キャンセル', run: request.onCancel, disabled: saving },
+    { label: 'ブラウザで入力', disabled: renaming, run: () => void openBrowserInput() },
+    { label: '決定', run: () => void confirm(), disabled: renaming },
+    { label: 'キャンセル', run: request.onCancel, disabled: renaming },
   ]} />;
 }

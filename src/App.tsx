@@ -75,15 +75,11 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const [pcStage, setPcStage] = useState(pcSession?.startAt ?? 'place');
   const [xrWorkspaceOpen, setXrWorkspaceOpen] = useState(false);
   const [xrPreview, setXrPreview] = useState(false);
-  const [xrNaming, setXrNaming] = useState(false);
   const [xrDialogOpen, setXrDialogOpen] = useState(false);
   const [browserName, setBrowserName] = useState<BrowserNameRequest | null>(null);
   const [browserNameError, setBrowserNameError] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
   const [browserNameSaving, setBrowserNameSaving] = useState(false);
-  const [browserSave, setBrowserSave] = useState<BrowserNameRequest['saveAfterNaming']>();
-  const [browserSaveStatus, setBrowserSaveStatus] = useState<'ready' | 'saving' | 'saved'>('ready');
-  const [browserSaveError, setBrowserSaveError] = useState('');
   const { bodies } = universe;
 
   // 再生の状態。止まっている間は、天体を主星から一列に並べる（initSimulation は distance だけ x 軸に置く。lineLayout と同じ並び）。
@@ -256,20 +252,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const draftScale = useRef(1);
 
   // 手で置いた（左手でつまんだ）とき：その距離で宇宙に入れて、そのまま編集を終えて再生する。
-  // 宇宙にまだ名前がなければ、パネルの「完成」と同じく、名前を入力してから再生する（requestXrCompletion）。
-  // 名前が決まるまでは宇宙に入れず、置こうとした距離だけ下書きに覚えておく（名前を確定したら、完成の処理で一度だけ入る。
-  // 取り消したら、下書きはそのまま浮かんでいるので、持ち直して置き直せる）
   const placeDraftByHand = (distance: number) => {
-    const current = latestEdit.current;
-    if (!current.draft) return;
-    if (!universe.name) {
-      const nextDraft = { ...current.draft, body: { ...current.draft.body, distance } };
-      latestEdit.current = { ...current, draft: nextDraft };
-      setDraft(nextDraft);
-      setDraftInHand(false);
-      requestXrCompletion();
-      return;
-    }
+    if (!latestEdit.current.draft) return;
     commitDraft(distance);
     changeEditing(false);
   };
@@ -525,7 +509,6 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     try {
       const session = await xrStore.enterAR();
       if (!session) setXrError('ARセッションを開始できませんでした。再試行するか、PC表示で続けてください。');
-      else setBrowserSave(undefined);
     } catch (err) {
       setXrError(getArError(err));
     } finally {
@@ -575,11 +558,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const inPcFlow = Boolean(pcSession && mode !== 'xr');
   const inXrFlow = xrWorkflow && mode === 'xr';
   const showWorkspace = !inXrFlow || xrWorkspaceOpen;
-  const xrGesturesEnabled = !xrNaming && !xrEditorRequest &&
+  const xrGesturesEnabled = !xrEditorRequest &&
     !(inXrFlow && xrDialogOpen) && !browserName && !helpOpen && !xrBusy;
   const hasHints = hints.length > 0;
-  const showTimeControls = placed && showWorkspace && Boolean(universe.name) &&
-    (!inPcFlow || pcStage === 'play') && !(mode === 'xr' && editing);
+  const showTimeControls = placed && showWorkspace && (inPcFlow ? pcStage === 'play' : !editing);
 
   // PC/スマホ再生中の個別速度調整用：選択中の天体（未選択なら2番目の天体）
   const activeSpeedBody = useMemo(() => {
@@ -603,7 +585,6 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setXrEditorRequest(undefined);
     editHistory.current = [];
     setCanUndoEdit(false);
-    setXrNaming(false);
     setUniverse(next);
     setDraft(null);
     setPlacedPreview(null);
@@ -625,7 +606,6 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setXrEditorRequest(undefined);
     editHistory.current = [];
     setCanUndoEdit(false);
-    setXrNaming(false);
     setPlaying(false);
     setTimeScale(1);
     setDraft(null);
@@ -643,36 +623,9 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     return true;
   }
 
-  function completeXrUniverse(name?: string, saved?: Universe) {
-    if (saved) {
-      forgetHandDraftState();
-      setUniverse(saved);
-      setDraft(null);
-      setXrEditorPalm(null);
-      setPlacedPreview(null);
-      setEditing(false);
-      setPlaying(true);
-    } else {
-      changeEditing(false);
-      if (name) setUniverse((current) => ({ ...current, name }));
-    }
-    setXrNaming(false);
+  function finishEditing() {
+    changeEditing(false);
     if (pcSession) setPcStage('play');
-  }
-
-  function requestXrCompletion() {
-    if (universe.name) {
-      completeXrUniverse();
-    } else if (inXrFlow && xrSession) {
-      setXrNaming(true);
-    } else {
-      void useBrowserName({
-        title: '宇宙に名前をつける',
-        initialName: '',
-        onConfirm: completeXrUniverse,
-        onCancel: () => setXrNaming(false),
-      });
-    }
   }
 
   function cancelBrowserName() {
@@ -682,23 +635,14 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setBrowserName(null);
   }
 
-  function confirmBrowserName(name: string, save = false) {
+  function confirmBrowserName(name: string) {
     if (!browserName || browserNameSaving) return;
-    const submit = save ? browserName.onConfirmAndSave : browserName.onConfirm;
-    if (!submit) return;
     const finish = (error: string | void) => {
       setBrowserNameSaving(false);
       setBrowserNameError(error ?? '');
-      if (!error) {
-        if (browserName.saveAfterNaming) {
-          setBrowserSave(() => browserName.saveAfterNaming);
-          setBrowserSaveStatus(save ? 'saved' : 'ready');
-          setBrowserSaveError('');
-        }
-        setBrowserName(null);
-      }
+      if (!error) setBrowserName(null);
     };
-    const result = submit(name);
+    const result = browserName.onConfirm(name);
     if (result instanceof Promise) {
       setBrowserNameError('');
       setBrowserNameSaving(true);
@@ -711,20 +655,11 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       { ...current, id: saved.id, name: saved.name, createdAt: saved.createdAt });
   }
 
-  async function saveNamedUniverseInBrowser() {
-    if (!browserSave || browserSaveStatus !== 'ready') return;
-    setBrowserSaveError('');
-    setBrowserSaveStatus('saving');
-    const error = await browserSave(universe);
-    setBrowserSaveStatus(error ? 'ready' : 'saved');
-    setBrowserSaveError(error ?? '');
-  }
-
   return (
     <main>
       <header className="app-bar">
         <h1>{universe.name || (inXrFlow ? 'My宇宙' : pcStage === 'place' ? '恒星を配置する' : '宇宙をつくる')}</h1>
-        <ModeSwitcher mode={mode} support={support} busy={xrBusy !== null || browserSaveStatus === 'saving'} onChange={changeMode} />
+        <ModeSwitcher mode={mode} support={support} busy={xrBusy !== null} onChange={changeMode} />
         {!inPcFlow && <button type="button" aria-label="操作説明" onClick={() => setHelpOpen(true)}>？</button>}
       </header>
       {helpOpen && <UsageHelp onClose={() => setHelpOpen(false)}>
@@ -739,8 +674,6 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             {xrBusy === 'starting' ? 'ARを開始しています…' : xrBusy === 'ending' ? 'ARを終了しています…' :
               xrSession ? 'ARを利用中です。' : !device ? 'ARの対応状況を確認しています…' :
               !support.xr ? 'このブラウザーではARを利用できません。Quest のブラウザーで開き直すか、PC表示で続けてください。' :
-              browserSave ? (browserSaveStatus === 'saved' ? '「ARに戻る」から保存結果を確認できます。' :
-                'この画面で保存するか、「ARに戻る」で続けられます。') :
               xrEnded ? 'ARを終了しました。もう一度ARを開始するか、PC表示で続けられます。' :
               device.immersiveAr ? 'ARを利用できます。「ARをはじめる」でブラウザーの案内に従ってください。' :
               'ARの対応を確認できませんでした。Quest のブラウザーでARの開始を試せます。'}
@@ -750,25 +683,17 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             {xrSession ? (
               <button type="button" disabled={xrBusy !== null} onClick={endAr}>ARを終了</button>
             ) : (
-              <button type="button" className="primary" disabled={xrBusy !== null || !support.xr || browserSaveStatus === 'saving'} onClick={enterAr}>
-                {xrError ? 'ARを再試行' : browserSave ? 'ARに戻る' : 'ARをはじめる'}
+              <button type="button" className="primary" disabled={xrBusy !== null || !support.xr} onClick={enterAr}>
+                {xrError ? 'ARを再試行' : 'ARをはじめる'}
               </button>
             )}
-            <button type="button" disabled={xrBusy !== null || browserSaveStatus === 'saving'} onClick={() => changeMode('pc')}>PC表示で続ける</button>
+            <button type="button" disabled={xrBusy !== null} onClick={() => changeMode('pc')}>PC表示で続ける</button>
           </div>
         </section>
       )}
-      {browserSave && !xrSession && <section className="pc-flow-panel" aria-labelledby="browser-save-title">
-        <h2 id="browser-save-title">{browserSaveStatus === 'saved' ? '保存しました' : '宇宙名を決定しました'}</h2>
-        <p>「{universe.name}」</p>
-        {browserSaveStatus === 'saving' && <p role="status">宇宙を保存しています…</p>}
-        {browserSaveError && <p role="alert">{browserSaveError}</p>}
-        {browserSaveStatus !== 'saved' && <button type="button" className="primary" disabled={browserSaveStatus === 'saving'}
-          onClick={() => void saveNamedUniverseInBrowser()}>この画面で保存</button>}
-      </section>}
       <div className="app-bar">
-        {placed && showWorkspace && !inPcFlow && !universe.name && (
-          <button type="button" onClick={requestXrCompletion}>完成</button>
+        {placed && showWorkspace && !inPcFlow && editing && (
+          <button type="button" onClick={finishEditing}>完成</button>
         )}
         {showTimeControls && (
           <>
@@ -948,12 +873,12 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     onResumeDraft={draft && draft.body.id !== selectedId ? () => setSelectedId(draft.body.id) : undefined}
                     onEditingChange={(next) => {
                       if (next) changeEditing(true);
-                      else requestXrCompletion();
+                      else finishEditing();
                     }}
                     onBodiesChange={changeBodies}
                     canUndo={canUndoEdit}
                     onUndo={undoXrEdit}
-                    onFinish={requestXrCompletion}
+                    onFinish={finishEditing}
                     onHome={inXrFlow ? () => setXrEditorRequest({ action: 'home' }) : undefined}
                     onSpeedRatioChange={changeXrSpeedRatio}
                     hints={hints}
@@ -1013,7 +938,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             </ModeView>
             {xrWorkflow && <XrUniverseFlow session={inXrFlow ? xrSession : undefined} universe={universe}
               editableBodies={editUniverse.bodies}
-              editing={editing} playing={playing} naming={xrNaming}
+              editing={editing} playing={playing}
               timeScale={timeScale}
               rewindTrigger={xrRewindTrigger}
               editorRequest={xrEditorRequest}
@@ -1029,7 +954,6 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                 setXrPreview(Boolean(next));
               }}
               onLoad={loadXrWorkspace} onSaved={applySavedUniverse} onLeave={leaveXrWorkspace}
-              onComplete={completeXrUniverse} onFinishEditing={requestXrCompletion} onCancelName={() => setXrNaming(false)}
               onEdit={() => {
                 changeEditing(true);
                 applyPendingPalm();
@@ -1069,7 +993,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
           <PcSessionControls session={pcSession} stage={pcStage} universe={universe} onRestoreSaved={applySavedUniverse}
             hideRewind={hasHints}
             rewindTrigger={pcRewindTrigger}
-            onName={(name) => setUniverse((current) => ({ ...current, name }))} onPlay={() => setPcStage('play')}
+            onPlay={() => setPcStage('play')}
             onEdit={() => {
               changePlaying(false);
               setTimeScale(1);
@@ -1079,11 +1003,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
         </div>
       )}
       {browserName && <PcDialog title={browserName.title} onClose={cancelBrowserName}>
-        {browserNameSaving && <p role="status">宇宙を保存しています…</p>}
+        {browserNameSaving && <p role="status">宇宙の名前を変更しています…</p>}
         {browserNameError && <p role="alert">{browserNameError}</p>}
         <GalaxyNameForm initialName={browserName.initialName} action="決定" busy={browserNameSaving}
           onConfirm={confirmBrowserName}
-          onConfirmAndSave={browserName.onConfirmAndSave ? (name) => confirmBrowserName(name, true) : undefined}
           onCancel={cancelBrowserName} />
       </PcDialog>}
     </main>

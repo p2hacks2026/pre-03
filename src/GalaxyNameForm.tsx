@@ -7,11 +7,10 @@ type Props = {
   initialName?: string;
   busy?: boolean;
   onConfirm: (name: string) => void;
-  onConfirmAndSave?: (name: string) => void;
   onCancel?: () => void;
 };
 
-export function GalaxyNameForm({ action, initialName = '', busy = false, onConfirm, onConfirmAndSave, onCancel }: Props) {
+export function GalaxyNameForm({ action, initialName = '', busy = false, onConfirm, onCancel }: Props) {
   const fieldId = useId();
   const hintId = useId();
   const errorId = useId();
@@ -26,12 +25,7 @@ export function GalaxyNameForm({ action, initialName = '', busy = false, onConfi
       return;
     }
     setError('');
-    const submitter = (event.nativeEvent as SubmitEvent).submitter;
-    if (submitter?.getAttribute('value') === 'confirm-and-save' && onConfirmAndSave) {
-      onConfirmAndSave(result.name);
-    } else {
-      onConfirm(result.name);
-    }
+    onConfirm(result.name);
   }
 
   return (
@@ -44,8 +38,7 @@ export function GalaxyNameForm({ action, initialName = '', busy = false, onConfi
       {error && <p id={errorId} role="alert">{error}</p>}
       {onCancel ? <div className="pc-flow-actions">
         <button type="button" disabled={busy} onClick={onCancel}>キャンセル</button>
-        <button type="submit" disabled={busy} className={onConfirmAndSave ? undefined : 'primary'}>{action}</button>
-        {onConfirmAndSave && <button type="submit" value="confirm-and-save" disabled={busy} className="primary">決定して保存</button>}
+        <button type="submit" disabled={busy} className="primary">{action}</button>
       </div> : <button type="submit" disabled={busy}>{action}</button>}
     </form>
   );
