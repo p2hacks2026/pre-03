@@ -144,9 +144,9 @@ export function XrUniverseFlow(props: Props) {
     show(null);
   }
 
-  function saveSettings(name: string, overwrite = false) {
+  function saveSettings(name: string, overwrite = false, snapshot = universe) {
     setError('');
-    return save(universe, name, overwrite ? savedId : undefined, (next) => {
+    return save(snapshot, name, overwrite ? savedId : undefined, (next) => {
       setSavedId(next.id);
       setBaseline(next);
       props.onSaved(next);
@@ -196,6 +196,7 @@ export function XrUniverseFlow(props: Props) {
       initialName: !naming && dialog === 'rename' ? detail.name : universe.name,
       onConfirm: naming ? complete : dialog === 'rename' ? rename : (name) => saveSettings(name),
       onCancel: naming ? props.onCancelName : cancel.run,
+      saveAfterNaming: naming ? (snapshot) => saveSettings(snapshot.name, false, snapshot) : undefined,
     };
     return <XrNamePanel key={naming ? 'name' : dialog} session={session} request={request} onBrowserInput={props.onBrowserInput}
       side={side} saving={saving} />;

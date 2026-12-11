@@ -1,5 +1,7 @@
+import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef, useState } from 'react';
 import { MAX_UNIVERSE_NAME_LENGTH } from '../../config';
+import type { Universe } from '../../types';
 import { validateUniverseName } from '../../universeName';
 import { XrFlowPanel } from './XrFlowPanel';
 
@@ -8,6 +10,7 @@ export type BrowserNameRequest = {
   initialName: string;
   onConfirm: (name: string) => string | void | Promise<string | void>;
   onCancel: () => void;
+  saveAfterNaming?: (universe: Universe) => Promise<string | void>;
 };
 
 export function XrNamePanel({ session, request, onBrowserInput, side, saving }: {
@@ -21,6 +24,11 @@ export function XrNamePanel({ session, request, onBrowserInput, side, saving }: 
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const supported = (session as XRSession & { isSystemKeyboardSupported?: boolean }).isSystemKeyboardSupported === true;
+
+  useFrame(() => {
+    const value = input.current?.value;
+    if (value !== undefined && value !== name) setName(value);
+  });
 
   useEffect(() => {
     // Quest のキーボードを閉じて AR に戻ったときにも、確定後の入力値を読み取る。
@@ -66,11 +74,15 @@ export function XrNamePanel({ session, request, onBrowserInput, side, saving }: 
     setError((await request.onConfirm(result.name)) ?? '');
   }
 
-  return <XrFlowPanel title={request.title} side={side} lines={[
-    Array.from(name.trim()).slice(0, MAX_UNIVERSE_NAME_LENGTH).join('') || '名前を入力してください。',
+  const characters = Array.from(name);
+  const preview = characters.length > MAX_UNIVERSE_NAME_LENGTH
+    ? `${characters.slice(0, MAX_UNIVERSE_NAME_LENGTH - 1).join('')}…` : name;
+  return <XrFlowPanel title={request.title} side={side} nameField={{
+    value: preview.trim() ? preview : '名前を入力',
+    onPress: supported && !saving ? openKeyboard : undefined,
+  }} lines={[
     saving ? '宇宙を保存しています…' : error || (supported ? '入力後、キーボードを閉じて「決定」' : 'ブラウザの入力欄を使えます。'),
   ]} actions={[
-    ...(supported ? [{ label: '名前を入力', run: openKeyboard, disabled: saving }] : []),
     { label: 'ブラウザで入力', disabled: saving, run: () => {
       void onBrowserInput({ ...request, initialName: (input.current?.value ?? name).trim() }).then((ok) => {
         if (!ok) setError('ARを終了できませんでした。');
