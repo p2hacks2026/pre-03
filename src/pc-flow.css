@@ -183,6 +183,43 @@
   overflow: auto;
 }
 
+.launch-screen.ar-start-question h1 {
+  font-size: clamp(1.35rem, 5vw, 2.5rem);
+}
+
+.ar-start-question .pc-flow-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  width: min(100%, 43rem);
+  gap: clamp(0.65rem, 3vw, 1.5rem);
+}
+
+.launch-screen.ar-start-question button {
+  min-height: clamp(5.5rem, 16vw, 9rem);
+  padding: 0.5rem;
+  font-size: clamp(1.85rem, 7vw, 3.75rem);
+  font-weight: 750;
+}
+
+.pc-space-backdrop {
+  background-image:
+    radial-gradient(1px 1px at 9px 27px, #fff 55%, transparent),
+    radial-gradient(1.2px 1.2px at 32px 11px, #ffffffbd 60%, transparent),
+    radial-gradient(0.9px 0.9px at 54px 57px, #ffffffa1 60%, transparent),
+    radial-gradient(1.3px 1.3px at 19px 91px, #ffffffdb 55%, transparent),
+    radial-gradient(0.8px 0.8px at 89px 48px, #ffffff91 60%, transparent);
+  background-size: 97px 121px, 173px 149px, 121px 177px, 223px 191px, 137px 109px;
+  background-attachment: fixed;
+}
+
+.scene.pc-space-scene {
+  background-color: #101a3140;
+}
+
+.preset-primary-confirm {
+  margin-bottom: 0.45rem;
+}
+
 .launch-screen h1 {
   margin: 0;
   text-align: center;

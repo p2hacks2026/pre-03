@@ -684,12 +684,6 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     return true;
   }
 
-  function finishEditing() {
-    if (latestEdit.current.draft?.choosingKind) return;
-    changeEditing(false);
-    if (pcSession) setPcStage('play');
-  }
-
   function cancelBrowserName() {
     if (browserNameSaving) return;
     browserName?.onCancel();
@@ -712,14 +706,24 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     } else finish(result);
   }
 
-  function applySavedUniverse(saved: Universe) {
-    setUniverse((current) => current.bodies === saved.bodies ? saved :
-      { ...current, id: saved.id, name: saved.name, createdAt: saved.createdAt });
+  function playSavedUniverse(saved: Universe) {
+    const wasEditing = editing || (inPcFlow && pcStage === 'edit');
+    if (wasEditing) {
+      forgetHandDraftState();
+      setDraft(null);
+      setPlacedPreview(null);
+      setXrEditorPalm(null);
+      setEditing(false);
+      resetSimulation(saved.bodies);
+    }
+    setUniverse(saved);
+    setPlaying(true);
+    if (pcSession) setPcStage('play');
   }
 
   const askToStartAr = xrWorkflow && mode === 'xr' && !xrSession && !xrEnded && !xrWorkspaceOpen;
   return (
-    <main>
+    <main className={mode === 'pc' ? 'pc-space-backdrop' : undefined}>
       {askToStartAr && <section className="launch-screen ar-start-question" aria-labelledby="ar-start-question">
         <h1 id="ar-start-question">モードを選択してください</h1>
         {xrError && <p role="alert">{xrError}</p>}
@@ -766,9 +770,6 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
         </section>
       )}
       <div className="app-bar">
-        {placed && showWorkspace && !inPcFlow && editing && (
-          <button type="button" onClick={finishEditing}>完成</button>
-        )}
         {showTimeControls && (
           <>
             <button type="button" onClick={() => changePlaying(!playing)}>
@@ -889,7 +890,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
           {BODY_MODELS[model].name}の3Dモデル（{model}.glb）を読み込めなかったため、球体で表示しています。
         </p>
       ))}
-      <div className={`scene ${mode === 'pseudo-ar' ? 'ar-mode' : ''}`} role="region" aria-label="宇宙の3D表示">
+      <div className={`scene ${mode === 'pseudo-ar' ? 'ar-mode' : mode === 'pc' ? 'pc-space-scene' : ''}`} role="region" aria-label="宇宙の3D表示">
         {mode === 'pseudo-ar' && <video ref={videoRef} className="camera-feed" autoPlay muted playsInline />}
         <Canvas
           camera={{ fov: 55 }}
@@ -965,14 +966,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     selectedId={editing ? foreground?.body.id ?? null : selectedId}
                     onSelect={setSelectedId}
                     onResumeDraft={draft && draft.body.id !== selectedId ? () => setSelectedId(draft.body.id) : undefined}
-                    onEditingChange={(next) => {
-                      if (next) changeEditing(true);
-                      else finishEditing();
-                    }}
+                    onEditingChange={changeEditing}
                     onBodiesChange={changeBodies}
                     canUndo={canUndoEdit}
                     onUndo={undoXrEdit}
-                    onFinish={finishEditing}
                     onHome={inXrFlow ? () => setXrEditorRequest({ action: 'home' }) : undefined}
                     onSpeedRatioChange={changeXrSpeedRatio}
                     hints={hints}
@@ -1043,7 +1040,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               onEditorRequestDone={() => setXrEditorRequest(undefined)}
               onDialogOpenChange={setXrDialogOpen}
               hints={hints}
-              onLoad={loadXrWorkspace} onSaved={applySavedUniverse} onLeave={leaveXrWorkspace}
+              onLoad={loadXrWorkspace} onSaved={playSavedUniverse} onLeave={leaveXrWorkspace}
               onEdit={() => {
                 changeEditing(true);
                 applyPendingPalm();
@@ -1079,10 +1076,9 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       )}
       {pcSession && (
         <div hidden={!inPcFlow}>
-          <PcSessionControls session={pcSession} stage={pcStage} universe={universe} onRestoreSaved={applySavedUniverse}
+          <PcSessionControls session={pcSession} stage={pcStage} universe={universe} onRestoreSaved={playSavedUniverse}
             hideRewind={hasHints}
             rewindTrigger={pcRewindTrigger}
-            onPlay={() => setPcStage('play')}
             onEdit={() => {
               changePlaying(false);
               setTimeScale(1);
