@@ -3,6 +3,7 @@ import { XR } from '@react-three/xr';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Camera } from 'three';
 import { BodyEditorPanel } from './components/BodyEditorPanel';
+import { TIME_SCALES } from './config';
 import { canAddBody } from './core/bodyEdits';
 import { hintFor } from './core/hints';
 import { GalaxyNameForm } from './GalaxyNameForm';
@@ -36,6 +37,7 @@ import { exitXr, xrStore } from './views/xrStore';
 
 const primaryStar = sampleUniverse.bodies[0];
 const getXrSession = () => xrStore.getState().session;
+type TimeScale = (typeof TIME_SCALES)[number];
 
 function getArError(error: unknown): string {
   const name = error instanceof Error ? error.name : '';
@@ -70,6 +72,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
   // 天体を足したり変えたりしたら、一列に並べ直す
   const simRef = useRef<SimulationState>(initSimulation(bodies));
   const [playing, setPlaying] = useState(false);
+  const [timeScale, setTimeScale] = useState<TimeScale>(1);
   const [hints, setHints] = useState<string[]>([]);
   const [pcRewindTrigger, setPcRewindTrigger] = useState(0);
   const [xrRewindTrigger, setXrRewindTrigger] = useState(0);
@@ -82,6 +85,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
   /** 再生画面から「編集に戻る」：初期配置に戻し、ユーザー変更速度(speedRatio)のみ保持し、衝突結果を破棄する */
   const returnToEdit = () => {
     setPlaying(false);
+    setTimeScale(1);
     setEditing(mode === 'xr');
     setHints([]);
     simRef.current = initSimulation(universe.bodies);
@@ -155,6 +159,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
 
   const changeEditing = (next: boolean) => {
     if (!next) commitDraft();
+    else setTimeScale(1);
     setEditing(next);
     setPlaying(!next);
   };
@@ -179,6 +184,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
     setSelectedId(body.id);
     setEditing(true);
     setPlaying(false);
+    setTimeScale(1);
   };
 
   // Quest で宇宙を置く高さ（m）。主星をつまんで上下に動かすと変わる。モードを切り替えても残す
@@ -345,6 +351,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
 
   const resetPlacement = () => {
     setPlaying(false);
+    setTimeScale(1);
     setHints([]);
     setStarPosition(null);
     if (pcSession) setPcStage('place');
@@ -357,12 +364,14 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
   const inXrFlow = xrWorkflow && mode === 'xr';
   const showWorkspace = !inXrFlow || xrWorkspaceOpen;
   const hasHints = hints.length > 0;
+  const showTimeControls = placed && showWorkspace && (!inPcFlow || pcStage === 'play') && !(mode === 'xr' && editing);
 
   function loadXrWorkspace(next: Universe, forEditing: boolean) {
     setUniverse(next);
     setDraft(null);
     setSelectedId(null);
     setPlaying(false);
+    setTimeScale(1);
     setEditing(forEditing);
     setHints([]);
     simRef.current = initSimulation(next.bodies);
@@ -375,6 +384,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
 
   function leaveXrWorkspace() {
     setPlaying(false);
+    setTimeScale(1);
     setDraft(null);
     setSelectedId(null);
     setHints([]);
@@ -426,10 +436,25 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
         </section>
       )}
       <div className="app-bar">
-        {placed && showWorkspace && (!inPcFlow || pcStage === 'play') && (
-          <button type="button" onClick={() => changePlaying(!playing)}>
-            {playing ? '一時停止' : '再生'}
-          </button>
+        {showTimeControls && (
+          <>
+            <button type="button" onClick={() => changePlaying(!playing)}>
+              {playing ? '一時停止' : '再生'}
+            </button>
+            <div role="group" aria-label="早送り倍率">
+              {TIME_SCALES.map((scale) => (
+                <button
+                  key={scale}
+                  type="button"
+                  className={timeScale === scale ? 'primary' : undefined}
+                  aria-pressed={timeScale === scale}
+                  onClick={() => setTimeScale(scale)}
+                >
+                  ×{scale}
+                </button>
+              ))}
+            </div>
+          </>
         )}
         {placed && showWorkspace && !inPcFlow && mode !== 'xr' && !hasHints && playing && (
           <button type="button" onClick={returnToEdit}>
@@ -498,7 +523,13 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
               orientationEnabled={orientationEnabled}
             >
               {(showWorkspace || xrPreview) && (
-                <UniverseScene universe={universe} simRef={simRef} playing={playing} onEvents={handleSimEvents} />
+                <UniverseScene
+                  universe={universe}
+                  simRef={simRef}
+                  playing={playing}
+                  timeScale={timeScale}
+                  onEvents={handleSimEvents}
+                />
               )}
               {mode === 'xr' && showWorkspace && (
                 <>
@@ -543,6 +574,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
             {xrWorkflow && <XrUniverseFlow session={inXrFlow ? xrSession : undefined} universe={universe}
               editableBodies={editUniverse.bodies}
               editing={editing} playing={playing}
+              timeScale={timeScale}
               rewindTrigger={xrRewindTrigger}
               onPreview={(next) => {
                 if (next) setUniverse(next);
@@ -559,7 +591,8 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
                 changeEditing(false);
                 if (name) setUniverse((current) => ({ ...current, name }));
               }}
-              onEdit={() => changeEditing(true)} onPlayingChange={changePlaying} onExitAr={() => void endAr()}
+              onEdit={() => changeEditing(true)} onPlayingChange={changePlaying}
+              onTimeScaleChange={setTimeScale} onExitAr={() => void endAr()}
               onBrowserInput={useBrowserName} />}
           </XR>
         </Canvas>
@@ -582,6 +615,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
             onName={(name) => setUniverse((current) => ({ ...current, name }))} onPlay={() => setPcStage('play')}
             onEdit={() => {
               changePlaying(false);
+              setTimeScale(1);
               simRef.current = initSimulation(bodies);
               setHints([]);
               setPcStage('edit');
