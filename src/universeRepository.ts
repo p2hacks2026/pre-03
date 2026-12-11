@@ -1,3 +1,4 @@
+import { BODY_MODELS, isBodyModelId } from './bodyModels';
 import { MAX_PLANETS, MAX_STARS } from './config';
 import type { CelestialBody, Universe } from './types';
 
@@ -12,6 +13,7 @@ function isBody(value: unknown): value is CelestialBody {
   return typeof body.id === 'string' && Boolean(body.id) &&
     typeof body.name === 'string' && Boolean(body.name.trim()) &&
     (body.kind === 'star' || body.kind === 'planet') &&
+    (body.model === undefined || (isBodyModelId(body.model) && BODY_MODELS[body.model].kind === body.kind)) &&
     (body.pattern === 'none' || body.pattern === 'stripe' || body.pattern === 'spot') &&
     typeof body.color === 'string' && /^#[\da-f]{6}$/i.test(body.color) &&
     [body.radius, body.mass, body.distance, body.speedRatio].every(Number.isFinite) &&
@@ -53,8 +55,8 @@ function write(universes: SavedUniverse[]) {
   if (!universes.every(isUniverse)) throw new Error('宇宙の設定を確認してください。');
   const snapshots = universes.map(({ id, name, createdAt, updatedAt, bodies }) => ({
     id, name, createdAt, updatedAt,
-    bodies: bodies.map(({ id, kind, name, color, radius, mass, pattern, distance, speedRatio }) => ({
-      id, kind, name, color, radius, mass, pattern, distance, speedRatio,
+    bodies: bodies.map(({ id, kind, model, name, color, radius, mass, pattern, distance, speedRatio }) => ({
+      id, kind, model, name, color, radius, mass, pattern, distance, speedRatio,
     })),
   }));
   localStorage.setItem(storageKey, JSON.stringify({ version: 1, universes: snapshots }));
