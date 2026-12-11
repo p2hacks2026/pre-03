@@ -11,6 +11,16 @@ export const BODY_MODELS = {
   eris: { name: 'エリス', kind: 'planet', sourceRadius: 0.5 },
   haumea: { name: 'ハウメア', kind: 'planet', sourceRadius: 0.5 },
   makemake: { name: 'マケマケ', kind: 'planet', sourceRadius: 0.5 },
+  // Aさん担当（#91）。本体が半径1で書き出してある
+  sun: { name: '太陽', kind: 'star', sourceRadius: 1 },
+  mercury: { name: '水星', kind: 'planet', sourceRadius: 1 },
+  venus: { name: '金星', kind: 'planet', sourceRadius: 1 },
+  mars: { name: '火星', kind: 'planet', sourceRadius: 1 },
+  jupiter: { name: '木星', kind: 'planet', sourceRadius: 1 },
+  ceres: { name: 'ケレス', kind: 'planet', sourceRadius: 1 },
+  sirius: { name: 'シリウス', kind: 'star', sourceRadius: 1 },
+  betelgeuse: { name: 'ベテルギウス', kind: 'star', sourceRadius: 1 },
+  vega: { name: 'ベガ', kind: 'star', sourceRadius: 1 },
 } as const satisfies Record<string, { name: string; kind: BodyKind; sourceRadius: number }>;
 
 export type BodyModelId = keyof typeof BODY_MODELS;
