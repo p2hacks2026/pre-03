@@ -15,14 +15,24 @@ type Props = {
   hands: Hands;
   handLock: RefObject<HandLockOwner | null>;
   editing: boolean;
-  /** 宇宙全体の速さの倍率（UniverseScene が読む）。ここを書き換える */
-  timeScale: RefObject<number>;
+  /** 宇宙全体の速さの倍率（App の state。上のボタンや Quest のパネルでも変わる） */
+  timeScale: number;
+  /** ひねって1段変えたときに呼ぶ */
+  onTimeScaleChange: (scale: (typeof TIME_SCALES)[number]) => void;
 };
 
 const SIDES: Handedness[] = ['left', 'right'];
 const LABEL_INTERVAL = 0.1;
 
-export function DialToSpeed({ hands, handLock, editing, timeScale }: Props) {
+export function DialToSpeed({ hands, handLock, editing, timeScale, onTimeScaleChange }: Props) {
+  // 1フレームに何度も読むので、いちばん新しい倍率を手元にも持つ（ひねって変えたら、描き直しを待たずに使う）
+  const scale = useRef(timeScale);
+  scale.current = timeScale;
+  const changeScale = (next: (typeof TIME_SCALES)[number]) => {
+    if (next === scale.current) return;
+    scale.current = next;
+    onTimeScaleChange(next);
+  };
   const anchor = useRef<THREE.Group>(null);
   const label = useMemo(() => {
     const l = createLabel();
@@ -79,14 +89,14 @@ export function DialToSpeed({ hands, handLock, editing, timeScale }: Props) {
         }
         if (normal) lastNormal.current = normal;
         // 1段ぶんひねったら、速さを1段変える（端では止める）
-        const index = nearestIndex(timeScale.current);
+        const index = nearestIndex(scale.current);
         if (turned.current >= DIAL_STEP_DEGREES) {
           turned.current -= DIAL_STEP_DEGREES;
-          timeScale.current = TIME_SCALES[Math.min(TIME_SCALES.length - 1, index + 1)];
+          changeScale(TIME_SCALES[Math.min(TIME_SCALES.length - 1, index + 1)]);
           if (index === TIME_SCALES.length - 1) turned.current = 0;
         } else if (turned.current <= -DIAL_STEP_DEGREES) {
           turned.current += DIAL_STEP_DEGREES;
-          timeScale.current = TIME_SCALES[Math.max(0, index - 1)];
+          changeScale(TIME_SCALES[Math.max(0, index - 1)]);
           if (index === 0) turned.current = 0;
         }
       }
@@ -103,7 +113,7 @@ export function DialToSpeed({ hands, handLock, editing, timeScale }: Props) {
         anchor.current.updateWorldMatrix(true, false);
         label.mesh.position.copy(anchor.current.worldToLocal(new THREE.Vector3(point.x, point.y + 0.08, point.z)));
         label.mesh.quaternion.copy(camera.quaternion);
-        const marks = TIME_SCALES.map((s) => (s === timeScale.current ? `［×${s}］` : `×${s}`)).join(' ');
+        const marks = TIME_SCALES.map((s) => (s === scale.current ? `［×${s}］` : `×${s}`)).join(' ');
         label.draw([`宇宙の速さ ${marks}`, 'ひねって変える・離すと決まる']);
       }
     }

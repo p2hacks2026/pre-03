@@ -2,7 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import { EARTH_MASS, PANEL_ABOVE_HAND_GAP, toMeters } from '../../config';
-import { BODY_COLORS, BODY_LIMIT, canAddBody, PATTERN_LABEL, addBody, removeBody, updateBody } from '../../core/bodyEdits';
+import { BODY_COLORS, BODY_LIMIT, canAddBody, PATTERN_LABEL, SPEED_RATIO_RANGE, addBody, removeBody, updateBody } from '../../core/bodyEdits';
 import { calcOrbitalPeriod } from '../../physics/orbit';
 import type { SimulationState } from '../../physics/simulation';
 import type { BodyPattern, CelestialBody, Universe, Vec3 } from '../../types';
@@ -11,8 +11,9 @@ import { PanelButton, PanelText } from './PanelParts';
 
 // No.51（#56）Quest の中で天体を作る・編集する3Dパネル。Quest のモード（xr）のときだけ、宇宙の左に置く。
 // 天体の選択・特徴の表示・追加と削除・色・柄・重さ・距離の変更・？ヘルプ。
+// 再生中は天体を選択して個別の速度倍率（speedRatio）を変更できる（No.21 / #24）。宇宙全体の速さは、つまんでひねる操作（DialToSpeed）とボタンで変える。
 // 大きさはパネルではなく、片手のL字で親指と人差し指の間を狭めたり広げたりして変える（FrameToResize）。
-// 編集の間は再生を止めて、天体を一列に並べる（App が受け持つ）。速さの変更は再生中の操作（#44 弾く）で行う。
+// 編集の間は再生を止めて、天体を一列に並べる（App が受け持つ）。
 // 両手で作ったばかりの天体（下書き）があるときは、パネルをその左隣に、自分の方へ向けて出す。
 
 type Props = {
@@ -26,6 +27,8 @@ type Props = {
   onEditingChange: (editing: boolean) => void;
   /** 天体の一覧を変える。今の一覧を受け取って新しい一覧を返す関数を渡す */
   onBodiesChange: (change: (bodies: CelestialBody[]) => CelestialBody[]) => void;
+  /** 再生中に選択天体の速度倍率（speedRatio）を変更する（No.21 / #24） */
+  onSpeedRatioChange?: (id: string, speedRatio: number) => void;
   /** 下書きの天体の id と場所（宇宙の置き場所の中の位置、m）。ないときは null */
   draft: { id: string; position: Vec3 } | null;
   /** 下書きを宇宙（一列）に入れる */
@@ -43,8 +46,8 @@ const PANEL_POSITION: [number, number, number] = [-0.5, 0.05, 0.15];
 const PANEL_ROTATION_Y = 0.4;
 
 /**
-- 下書きの中心から、パネルの中心までの横の距離（m）。
-- パネルの幅の半分（0.185）＋ 下書きの見せる半径の最大（0.1）と白い網（×1.2）＋ すき間 で、大きくしてもかぶらないようにする
+ * 下書きの中心から、パネルの中心までの横の距離（m）。
+ * パネルの幅の半分（0.185）＋ 下書きの見せる半径の最大（0.1）と白い網（×1.2）＋ すき間 で、大きくしてもかぶらないようにする
  */
 const PANEL_BESIDE_DRAFT = 0.37;
 
@@ -54,6 +57,7 @@ const PANEL_BOTTOM_BELOW_CENTER = 0.27;
 /** ボタン1回で変える量 */
 const MASS_STEP = 2;
 const DISTANCE_STEP = 0.25;
+const SPEED_STEP = 0.1;
 
 const PATTERNS: BodyPattern[] = ['none', 'stripe', 'spot'];
 
@@ -66,7 +70,7 @@ const HELP_LINES = [
   '惑星をつまんで動かすと、距離が変わる',
   '主星をつまんで上下に動かすと、宇宙の高さが変わる',
   '作った天体は目の前で編集し、「宇宙に入れる」で一列に入る',
-  '▶ 再生 で動き出す（編集中はパー・グーは効かない）',
+  '▶ 再生 で動き出す（編集中はパー・グーは効かない。再生中は速さを変えられる）',
   'ボタンは人差し指で押す。もう一度 ？ で閉じる',
 ];
 
@@ -78,6 +82,7 @@ export function XrEditPanel({
   onSelect: setSelectedId,
   onEditingChange,
   onBodiesChange,
+  onSpeedRatioChange,
   draft,
   onCommitDraft,
   anchor = null,
@@ -103,13 +108,13 @@ export function XrEditPanel({
   const index = Math.max(0, bodies.findIndex((b) => b.id === selectedId));
   const selected = bodies[index];
 
-  // 選んでいる天体に白い網をかぶせる（編集の間だけ）。パネルの置き場所も決める
+  // 選んでいる天体に白い網をかぶせる（編集・再生中ともに選択天体を表示）。パネルの置き場所も決める
   useFrame(() => {
     placePanel();
     const m = marker.current;
     if (!m) return;
     const sim = selected && simRef.current.bodies.find((b) => b.id === selected.id);
-    m.visible = editing && !!sim && sim.alive;
+    m.visible = !!sim && sim.alive;
     if (sim && selected) {
       m.position.set(toMeters(sim.position[0]), toMeters(sim.position[1]), toMeters(sim.position[2]));
       m.scale.setScalar(toMeters(selected.radius) * 1.6);
@@ -158,6 +163,15 @@ export function XrEditPanel({
   const change = (patch: Partial<Omit<CelestialBody, 'id' | 'kind'>>) => {
     if (selected) onBodiesChange((current) => updateBody(current, selected.id, patch));
   };
+  const changeSpeed = (nextRatio: number) => {
+    if (!selected || index === 0) return;
+    const clamped = Math.min(SPEED_RATIO_RANGE.max, Math.max(SPEED_RATIO_RANGE.min, Math.round(nextRatio * 100) / 100));
+    if (onSpeedRatioChange) {
+      onSpeedRatioChange(selected.id, clamped);
+    } else {
+      change({ speedRatio: clamped });
+    }
+  };
   const add = (kind: CelestialBody['kind']) => {
     const id = `body-${Date.now()}`;
     onBodiesChange((current) => addBody(current, kind, id));
@@ -181,6 +195,10 @@ export function XrEditPanel({
   const currentHint = hints[safeHintIndex];
   const hasMultipleHints = hints.length > 1;
   const hintTitle = hasMultipleHints ? `！ 調整のヒント（${safeHintIndex + 1}/${hints.length}）` : '！ 調整のヒント';
+
+  const selectedSim = selected ? simRef.current.bodies.find((b) => b.id === selected.id) : undefined;
+  const isSelectedAlive = !selectedSim || selectedSim.alive;
+  const isSpeedEditable = !!selected && index > 0 && isSelectedAlive;
 
   return (
     <>
@@ -226,9 +244,58 @@ export function XrEditPanel({
             )
           ) : (
             <>
-              <Background height={0.12} centerY={0.15} />
-              <PanelText position={[0, 0.18]} width={0.32} height={0.04} lines={['再生中']} align="center" fontSize={0.02} />
-              <PanelButton position={[0, 0.125]} width={0.3} label="■ 止めて編集する" onPress={() => onEditingChange(true)} />
+              <Background height={0.27} centerY={0.12} />
+              <PanelText position={[0, 0.225]} width={0.32} height={0.035} lines={['再生中・速さの調整']} align="center" fontSize={0.018} />
+
+              {selected && (
+                <>
+                  {/* 再生中の天体選択 */}
+                  <PanelButton position={[-0.14, 0.175]} width={0.04} label="◀" onPress={() => select(-1)} />
+                  <PanelText position={[0, 0.175]} width={0.22} height={0.04} lines={[selected.name]} align="center" fontSize={0.019} />
+                  <PanelButton position={[0.14, 0.175]} width={0.04} label="▶" onPress={() => select(1)} />
+
+                  {/* 現在の速度倍率表示 */}
+                  <PanelText
+                    position={[0, 0.125]}
+                    width={0.33}
+                    height={0.04}
+                    lines={[
+                      index === 0
+                        ? '主星（中心のため固定）'
+                        : !isSelectedAlive
+                          ? '消失済み（速度変更不可）'
+                          : `速さ倍率: ×${round(selected.speedRatio)}`,
+                    ]}
+                    align="center"
+                    fontSize={0.015}
+                  />
+
+                  {/* 速さ倍率の変更ボタン */}
+                  <PanelButton
+                    position={[-0.105, 0.075]}
+                    width={0.08}
+                    label="－遅く"
+                    disabled={!isSpeedEditable || selected.speedRatio <= SPEED_RATIO_RANGE.min}
+                    onPress={() => changeSpeed(selected.speedRatio - SPEED_STEP)}
+                  />
+                  <PanelButton
+                    position={[0, 0.075]}
+                    width={0.09}
+                    label="×1.0戻す"
+                    disabled={!isSpeedEditable || Math.abs(selected.speedRatio - 1) < 1e-6}
+                    onPress={() => changeSpeed(1)}
+                  />
+                  <PanelButton
+                    position={[0.105, 0.075]}
+                    width={0.08}
+                    label="＋速く"
+                    disabled={!isSpeedEditable || selected.speedRatio >= SPEED_RATIO_RANGE.max}
+                    onPress={() => changeSpeed(selected.speedRatio + SPEED_STEP)}
+                  />
+                </>
+              )}
+
+              <PanelButton position={[0, 0.015]} width={0.3} label="■ 止めて編集する" onPress={() => onEditingChange(true)} />
             </>
           )
         ) : (
@@ -346,7 +413,7 @@ function describe(body: CelestialBody, index: number, bodies: CelestialBody[]): 
   const first = `${kind}・大きさ ${round(body.radius)}・重さ ${mass}`;
   if (index === 0) return [first, '宇宙の中心'];
   const period = calcOrbitalPeriod(bodies[0]?.mass ?? 1, body.distance, body.speedRatio);
-  return [first, `距離 ${round(body.distance)}・1周 約${Math.round(period)}秒`];
+  return [first, `距離 ${round(body.distance)}・速さ ×${round(body.speedRatio)}・1周 約${Math.round(period)}秒`];
 }
 
 function round(value: number): string {
