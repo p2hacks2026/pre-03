@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { BODY_MODELS, isBodyModelId, type BodyModelId } from './bodyModels';
-import { MAX_BODIES, MAX_STARS } from './config';
+import { MAX_BODIES } from './config';
 import type { BodyKind, CelestialBody } from './types';
 
 type BodyEditorProps = {
@@ -13,7 +13,6 @@ type BodyEditorProps = {
 export function BodyEditor({ bodies, onAdd, onRemove, onDistanceChange }: BodyEditorProps) {
   const [selectedModel, setSelectedModel] = useState<BodyModelId>('moon');
   const atBodyLimit = bodies.length >= MAX_BODIES;
-  const atStarLimit = bodies.filter((body) => body.kind === 'star').length >= MAX_STARS;
   const selectedKind = BODY_MODELS[selectedModel].kind;
   const editableBodies = bodies.slice(1);
 
@@ -24,7 +23,7 @@ export function BodyEditor({ bodies, onAdd, onRemove, onDistanceChange }: BodyEd
         <button type="button" disabled={atBodyLimit} onClick={() => onAdd('planet')}>
           惑星を追加
         </button>
-        <button type="button" disabled={atBodyLimit || atStarLimit} onClick={() => onAdd('star')}>
+        <button type="button" disabled={atBodyLimit} onClick={() => onAdd('star')}>
           恒星を追加
         </button>
         <label>
@@ -37,7 +36,7 @@ export function BodyEditor({ bodies, onAdd, onRemove, onDistanceChange }: BodyEd
             }}
           >
             {Object.entries(BODY_MODELS).map(([id, model]) => (
-              <option key={id} value={id} disabled={atStarLimit && model.kind === 'star'}>
+              <option key={id} value={id}>
                 {model.name}
               </option>
             ))}
@@ -45,12 +44,13 @@ export function BodyEditor({ bodies, onAdd, onRemove, onDistanceChange }: BodyEd
         </label>
         <button
           type="button"
-          disabled={atBodyLimit || (atStarLimit && selectedKind === 'star')}
+          disabled={atBodyLimit}
           onClick={() => onAdd(selectedKind, selectedModel)}
         >
           選んだ天体を追加
         </button>
       </div>
+      {atBodyLimit && <p>天体は主星を含めて最大{MAX_BODIES}個です。</p>}
       {editableBodies.length > 0 && (
         <ul>
           {editableBodies.map((body) => (

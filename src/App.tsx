@@ -3,8 +3,8 @@ import { XR } from '@react-three/xr';
 import { useEffect, useRef, useState } from 'react';
 import type { Camera } from 'three';
 import { BodyEditor } from './BodyEditor';
-import { MAX_BODIES, MAX_STARS } from './config';
-import { BODY_MODELS } from './bodyModels';
+import { MAX_BODIES } from './config';
+import { BODY_MODELS, type BodyModelId } from './bodyModels';
 import { initSimulation, type SimulationState } from './physics/simulation';
 import { sampleUniverse } from './sample';
 import type { BodyKind, CelestialBody, PlaybackState, Universe, Vec3 } from './types';
@@ -54,6 +54,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   const [mode, setMode] = useState<ViewMode>('pc');
   const [device, setDevice] = useState<DeviceInfo | null>(null);
   const [xrError, setXrError] = useState<string | null>(null);
+  const [failedModels, setFailedModels] = useState<BodyModelId[]>([]);
 
   // ---- 恒星の配置（PC・スマホ）----
   const [starPosition, setStarPosition] = useState<Vec3 | null>(null);
@@ -157,10 +158,8 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
 
     updateBodies((current) => {
       if (current.length >= MAX_BODIES) return current;
-      if (kind === 'star' && current.filter((body) => body.kind === 'star').length >= MAX_STARS) {
-        return current;
-      }
-      const lastDistance = Math.max(...current.map((body) => body.distance));
+      const existingBodies = current.length > 0 ? current : [primaryStar];
+      const lastDistance = Math.max(...existingBodies.map((body) => body.distance));
       const body = {
         ...template,
         model,
@@ -168,8 +167,12 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
         name: `${name}${number}`,
         distance: lastDistance + planetTemplate.distance,
       };
-      return [...current, body];
+      return [...existingBodies, body];
     });
+  };
+
+  const reportModelError = (model: BodyModelId) => {
+    setFailedModels((current) => current.includes(model) ? current : [...current, model]);
   };
 
   const removeBody = (id: string) => {
@@ -235,6 +238,16 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
         </p>
       )}
       <DeviceInfoView info={device} mode={mode} />
+      {editing && (
+        <BodyEditor bodies={bodies} onAdd={addBody} onRemove={removeBody} onDistanceChange={changeBodyDistance} />
+      )}
+      {failedModels
+        .filter((model) => bodies.some((body) => body.model === model))
+        .map((model) => (
+          <p key={model} role="alert">
+            {BODY_MODELS[model].name}の3Dモデル（{model}.glb）を読み込めなかったため、球体で表示しています。
+          </p>
+        ))}
       <div className={`scene ${mode === 'pseudo-ar' ? 'ar-mode' : ''}`} role="region" aria-label="宇宙の3D表示">
         {mode === 'pseudo-ar' && <video ref={videoRef} className="camera-feed" autoPlay muted playsInline />}
         <Canvas
@@ -246,7 +259,13 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
         >
           <XR store={xrStore}>
             <ModeView mode={mode} origin={starPosition} onPlace={placeStar} orientationEnabled={orientationEnabled}>
-              <UniverseScene universe={universe} simRef={simRef} editing={editing} playing={playing} />
+              <UniverseScene
+                universe={universe}
+                simRef={simRef}
+                editing={editing}
+                playing={playing}
+                onModelError={reportModelError}
+              />
               {mode === 'xr' && <HandControls playing={playing} onPlayingChange={changePlaying} />}
             </ModeView>
           </XR>
@@ -257,9 +276,6 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
           </button>
         )}
       </div>
-      {placed && editing && (
-        <BodyEditor bodies={bodies} onAdd={addBody} onRemove={removeBody} onDistanceChange={changeBodyDistance} />
-      )}
     </main>
   );
 }

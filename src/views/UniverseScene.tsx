@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef, type RefObject } from 'react';
 import type { Group } from 'three';
+import type { BodyModelId } from '../bodyModels';
 import { toMeters } from '../config';
 import { lineLayout } from '../core/layout';
 import { stepSimulation, type SimulationState } from '../physics/simulation';
@@ -14,13 +15,14 @@ type Props = {
   simRef: RefObject<SimulationState>;
   editing: boolean;
   playing: boolean;
+  onModelError: (model: BodyModelId) => void;
 };
 
 function positionInMeters([x, y, z]: Vec3): Vec3 {
   return [toMeters(x), toMeters(y), toMeters(z)];
 }
 
-export function UniverseScene({ universe, simRef, editing, playing }: Props) {
+export function UniverseScene({ universe, simRef, editing, playing, onModelError }: Props) {
   const bodyGroups = useRef<Record<string, Group | null>>({});
   const editPositions = editing ? lineLayout(universe.bodies) : null;
 
@@ -44,6 +46,7 @@ export function UniverseScene({ universe, simRef, editing, playing }: Props) {
         <Body
           key={body.id}
           body={body}
+          onModelError={onModelError}
           ref={(group) => void (bodyGroups.current[body.id] = group)}
           position={editPositions ? positionInMeters(editPositions[body.id]) : undefined}
           visible={editing ? true : undefined}

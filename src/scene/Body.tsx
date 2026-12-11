@@ -1,5 +1,5 @@
 import { Clone, useGLTF } from '@react-three/drei';
-import { Suspense, type Ref } from 'react';
+import { Component, Suspense, type ReactNode, type Ref } from 'react';
 import type { Group } from 'three';
 import { isBodyModelId, type BodyModelId } from '../bodyModels';
 import { toMeters } from '../config';
@@ -10,7 +10,27 @@ type BodyProps = {
   position?: Vec3;
   visible?: boolean;
   ref?: Ref<Group>;
+  onModelError: (model: BodyModelId) => void;
 };
+
+class ModelErrorBoundary extends Component<
+  { fallback: ReactNode; children: ReactNode; onError: () => void },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch() {
+    this.props.onError();
+  }
+
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
 
 function BodyModel({ kind, color }: Pick<CelestialBody, 'kind' | 'color'>) {
   return (
@@ -32,7 +52,7 @@ function ExternalBodyModel({ model }: { model: BodyModelId }) {
 }
 
 /** position はシーン内のメートル座標。 */
-export function Body({ body, position, visible, ref }: BodyProps) {
+export function Body({ body, position, visible, ref, onModelError }: BodyProps) {
   const model = body.model && isBodyModelId(body.model) ? body.model : undefined;
   const sphere = <BodyModel kind={body.kind} color={body.color} />;
 
@@ -40,9 +60,11 @@ export function Body({ body, position, visible, ref }: BodyProps) {
     <group ref={ref} position={position} visible={visible}>
       <group scale={toMeters(body.radius)}>
         {model ? (
-          <Suspense fallback={sphere}>
-            <ExternalBodyModel model={model} />
-          </Suspense>
+          <ModelErrorBoundary key={model} fallback={sphere} onError={() => onModelError(model)}>
+            <Suspense fallback={sphere}>
+              <ExternalBodyModel model={model} />
+            </Suspense>
+          </ModelErrorBoundary>
         ) : (
           sphere
         )}
