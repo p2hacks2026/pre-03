@@ -12,6 +12,9 @@ export const BODY_COLORS = ['#ffffff', '#ff6b6b', '#ffcc33', '#5ad17a', '#4f8cff
 /** 柄の名前 */
 export const PATTERN_LABEL: Record<BodyPattern, string> = { none: 'なし', stripe: 'しま', spot: 'まだら' };
 
+/** 選べる柄。編集パネルの並びと、保存データの確かめに使う */
+export const BODY_PATTERNS = Object.keys(PATTERN_LABEL) as BodyPattern[];
+
 /** 大きさ（半径・距離の単位）の範囲 */
 export const RADIUS_RANGE = { min: 0.02, max: 0.3 } as const;
 

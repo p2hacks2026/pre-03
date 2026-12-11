@@ -1,18 +1,18 @@
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
-import { EARTH_MASS, TIME_SCALES, toMeters } from '../../config';
-import { MASS_RANGE, PATTERN_LABEL, SPEED_RATIO_RANGE, updateBody } from '../../core/bodyEdits';
+import { EARTH_MASS, toMeters } from '../../config';
+import { BODY_PATTERNS, MASS_RANGE, PATTERN_LABEL, SPEED_RATIO_RANGE, updateBody } from '../../core/bodyEdits';
 import type { RoomPoint } from '../../input/hands';
 import { planetPresets, starPresets } from '../../presets';
 import type { SimulationState } from '../../physics/simulation';
-import type { BodyPattern, CelestialBody, Universe } from '../../types';
+import type { CelestialBody, Universe } from '../../types';
 import { draftViewRadius } from '../DraftBody';
 import { PanelButton, PanelText } from './PanelParts';
 import { PanelBackdrop } from './PanelAppearance';
 import { XrColorWheel } from './XrColorWheel';
 import { EDITOR_PANEL_WIDTH, usePanelPlacement } from './usePanelPlacement';
-import { XrPlaybackSpeed } from './XrPlaybackSpeed';
+import { XrPlaybackSpeed, type TimeScale } from './XrPlaybackSpeed';
 
 // Questで天体を作る・編集する3Dパネル。天体の左隣か、開いた手の上に置く。
 
@@ -24,8 +24,8 @@ type Props = {
   besideDraft?: { group: RefObject<THREE.Group | null>; radius: number };
   panelRef?: RefObject<THREE.Group | null>;
   playbackControls?: {
-    timeScale: (typeof TIME_SCALES)[number];
-    onTimeScaleChange: (value: (typeof TIME_SCALES)[number]) => void;
+    timeScale: TimeScale;
+    onTimeScaleChange: (value: TimeScale) => void;
     onSave: () => void;
     onHints?: () => void;
   };
@@ -54,9 +54,10 @@ type Props = {
   onConfirmPrimary?: () => void;
 };
 
-const PATTERNS = Object.keys(PATTERN_LABEL) as BodyPattern[];
-const PATTERN_EXTRA = (Math.ceil(PATTERNS.length / 3) - 1) * 0.04;
 const SPEED_STEP = 0.1;
+/** 柄のボタンは3つずつ並べる。2段目からの段の分だけ、「新規の天体」のパネルを縦に伸ばす */
+const PATTERN_EXTRA = (Math.ceil(BODY_PATTERNS.length / 3) - 1) * 0.04;
+const PANEL_WIDTH = EDITOR_PANEL_WIDTH;
 
 export function XrEditPanel({
   universe,
@@ -95,12 +96,13 @@ export function XrEditPanel({
   const choosingPrimary = !!onConfirmPrimary;
   const hintsRowHeight = playbackControls?.onHints ? 0.045 : 0;
   const footerHeight = playbackControls && !choosingPrimary ? 0.135 + hintsRowHeight : 0;
-  const editorHeight = (choosingPrimary ? 0.46 : showHelp ? 0.317 : tab === 'new' ? 0.553 + PATTERN_EXTRA : tab === 'preset' ? 0.401 : 0.221) + footerHeight;
-  const top = editorHeight / 2;
-  const panel = usePanelPlacement(editing ? palm : null, editorHeight, editing && besideDraft ? {
+  const editorHeight = showHelp ? 0.317 : tab === 'new' ? 0.553 + PATTERN_EXTRA : tab === 'preset' ? 0.401 : 0.221;
+  const panelHeight = choosingPrimary ? 0.46 : editorHeight + footerHeight;
+  const top = panelHeight / 2;
+  const panel = usePanelPlacement(editing ? palm : null, panelHeight, editing && besideDraft ? {
     group: besideDraft.group,
     radius: draftViewRadius(besideDraft.radius) * 1.2,
-    panelWidth: EDITOR_PANEL_WIDTH,
+    panelWidth: PANEL_WIDTH,
   } : undefined, panelRef);
 
   useEffect(() => {
@@ -261,7 +263,7 @@ export function XrEditPanel({
           )
         ) : (
           <>
-            <Background height={editorHeight} centerY={0} />
+            <Background height={panelHeight} centerY={0} />
             <group name="一手戻る">
               <PanelButton position={[-0.143, top - 0.037]} width={0.046} label="↶" disabled={!canUndo} onPress={onUndo} />
             </group>
@@ -301,7 +303,8 @@ export function XrEditPanel({
                   onChange={(color) => change({ color })} />
               </group>
               <PanelText position={[-0.15, top - 0.337]} width={0.034} height={0.032} align="center" lines={['柄']} />
-              {PATTERNS.map((pattern, i) => <PanelButton key={pattern} position={[-0.08 + (i % 3) * 0.096, top - 0.337 - Math.floor(i / 3) * 0.04]}
+              {/* 柄は3つずつ2段に並べる */}
+              {BODY_PATTERNS.map((pattern, i) => <PanelButton key={pattern} position={[-0.08 + (i % 3) * 0.096, top - 0.337 - Math.floor(i / 3) * 0.04]}
                 width={0.085} height={0.034} label={PATTERN_LABEL[pattern]} disabled={!editedBody}
                 fontSize={Array.from(PATTERN_LABEL[pattern]).length > 3 ? 0.013 : undefined}
                 active={editedBody?.pattern === pattern} onPress={() => change({ pattern })} />)}
@@ -354,7 +357,7 @@ function PrimaryChoices({ top, body, showHelp, onChoose }: {
 }
 
 function Background({ height, centerY }: { height: number; centerY: number }) {
-  return <PanelBackdrop width={EDITOR_PANEL_WIDTH} height={height} centerY={centerY} />;
+  return <PanelBackdrop width={PANEL_WIDTH} height={height} centerY={centerY} />;
 }
 
 const sliderWidth = 0.27;
