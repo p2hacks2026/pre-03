@@ -5,6 +5,7 @@
 import {
   FIST_STRAIGHTNESS,
   GESTURE_CONFIRM_SECONDS,
+  HAND_DROP_GRACE_SECONDS,
   L_INDEX_STRAIGHTNESS,
   L_KEEP_MARGIN,
   L_MAX_THUMB_INDEX_COS,
@@ -58,6 +59,8 @@ export type HandState = HandInfo & {
   raw: HandGesture;
   /** raw が続いている秒数 */
   rawSeconds: number;
+  /** 関節が取れないフレームが続いている秒数（HAND_DROP_GRACE_SECONDS までは見失ったことにしない） */
+  missingSeconds: number;
 };
 
 /** 左右の手の状態 */
@@ -96,6 +99,7 @@ export function createHandState(): HandState {
     pinching: false,
     raw: 'none',
     rawSeconds: 0,
+    missingSeconds: 0,
   };
 }
 
@@ -132,9 +136,20 @@ function straightness(points: (RoomPoint | null)[]): number | null {
   return path > 0 ? distance(points[0], points[points.length - 1]) / path : null;
 }
 
+/**
+ * このフレームで手の関節が取れなかったとき。少しの間（HAND_DROP_GRACE_SECONDS）は直前の状態のままにして、
+ * それより長く取れなければ見失ったことにする
+ */
+export function missHand(state: HandState, seconds: number) {
+  if (!state.visible) return;
+  state.missingSeconds += seconds;
+  if (state.missingSeconds > HAND_DROP_GRACE_SECONDS) loseHand(state);
+}
+
 /** 手が見えなくなったとき */
 export function loseHand(state: HandState) {
   state.visible = false;
+  state.missingSeconds = 0;
   state.pinching = false;
   state.pinchPoint = null;
   state.pinchGap = null;
@@ -154,10 +169,11 @@ export function updateHand(state: HandState, hand: XRHand, frame: XRFrame, space
   const thumb = jointPosition(frame, hand, 'thumb-tip', space);
   const index = jointPosition(frame, hand, 'index-finger-tip', space);
   if (!thumb || !index) {
-    loseHand(state);
+    missHand(state, seconds);
     return;
   }
   state.visible = true;
+  state.missingSeconds = 0;
 
   // つまむ（近づいたら ON、少し離れるまで OFF にしない）
   const gap = distance(thumb, index);
