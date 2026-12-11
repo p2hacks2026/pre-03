@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { PALM_TO_EDIT_HOLD_SECONDS, PALM_TO_EDIT_OPEN_STRAIGHTNESS, PALM_TO_EDIT_UP } from '../config';
 import type { HandInfo, Handedness, HandLockOwner, Hands } from '../input/hands';
 
-// #56 手を開いて手のひらを上に向けたまま PALM_TO_EDIT_HOLD_SECONDS（3秒）続けると、編集画面が開き、パネルがその手の上（手のひらから10cmほど上）に出る。
+// #56 手を開いて手のひらを上に向けたまま PALM_TO_EDIT_HOLD_SECONDS（2秒）続けると、編集画面が開き、パネルがその手の上（手のひらから10cmほど上）に出る。
 // パネルの場所は出たときに決めて、そのあと手を動かしても変えない。編集中にもう一度すると、パネルをその手の上に移す。
 // 手のひらを開くと「パー＝再生」（HandControls）にも当てはまるので、上に向けている間は手の操作を 'menu' で持ち、パー・グーを止める。
 

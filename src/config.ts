@@ -93,8 +93,9 @@ export const L_OTHER_MAX_STRAIGHTNESS = 0.8;
 /** L字の親指のまっすぐ度がこれより大きければ、親指を伸ばしている */
 export const L_THUMB_STRAIGHTNESS = 0.8;
 
-/** 親指と人差し指の向きのそろい具合（cos）がこれより小さければ、L字に開いている（0.8 ≒ 37度以上） */
-export const L_MAX_THUMB_INDEX_COS = 0.8;
+/** 親指と人差し指の向きのそろい具合（cos）がこれより小さければ、L字に開いている（0.5 ≒ 60度以上）。
+ * 人差し指を立てただけ（つつく・光線）で親指が少し開いていても、L字にならないように、はっきり開いたときだけにする */
+export const L_MAX_THUMB_INDEX_COS = 0.5;
 
 /** 一度L字になったら、それぞれの値をこれだけゆるめて判定する（形が少しくずれても途切れないように） */
 export const L_KEEP_MARGIN = 0.1;
@@ -125,7 +126,7 @@ export const PALM_TO_EDIT_UP = 0.7;
 export const PALM_TO_EDIT_OPEN_STRAIGHTNESS = 0.8;
 
 /** 手のひらを上に向けたまま、この秒数続けると開く */
-export const PALM_TO_EDIT_HOLD_SECONDS = 3;
+export const PALM_TO_EDIT_HOLD_SECONDS = 2;
 
 /** 手の上に出すパネルの下の縁と、手のひらとの間の高さ（m） */
 export const PANEL_ABOVE_HAND_GAP = 0.1;
