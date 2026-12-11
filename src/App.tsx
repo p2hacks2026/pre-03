@@ -74,7 +74,6 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const [universe, setUniverse] = useState(initialUniverse);
   const [pcStage, setPcStage] = useState(pcSession?.startAt ?? 'place');
   const [xrWorkspaceOpen, setXrWorkspaceOpen] = useState(false);
-  const [xrPreview, setXrPreview] = useState(false);
   const [xrDialogOpen, setXrDialogOpen] = useState(false);
   const [browserName, setBrowserName] = useState<BrowserNameRequest | null>(null);
   const [browserNameError, setBrowserNameError] = useState('');
@@ -243,6 +242,14 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     resetSimulation(nextBodies);
     setDraft(null);
     setDraftInHand(false);
+  };
+  // まっさらな宇宙で、最初に作った天体（主星）を編集している間（3Dパネルに主星の候補を出す。手で置く操作は使わない）
+  const choosingPrimary = draft !== null && universe.bodies.length === 0;
+  /** 主星を決める：宇宙の中心に入れ、パネルを閉じる（編集は続ける。次に両手を合わせると惑星ができる） */
+  const confirmPrimary = () => {
+    commitDraft(0);
+    setXrEditorPalm(null);
+    setPlacedPreview(null);
   };
   // 下書きを両手で握って、手の中に移している間は true（浮かべている下書きを隠す。PlaceDraftGesture）
   const [draftInHand, setDraftInHand] = useState(false);
@@ -596,7 +603,6 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     handLock.current = null;
     keepSimulationOnce.current = false;
     universeHeight.current = XR_DEFAULT_HEIGHT;
-    setXrPreview(false);
     setXrWorkspaceOpen(true);
   }
 
@@ -613,7 +619,6 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setSelectedId(null);
     setHints([]);
     setXrWorkspaceOpen(false);
-    setXrPreview(false);
     setUniverse(createDraftUniverse());
   }
 
@@ -828,7 +833,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               onPlace={placeStar}
               orientationEnabled={orientationEnabled}
             >
-              {(showWorkspace || xrPreview) && (
+              {showWorkspace && (
                 <UniverseScene
                   universe={universe}
                   simRef={simRef}
@@ -855,7 +860,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     hands={hands}
                     simRef={simRef}
                     handLock={handLock}
-                    draft={xrGesturesEnabled && activeDraft ? { body: activeDraft.body, position: activeDraft.position } : null}
+                    draft={xrGesturesEnabled && activeDraft && !choosingPrimary ? { body: activeDraft.body, position: activeDraft.position } : null}
                     onModelError={handleModelError}
                     onHoldChange={setDraftInHand}
                     onPlace={placeDraftByHand}
@@ -884,6 +889,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     onSpeedRatioChange={changeXrSpeedRatio}
                     hints={hints}
                     onReturnToEdit={requestReturnFromHint}
+                    onConfirmPrimary={choosingPrimary ? confirmPrimary : undefined}
                   />
                   </FingerTouchContext.Provider>
                   {/* 編集中でも作れる（新しい宇宙は編集から始まるので）。作りかけの天体があるときは作らない */}
@@ -950,10 +956,6 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               selectedId={selectedId}
               onSelectBody={setSelectedId}
               onSpeedRatioChange={changeXrSpeedRatio}
-              onPreview={(next) => {
-                if (next) setUniverse(next);
-                setXrPreview(Boolean(next));
-              }}
               onLoad={loadXrWorkspace} onSaved={applySavedUniverse} onLeave={leaveXrWorkspace}
               onEdit={() => {
                 changeEditing(true);

@@ -14,6 +14,7 @@ import {
   PALMS_TOGETHER_METERS,
 } from '../config';
 import type { HandLockOwner, Hands, RoomPoint } from '../input/hands';
+import { createPresetBody, starPresets } from '../presets';
 import type { SimulationState } from '../physics/simulation';
 import type { CelestialBody, Universe, Vec3 } from '../types';
 import { bodyEditPosition } from './DraftBody';
@@ -25,6 +26,7 @@ import { placeOnOrbit } from './placeOnOrbit';
 // 2. 手を開くと、両手の真ん中に白い天体がふくらむ（手の間が広いほど大きい）
 // 3. 片手でつまむと、その大きさの天体ができる。編集の間はその場（目の前）に浮かび、3Dパネルで編集できる（#56）。
 //    距離は、できた場所の主星からの水平な距離にする。宇宙に入るのは、パネルで「宇宙に入れる」か「▶ 再生」を押したとき
+//    まっさらな宇宙（天体がひとつもない）で最初に作ったときだけは、主星（恒星）ができる。種類は3Dパネルで選ぶ
 // 手を下ろす（見えなくなる）と取り消し。
 // 作っている間と、置いたあとつまんだ指を離すまでは、手の操作を 'create' で持ち、ほかの操作（つまんで動かす・パー・グー）を止める。
 // ほかの操作（惑星をつかんでいる間など）が手を使っているときは、作り始めない。
@@ -200,12 +202,20 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
 
   /** 今の場所・大きさで天体を置く。表示する文を返す */
   const place = (): string => {
+    const p = center.current;
+    const from: Vec3 = [p.x, p.y, p.z];
+    const view = anchor.current ? bodyEditPosition(anchor.current, camera) : from;
+    if (universe.bodies.length === 0) {
+      // 最初の天体は主星。宇宙の中心（距離 0）に入る
+      const star: CelestialBody = { ...createPresetBody(starPresets[0]), distance: 0 };
+      onCreate(star, from, view);
+      return '主星ができました';
+    }
     const primary = simRef.current.bodies[0];
     const primaryBody = universe.bodies[0];
     if (!primary || !primaryBody) return '主星がないので置けません';
     if (planetCount() >= MAX_PLANETS) return `惑星は${MAX_PLANETS}個までです`;
 
-    const p = center.current;
     const dx = fromMeters(p.x) - primary.position[0];
     const dz = fromMeters(p.z) - primary.position[2];
     const placed = placeOnOrbit(primary, primaryBody.mass, dx, dz, 1);
@@ -221,8 +231,7 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
       distance: placed.distance,
       speedRatio: 1,
     };
-    const from: Vec3 = [p.x, p.y, p.z];
-    onCreate(body, from, anchor.current ? bodyEditPosition(anchor.current, camera) : from);
+    onCreate(body, from, view);
     return `${body.name}ができました`;
   };
 

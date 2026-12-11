@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TIME_SCALES } from '../../config';
 import { SPEED_RATIO_RANGE } from '../../core/bodyEdits';
-import { bodyPresets, createPresetBody, type BodyPreset } from '../../presets';
 import { sampleUniverse } from '../../sample';
 import type { Universe } from '../../types';
 import { usageNoticeLines } from '../../UsageNotice';
@@ -11,7 +10,7 @@ import { XrFlowPanel, type XrPanelAction } from './XrFlowPanel';
 import { XrBigBang } from './XrBigBang';
 import { type BrowserNameRequest, XrNamePanel } from './XrNamePanel';
 
-type Stage = 'mode' | 'bang' | 'primary' | 'place' | 'library' | 'detail' | 'workspace';
+type Stage = 'mode' | 'bang' | 'library' | 'detail' | 'workspace';
 type Dialog = 'help' | 'rewind' | 'save' | 'new-save' | 'saved' | 'rename' | 'delete' | 'exit-back' | 'exit-home' | 'speed' | 'hints';
 type TimeScale = (typeof TIME_SCALES)[number];
 
@@ -22,7 +21,6 @@ type Props = {
   playing: boolean;
   editing: boolean;
   timeScale: TimeScale;
-  onPreview: (universe: Universe | null) => void;
   onLoad: (universe: Universe, editing: boolean) => void;
   onEdit: () => void;
   /** 「編集に戻りますか？」を取り消したとき（手のひらで開こうとした場所を忘れる。③） */
@@ -45,7 +43,6 @@ type Props = {
   onSpeedRatioChange: (id: string, ratio: number) => void;
 };
 
-const stars = bodyPresets.filter(({ body }) => body.kind === 'star');
 const pageSize = 3;
 
 function shortName(name: string, limit = 9) {
@@ -62,7 +59,6 @@ export function XrUniverseFlow(props: Props) {
   const [stage, setStage] = useState<Stage>('mode');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [error, setError] = useState('');
-  const [primary, setPrimary] = useState(stars[0]);
   const [draftUniverse, setDraftUniverse] = useState<Universe>();
   const [records, setRecords] = useState<SavedUniverse[]>([]);
   const [page, setPage] = useState(0);
@@ -98,9 +94,10 @@ export function XrUniverseFlow(props: Props) {
     }
   }, [rewindTrigger, stage]);
 
-  const finishBigBang = useCallback(() => {
-    setStage((current) => current === 'bang' ? 'primary' : current);
-  }, []);
+  // ビッグバンが終わったら、まっさらな宇宙で編集を始める（主星は両手を合わせて作る）。
+  // XrBigBang は onComplete が変わると再生し直すので、関数は変えずに最新の処理を呼ぶ
+  const openBlankWorkspace = useRef(() => {});
+  const finishBigBang = useCallback(() => openBlankWorkspace.current(), []);
 
   function show(next: Dialog | null) {
     setError('');
@@ -139,19 +136,14 @@ export function XrUniverseFlow(props: Props) {
     go('bang');
   }
 
-  function confirmPrimary(preset: BodyPreset) {
-    if (!draftUniverse) return;
-    props.onPreview({ ...draftUniverse, bodies: [{ ...createPresetBody(preset), distance: 0 }] });
-    go('place');
-  }
-
-  function openNewWorkspace() {
+  openBlankWorkspace.current = () => {
+    if (stage !== 'bang') return;
     setSourceId(undefined);
     setSavedId(undefined);
     setBaseline(null);
-    props.onLoad(universe, true);
+    props.onLoad(draftUniverse ?? createDraftUniverse(), true);
     go('workspace');
-  }
+  };
 
   function leaveWorkspace(destination: 'back' | 'home') {
     props.onLeave();
@@ -210,7 +202,7 @@ export function XrUniverseFlow(props: Props) {
 
   if (!session) return null;
 
-  const side = stage === 'workspace' || stage === 'place';
+  const side = stage === 'workspace';
   const cancel = { label: 'キャンセル', run: () => show(null) };
   const mode = { label: 'モード選択', run: () => go('mode') };
   const help = { label: '操作説明', run: () => show('help') };
@@ -282,12 +274,6 @@ export function XrUniverseFlow(props: Props) {
       { label: 'つくる', run: beginCreate }, { label: 'みる', run: library }, help, { label: 'ARを終了', run: props.onExitAr },
     ]);
     case 'bang': return <XrBigBang modeAction={mode} onComplete={finishBigBang} />;
-    case 'primary': return panel('主星を選ぶ',
-      stars.map((preset) => ({ label: preset.body.name, run: () => setPrimary(preset), active: preset === primary })),
-      [primary.feature], [primary.body], [mode, { label: '主星にする', run: () => confirmPrimary(primary) }]);
-    case 'place': return panel('恒星を配置する', [
-      { label: '戻る', run: () => { props.onPreview(null); go('primary'); } }, { label: '配置を決定', run: openNewWorkspace },
-    ], ['主星の仮位置を確認してください。']);
     case 'library': {
       const count = Math.max(1, Math.ceil(records.length / pageSize));
       const items = records.slice(page * pageSize, (page + 1) * pageSize);
@@ -304,7 +290,12 @@ export function XrUniverseFlow(props: Props) {
       ...(detail.id === sampleUniverse.id ? [] : [{ label: '名前変更', run: () => show('rename') }, { label: '削除', run: () => show('delete') }]),
       { label: '保存一覧', run: library }, help,
     ], [`天体 ${detail.bodies.length}個・主星 ${detail.bodies[0]?.name ?? ''}`], detail.bodies);
-    case 'workspace': return editing ? null : panel(shortName(universe.name || '宇宙をつくる', 20), [
+    case 'workspace': if (editing) {
+      // まっさらな宇宙：最初の天体（主星）の作り方を出しておく。作ると消える
+      return props.editableBodies.length === 0 ? panel('まっさらな宇宙', [{ label: 'モード選択', run: () => leaveWorkspace('home') }, help],
+        ['両手を合わせて開くと、主星ができます。', '手のひらを上に向けると、主星を選べます。']) : null;
+    }
+    return panel(shortName(universe.name || '宇宙をつくる', 20), [
       { label: playing ? '一時停止' : '再生', run: () => props.onPlayingChange(!playing) },
       ...TIME_SCALES.map((scale) => ({
         label: `×${scale}`,
