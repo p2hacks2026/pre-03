@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { BIG_BANG_DURATION_MS } from '../../config';
+import { useEffect, useState } from 'react';
+import { BIG_BANG_DURATION_MS, TIME_SCALES } from '../../config';
 import { canAddBody } from '../../core/bodyEdits';
 import { bodyPresets, createPresetBody, type BodyPreset } from '../../presets';
 import { sampleUniverse } from '../../sample';
@@ -10,6 +10,7 @@ import { type BrowserNameRequest, XrNamePanel } from './XrNamePanel';
 
 type Stage = 'mode' | 'bang' | 'primary' | 'place' | 'library' | 'detail' | 'workspace';
 type Dialog = 'help' | 'preset' | 'name' | 'rewind' | 'save' | 'new-save' | 'saved' | 'copy' | 'rename' | 'delete' | 'exit-back' | 'exit-home';
+type TimeScale = (typeof TIME_SCALES)[number];
 
 type Props = {
   session: XRSession | undefined;
@@ -17,12 +18,14 @@ type Props = {
   editableBodies: Universe['bodies'];
   playing: boolean;
   editing: boolean;
+  timeScale: TimeScale;
   onPreview: (universe: Universe | null) => void;
   onLoad: (universe: Universe, editing: boolean) => void;
   onComplete: (name?: string) => void;
   onEdit: () => void;
   onAddPreset: (preset: BodyPreset) => void;
   onPlayingChange: (playing: boolean) => void;
+  onTimeScaleChange: (scale: TimeScale) => void;
   onSaved: (universe: Universe) => void;
   onLeave: () => void;
   onExitAr: () => void;
@@ -44,7 +47,7 @@ function message(error: unknown, fallback: string) {
 }
 
 export function XrUniverseFlow(props: Props) {
-  const { session, universe, editing, playing, rewindTrigger = 0 } = props;
+  const { session, universe, editing, playing, timeScale, rewindTrigger = 0 } = props;
   const [stage, setStage] = useState<Stage>('mode');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [error, setError] = useState('');
@@ -56,12 +59,9 @@ export function XrUniverseFlow(props: Props) {
   const [sourceId, setSourceId] = useState<string>();
   const [savedId, setSavedId] = useState<string>();
   const [baseline, setBaseline] = useState<Universe | null>(null);
-  const handledRewindTrigger = useRef(rewindTrigger);
 
   useEffect(() => {
-    if (rewindTrigger === handledRewindTrigger.current) return;
-    handledRewindTrigger.current = rewindTrigger;
-    if (stage === 'workspace') {
+    if (rewindTrigger > 0 && stage === 'workspace') {
       setError('');
       setDialog('rewind');
     }
@@ -259,8 +259,16 @@ export function XrUniverseFlow(props: Props) {
       ...(editing || !universe.name ? [{ label: '完成', run: () => {
         if (universe.name) complete();
         else { props.onPlayingChange(false); show('name'); }
-      } }] : [{ label: playing ? '一時停止' : '再生', run: () => props.onPlayingChange(!playing) },
-        { label: '編集に戻る', run: () => show('rewind') }, { label: '保存', run: saveUniverse }]),
+      } }] : [
+        { label: playing ? '一時停止' : '再生', run: () => props.onPlayingChange(!playing) },
+        ...TIME_SCALES.map((scale) => ({
+          label: `×${scale}`,
+          active: timeScale === scale,
+          run: () => props.onTimeScaleChange(scale),
+        })),
+        { label: '編集に戻る', run: () => show('rewind') },
+        { label: '保存', run: saveUniverse },
+      ]),
       { label: '戻る', run: () => requestLeave('back') }, { label: 'モード選択', run: () => requestLeave('home') }, help,
     ]);
   }
