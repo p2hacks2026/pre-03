@@ -4,12 +4,15 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import type { Camera, Vector3 } from 'three';
 import { BodyEditor } from './BodyEditor';
 import { MAX_BODIES, MAX_STARS } from './config';
-import { createHands, type HandLockOwner } from './input/hands';
+import { createHands, type Handedness, type HandLockOwner } from './input/hands';
 import { initSimulation, type SimulationState } from './physics/simulation';
 import { sampleUniverse } from './sample';
 import type { BodyKind, CelestialBody, Universe, Vec3 } from './types';
 import { CreateBodyGesture } from './views/CreateBodyGesture';
+import { CutToDelete } from './views/CutToDelete';
+import { DialToSpeed } from './views/DialToSpeed';
 import { FrameToResize } from './views/FrameToResize';
+import { PokeToSelect } from './views/PokeToSelect';
 import { DeviceInfoView } from './views/DeviceInfoView';
 import { ModeSwitcher } from './views/ModeSwitcher';
 import { DraftBody } from './views/DraftBody';
@@ -122,11 +125,17 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
 
   // 手のひらを上に向けて開いたときの、パネルの場所（ワールド座標）。null ならいつもの場所。編集を終えたら戻す
   const [panelAnchor, setPanelAnchor] = useState<Vector3 | null>(null);
+  // パネルを出した手（手のひらを上に向けた手）。光線で切る操作（CutToDelete）は、もう片方の手だけで使う
+  const [panelSide, setPanelSide] = useState<Handedness | null>(null);
   useEffect(() => {
-    if (!editing) setPanelAnchor(null);
+    if (!editing) {
+      setPanelAnchor(null);
+      setPanelSide(null);
+    }
   }, [editing]);
-  const openEditingAt = (position: Vector3) => {
+  const openEditingAt = (position: Vector3, side: Handedness) => {
     setPanelAnchor(position);
+    setPanelSide(side);
     if (!editing) changeEditing(true);
   };
 
@@ -160,6 +169,8 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
 
   // Quest で宇宙を置く高さ（m）。主星をつまんで上下に動かすと変わる。モードを切り替えても残す
   const universeHeight = useRef(XR_DEFAULT_HEIGHT);
+  // 宇宙全体の速さの倍率（TIME_SCALES）。Quest でつまんでひねると変わる（DialToSpeed）。モードを切り替えても残す
+  const timeScale = useRef(1);
 
   // 3Dパネルでの変更。下書きへの変更は下書きに、それ以外は宇宙に振り分ける
   const changeBodies = (change: (bodies: CelestialBody[]) => CelestialBody[]) => {
@@ -420,7 +431,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
               onPlace={placeStar}
               orientationEnabled={orientationEnabled}
             >
-              <UniverseScene universe={universe} simRef={simRef} playing={playing} />
+              <UniverseScene universe={universe} simRef={simRef} playing={playing} timeScale={timeScale} />
               {mode === 'xr' && (
                 <>
                   <HandControls hands={hands} playing={playing} onPlayingChange={changePlayingByHand} handLock={handLock} />
@@ -477,6 +488,30 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
                     handLock={handLock}
                     universeHeight={universeHeight}
                   />
+                  {/* 手の操作：指でつついて選ぶ・光線で切って消す（編集中）、つまんでひねって宇宙の速さを変える（再生画面）。
+                      つまんで動かす（PinchToMove）より後に置き、先に手を持った操作を優先する */}
+                  <PokeToSelect
+                    universe={editUniverse}
+                    hands={hands}
+                    simRef={simRef}
+                    handLock={handLock}
+                    editing={editing}
+                    draft={draft && { id: draft.body.id, position: draft.position }}
+                    onSelect={setSelectedId}
+                  />
+                  <CutToDelete
+                    universe={editUniverse}
+                    hands={hands}
+                    simRef={simRef}
+                    handLock={handLock}
+                    editing={editing}
+                    draft={draft && { id: draft.body.id, position: draft.position }}
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
+                    onBodiesChange={changeBodies}
+                    panelSide={panelSide}
+                  />
+                  <DialToSpeed hands={hands} handLock={handLock} editing={editing} timeScale={timeScale} />
                 </>
               )}
             </ModeView>

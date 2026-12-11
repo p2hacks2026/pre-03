@@ -41,6 +41,8 @@ export type HandInfo = {
   palmCenter: RoomPoint | null;
   /** 手のひらの面に垂直な向き（長さ 1。表か裏かは左右で逆になる）。手が見えないときは null */
   palmNormal: RoomPoint | null;
+  /** 手首から中指の付け根への向き（長さ 1。手の伸びている向き。ひねる角度を測る軸）。手が見えないときは null */
+  palmForward: RoomPoint | null;
   /** 人差し指・中指・薬指・小指のまっすぐ度（1 に近いほど伸びている）。関節が取れなかった指は null */
   straightness: (number | null)[];
   /** 親指と人差し指でL字を作っているとき、その角（親指と人差し指の付け根の間）の位置。L字でなければ null */
@@ -63,10 +65,11 @@ export type Hands = Record<Handedness, HandState>;
 
 /**
  * 今、手の操作を使っているもの。null ならだれも使っていない。使っている間は、ほかの操作（パー・グーも）は反応しない。
- * create：両手で天体を作っている（#67）、move：惑星・主星をつまんで動かしている（#43）、resize：片手のL字で大きさを変えている。
+ * create：両手で天体を作っている（#67）、move：惑星・主星をつまんで動かしている（#43）、resize：片手のL字で大きさを変えている、
+ * cut：人差し指の光線で天体を切っている、dial：つまんでひねって宇宙全体の速さを変えている。
  * 持ち主だけが自分の値を消す（ほかの操作の値を上書きしない）。
  */
-export type HandLockOwner = 'create' | 'move' | 'resize' | 'place' | 'menu';
+export type HandLockOwner = 'create' | 'move' | 'resize' | 'place' | 'menu' | 'cut' | 'dial';
 
 export function createHands(): Hands {
   return { left: createHandState(), right: createHandState() };
@@ -87,6 +90,7 @@ export function createHandState(): HandState {
     indexDirection: null,
     palmCenter: null,
     palmNormal: null,
+    palmForward: null,
     straightness: [],
     lCorner: null,
     pinching: false,
@@ -138,6 +142,7 @@ export function loseHand(state: HandState) {
   state.indexDirection = null;
   state.palmCenter = null;
   state.palmNormal = null;
+  state.palmForward = null;
   state.lCorner = null;
   state.gesture = 'none';
   state.raw = 'none';
@@ -171,6 +176,7 @@ export function updateHand(state: HandState, hand: XRHand, frame: XRFrame, space
   if (wrist && indexBase && middleBase && pinkyBase) {
     state.palmCenter = { x: (wrist.x + middleBase.x) / 2, y: (wrist.y + middleBase.y) / 2, z: (wrist.z + middleBase.z) / 2 };
     state.palmNormal = normalize(cross(sub(indexBase, wrist), sub(pinkyBase, wrist)));
+    state.palmForward = normalize(sub(middleBase, wrist));
   } else {
     state.palmCenter = null;
     state.palmNormal = null;

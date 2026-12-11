@@ -11,8 +11,8 @@ import type { HandInfo, Handedness, HandLockOwner, Hands } from '../input/hands'
 type Props = {
   hands: Hands;
   handLock: RefObject<HandLockOwner | null>;
-  /** 編集画面を開く。手のひらの場所（ワールド座標、m）を渡す。パネルはその上に出る */
-  onOpen: (palm: THREE.Vector3) => void;
+  /** 編集画面を開く。手のひらの場所（ワールド座標、m）と、どちらの手かを渡す。パネルはその上に出る */
+  onOpen: (palm: THREE.Vector3, side: Handedness) => void;
 };
 
 const SIDES: Handedness[] = ['left', 'right'];
@@ -35,7 +35,7 @@ export function PalmToEdit({ hands, handLock, onOpen }: Props) {
       if (held.current >= PALM_TO_EDIT_HOLD_SECONDS && palm) {
         held.current = 0;
         waitAway.current = true;
-        onOpen(new THREE.Vector3(palm.x, palm.y, palm.z));
+        onOpen(new THREE.Vector3(palm.x, palm.y, palm.z), side);
       }
     }
 

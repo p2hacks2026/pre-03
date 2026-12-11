@@ -13,14 +13,16 @@ type Props = {
   universe: Universe;
   simRef: RefObject<SimulationState>;
   playing: boolean;
+  /** 宇宙全体の速さの倍率（Quest でつまんでひねると変わる。DialToSpeed）。ないときは 1 */
+  timeScale?: RefObject<number>;
 };
 
-export function UniverseScene({ universe, simRef, playing }: Props) {
+export function UniverseScene({ universe, simRef, playing, timeScale }: Props) {
   const meshes = useRef<Record<string, Mesh | null>>({});
 
   useFrame((_, delta) => {
     // ②の stepSimulation で進める（重力・衝突・飲み込み・飛び出し。1フレームの上限もこの中で決めている）
-    if (playing) simRef.current = stepSimulation(simRef.current, universe.bodies, delta).nextState;
+    if (playing) simRef.current = stepSimulation(simRef.current, universe.bodies, delta, timeScale?.current ?? 1).nextState;
     for (const body of simRef.current.bodies) {
       const mesh = meshes.current[body.id];
       if (!mesh) continue;
