@@ -4,7 +4,7 @@ import { TIME_SCALES } from '../../config';
 import { PanelText } from './PanelParts';
 
 type TimeScale = (typeof TIME_SCALES)[number];
-const trackWidth = 0.36;
+const trackWidth = 0.28;
 const xAt = (index: number) => trackWidth * (index / (TIME_SCALES.length - 1) - 0.5);
 
 export function XrPlaybackSpeed({ scale, onChange }: { scale: TimeScale; onChange: (scale: TimeScale) => void }) {

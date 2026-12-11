@@ -38,6 +38,7 @@ import { PalmToEdit } from './views/PalmToEdit';
 import { PanelAppearanceProvider } from './views/panel/PanelAppearance';
 import type { BrowserNameRequest } from './views/panel/XrNamePanel';
 import { XrUniverseFlow } from './views/panel/XrUniverseFlow';
+import { XrSavedNotice } from './views/panel/XrSavedNotice';
 import { detectDevice, modeSupportOf, onXrDeviceChange, pickInitialMode, type DeviceInfo, type ModeSupport, type ViewMode } from './views/viewMode';
 import { exitXr, xrStore } from './views/xrStore';
 
@@ -190,7 +191,9 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const editorGroup = useRef<Group>(null);
   const [placedPreview, setPlacedPreview] = useState<(BodyEditPlacement & { id: string }) | null>(null);
   const [xrEditorPalm, setXrEditorPalm] = useState<RoomPoint | null>(null);
-  const [xrEditorRequest, setXrEditorRequest] = useState<{ action: 'home' | 'save' }>();
+  const [xrEditorRequest, setXrEditorRequest] = useState<{ action: 'home' | 'save' | 'hints' }>();
+  const [xrSaveNotice, setXrSaveNotice] = useState<number>();
+  const dismissXrSaveNotice = useCallback(() => setXrSaveNotice(undefined), []);
   const snapshot = { bodies, draft, selectedId, placedPreview };
   const latestEdit = useRef(snapshot);
   latestEdit.current = snapshot;
@@ -249,11 +252,20 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setDraft(null);
     setDraftInHand(false);
   };
+  // まっさらな宇宙で、最初に作った天体（主星）を編集している間（3Dパネルに主星の候補を出す。手で置く操作は使わない）
+  const choosingPrimary = draft !== null && universe.bodies.length === 0;
+  /** 主星を決める：宇宙の中心に入れ、パネルを閉じる（編集は続ける。次に両手を合わせると惑星ができる） */
+  const confirmPrimary = () => {
+    commitDraft(0);
+    setXrEditorPalm(null);
+    setPlacedPreview(null);
+  };
   // 下書きを両手で握って、手の中に移している間は true（浮かべている下書きを隠す。PlaceDraftGesture）
   const [draftInHand, setDraftInHand] = useState(false);
-  const displayedPreviewPosition = useMemo<Vec3>(() => placedPreview ? [...placedPreview.from] : [0, 0, 0], [placedPreview]);
+  // 描画フレームで更新する座標。編集ジェスチャーも表示中の位置を参照する。
+  const displayedPreviewPosition = useRef<Vec3>([0, 0, 0]);
   const foregroundTarget = foreground && !(activeDraft && draftInHand)
-    ? { id: foreground.body.id, position: activeDraft ? foreground.position : displayedPreviewPosition } : null;
+    ? { id: foreground.body.id, position: activeDraft ? foreground.position : displayedPreviewPosition.current } : null;
   // 浮かべている下書きを見せる大きさの倍率（両手で握るとき、手の幅に合わせて小さくなる）
   const draftScale = useRef(1);
 
@@ -887,7 +899,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     hands={hands}
                     simRef={sceneSimRef}
                     handLock={handLock}
-                    draft={canEditWithHands && activeDraft ? { body: activeDraft.body, position: activeDraft.position } : null}
+                    draft={canEditWithHands && activeDraft && !choosingPrimary ? { body: activeDraft.body, position: activeDraft.position } : null}
                     onModelError={handleModelError}
                     onHoldChange={setDraftInHand}
                     onPlace={placeDraftByHand}
@@ -903,7 +915,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     besideDraft={besideDraft}
                     panelRef={editorGroup}
                     playbackControls={inXrFlow ? { timeScale, onTimeScaleChange: setTimeScale,
-                      onSave: () => setXrEditorRequest({ action: 'save' }) } : undefined}
+                      onSave: () => setXrEditorRequest({ action: 'save' }),
+                      onHints: hints.length ? () => setXrEditorRequest({ action: 'hints' }) : undefined } : undefined}
                     showPlayback={!inXrFlow && !playing}
                     selectedId={editing ? foreground?.body.id ?? null : selectedId}
                     onSelect={setSelectedId}
@@ -920,6 +933,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     onSpeedRatioChange={changeXrSpeedRatio}
                     hints={hints}
                     onReturnToEdit={requestReturnFromHint}
+                    onConfirmPrimary={choosingPrimary ? confirmPrimary : undefined}
                   />
                   </FingerTouchContext.Provider>
                   {/* 編集中でも作れる（新しい宇宙は編集から始まるので）。作りかけの天体があるときは作らない */}
@@ -982,7 +996,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               onEditorRequestDone={() => setXrEditorRequest(undefined)}
               onDialogOpenChange={setXrDialogOpen}
               hints={hints}
-              onLoad={loadXrWorkspace} onSaved={applySavedUniverse} onLeave={leaveXrWorkspace}
+              onLoad={loadXrWorkspace} onSaved={(saved) => {
+                applySavedUniverse(saved);
+                setXrSaveNotice((previous) => (previous ?? 0) + 1);
+              }} onLeave={leaveXrWorkspace}
               onEdit={() => {
                 changeEditing(true);
                 applyPendingPalm();
@@ -990,6 +1007,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               onRewindCancel={() => { pendingPalm.current = null; }}
               onTimeScaleChange={setTimeScale}
               onBrowserInput={openBrowserNameInput} />}
+            {inXrFlow && xrSession && xrSaveNotice !== undefined &&
+              <XrSavedNotice key={xrSaveNotice} onDismiss={dismissXrSaveNotice} />}
           </XR>
           </PanelAppearanceProvider>
         </Canvas>

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { TIME_SCALES } from '../../config';
-import { bodyPresets, createPresetBody, type BodyPreset } from '../../presets';
 import { sampleUniverse } from '../../sample';
 import type { Universe } from '../../types';
 import { usageNoticeLines } from '../../UsageNotice';
@@ -11,8 +10,8 @@ import { XrBigBang } from './XrBigBang';
 import { XrPlaybackSpeed } from './XrPlaybackSpeed';
 import { type BrowserNameRequest, XrNamePanel } from './XrNamePanel';
 
-type Stage = 'mode' | 'bang' | 'primary' | 'library' | 'detail' | 'workspace';
-type Dialog = 'help' | 'rewind' | 'save' | 'new-save' | 'rename' | 'delete' | 'exit-home';
+type Stage = 'mode' | 'bang' | 'library' | 'detail' | 'workspace';
+type Dialog = 'help' | 'rewind' | 'save' | 'new-save' | 'rename' | 'delete' | 'exit-home' | 'hints';
 type TimeScale = (typeof TIME_SCALES)[number];
 
 type Props = {
@@ -32,13 +31,12 @@ type Props = {
   onBrowserInput: (request: BrowserNameRequest) => Promise<boolean>;
   /** ヒント側など外部から「編集に戻る」確認ダイアログを開くためのトリガー値 */
   rewindTrigger?: number;
-  editorRequest?: { action: 'home' | 'save' };
+  editorRequest?: { action: 'home' | 'save' | 'hints' };
   onEditorRequestDone: () => void;
   onDialogOpenChange: (open: boolean) => void;
   hints: string[];
 };
 
-const stars = bodyPresets.filter(({ body }) => body.kind === 'star');
 const pageSize = 3;
 
 function shortName(name: string, limit = 9) {
@@ -55,13 +53,12 @@ export function XrUniverseFlow(props: Props) {
   const [stage, setStage] = useState<Stage>('mode');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [error, setError] = useState('');
-  const [primary, setPrimary] = useState(stars[0]);
   const [draftUniverse, setDraftUniverse] = useState<Universe>();
   const [records, setRecords] = useState<SavedUniverse[]>([]);
   const [page, setPage] = useState(0);
   const [detail, setDetail] = useState<SavedUniverse | Universe>(sampleUniverse);
   const [savedId, setSavedId] = useState<string>();
-  const [savedNoticeId, setSavedNoticeId] = useState<string>();
+  const [hintPage, setHintPage] = useState(0);
   const [baseline, setBaseline] = useState<Universe | null>(null);
   const [removing, setRemoving] = useState(false);
   const { saving, save } = useUniverseSave();
@@ -79,6 +76,7 @@ export function XrUniverseFlow(props: Props) {
     handledEditorRequest.current = request;
     if (stage !== 'workspace') return;
     if (request.action === 'save') saveUniverse();
+    else if (request.action === 'hints') openHints();
     else requestLeave();
   }, [props.editorRequest, stage, universe]);
 
@@ -91,13 +89,13 @@ export function XrUniverseFlow(props: Props) {
     }
   }, [rewindTrigger, stage]);
 
-  const finishBigBang = useCallback(() => {
-    setStage((current) => current === 'bang' ? 'primary' : current);
-  }, []);
+  // ビッグバンが終わったら、まっさらな宇宙で編集を始める（主星は両手を合わせて作る）。
+  // XrBigBang は onComplete が変わると再生し直すので、関数は変えずに最新の処理を呼ぶ
+  const openBlankWorkspace = useRef(() => {});
+  const finishBigBang = useCallback(() => openBlankWorkspace.current(), []);
 
   function show(next: Dialog | null) {
     setError('');
-    setSavedNoticeId(undefined);
     setDialog(next);
     if (!next && props.editorRequest) props.onEditorRequestDone();
   }
@@ -132,13 +130,13 @@ export function XrUniverseFlow(props: Props) {
     go('bang');
   }
 
-  function confirmPrimary(preset: BodyPreset) {
-    if (!draftUniverse) return;
+  openBlankWorkspace.current = () => {
+    if (stage !== 'bang') return;
     setSavedId(undefined);
     setBaseline(null);
-    props.onLoad({ ...draftUniverse, bodies: [{ ...createPresetBody(preset), distance: 0 }] }, true);
+    props.onLoad(draftUniverse ?? createDraftUniverse(), true);
     go('workspace');
-  }
+  };
 
   function leaveWorkspace() {
     props.onLeave();
@@ -159,8 +157,12 @@ export function XrUniverseFlow(props: Props) {
       setBaseline(next);
       props.onSaved(next);
       show(null);
-      setSavedNoticeId(next.id);
     }).then((failure) => { if (failure) setError(failure); });
+  }
+
+  function openHints() {
+    setHintPage(0);
+    show('hints');
   }
 
   function saveUniverse() {
@@ -212,6 +214,16 @@ export function XrUniverseFlow(props: Props) {
   if (saving) return panel('宇宙を保存しています…', []);
 
   switch (dialog) {
+    case 'hints': {
+      const count = props.hints.length;
+      if (!count) return panel('調整のヒント', [{ label: '閉じる', run: cancel.run }]);
+      const current = Math.min(hintPage, count - 1);
+      return panel(`調整のヒント（${current + 1}/${count}）`, [
+        { label: '前へ', disabled: current === 0, run: () => setHintPage(current - 1) },
+        { label: '次へ', disabled: current === count - 1, run: () => setHintPage(current + 1) },
+        { label: '閉じる', run: cancel.run },
+      ], [props.hints[current]]);
+    }
     case 'help': return panel('操作説明と利用上の注意', [{ label: '閉じる', run: cancel.run }], [
       side ? '指でボタンを押すと天体を編集できます。' : '「つくる」で新規作成、「みる」で保存一覧へ。',
       ...usageNoticeLines,
@@ -230,10 +242,6 @@ export function XrUniverseFlow(props: Props) {
       { label: 'つくる', run: beginCreate }, { label: 'みる', run: library },
     ]);
     case 'bang': return <XrBigBang onComplete={finishBigBang} />;
-    case 'primary': return panel('主星を選ぶ',
-      stars.map((preset) => ({ label: preset.body.name, run: () => setPrimary(preset), active: preset === primary, color: '#86caff' })),
-      [primary.feature], [primary.body], [{ ...home, compact: true, color: '#abb9c8' },
-        { label: '主星にする', color: '#164a94', run: () => confirmPrimary(primary) }]);
     case 'library': {
       const count = Math.max(1, Math.ceil(records.length / pageSize));
       const items = records.slice(page * pageSize, (page + 1) * pageSize);
@@ -255,7 +263,8 @@ export function XrUniverseFlow(props: Props) {
       { label: '保存', run: saveUniverse },
       { ...home, run: () => requestLeave() },
       help,
-    ]} lines={[...(savedNoticeId === universe.id && baseline === universe ? ['保存しました'] : []), ...props.hints.slice(0, 1)]}>
+      ...(props.hints.length ? [{ label: '調整のヒント', run: openHints }] : []),
+    ]}>
       <XrPlaybackSpeed scale={timeScale} onChange={props.onTimeScaleChange} />
     </XrFlowPanel>;
   }
