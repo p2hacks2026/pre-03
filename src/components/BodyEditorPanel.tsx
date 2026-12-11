@@ -12,6 +12,7 @@ import {
   updateBody,
 } from '../core/bodyEdits';
 import { sampleUniverse } from '../sample';
+import { bodyPresets } from '../presets';
 import type { BodyKind, BodyPattern, CelestialBody } from '../types';
 
 type BodyEditorPanelProps = {
@@ -20,15 +21,11 @@ type BodyEditorPanelProps = {
   disabled?: boolean;
 };
 
-type PresetDefinition = {
+type BodyTemplate = Pick<CelestialBody, 'kind' | 'name' | 'color' | 'radius' | 'mass' | 'pattern' | 'model'>;
+
+type PresetDefinition = BodyTemplate & {
   id: string;
   label: string;
-  kind: BodyKind;
-  name: string;
-  color: string;
-  radius: number;
-  mass: number;
-  pattern: BodyPattern;
   description: string;
 };
 
@@ -78,28 +75,11 @@ const PRESET_BODIES: PresetDefinition[] = [
     pattern: 'stripe',
     description: '地球の約318倍の重さを持つ巨大なガス惑星です。しま模様が特徴で、近くの小惑星の軌道を大きく曲げます。',
   },
-  {
-    id: 'preset-saturn',
-    label: '🪐 土星',
-    kind: 'planet',
-    name: '土星',
-    color: '#e6c88a',
-    radius: 0.09,
-    mass: 95.2 * EARTH_MASS,
-    pattern: 'stripe',
-    description: '地球の約95倍の重さを持つ美しいしま模様の大型ガス惑星です。',
-  },
-  {
-    id: 'preset-neptune',
-    label: '🔵 海王星',
-    kind: 'planet',
-    name: '海王星',
-    color: '#3b66e2',
-    radius: 0.06,
-    mass: 17.1 * EARTH_MASS,
-    pattern: 'spot',
-    description: '地球の約17倍の重さを持つ深い青色の氷惑星です。特徴的な斑点模様があります。',
-  },
+  ...bodyPresets.filter(({ body }) => body.model !== undefined).map(({ body, feature }) => ({
+    ...body,
+    label: body.name,
+    description: feature,
+  })),
 ];
 
 const DEFAULT_STEP = sampleUniverse.bodies[1].distance;
@@ -179,14 +159,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
   };
 
   // 天体を追加する共通処理（bodyEdits.ts の updateBody を通して範囲を保証）
-  const handleAddBody = (template: {
-    kind: BodyKind;
-    name: string;
-    color: string;
-    radius: number;
-    mass: number;
-    pattern: BodyPattern;
-  }) => {
+  const handleAddBody = (template: BodyTemplate) => {
     const availableDistance = findAvailableDistance(bodies, template.radius);
     if (getAddBlockReason(template.kind, template.radius) !== null || availableDistance === null) return;
 
@@ -194,6 +167,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
     const draftBody: CelestialBody = {
       id,
       kind: template.kind,
+      model: template.model,
       name: template.name.trim() || (template.kind === 'star' ? '新しい恒星' : '新しい惑星'),
       color: template.color,
       radius: template.radius,
