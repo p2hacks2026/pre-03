@@ -9,13 +9,12 @@ export function useUniverseSave() {
 
   function save(
     universe: Universe,
-    name: string,
     overwriteId: string | undefined,
     onSaved: (universe: Universe) => void,
   ): Promise<string | void> {
     // 二重には保存しない。進行中であることは saving で表示しているので、エラーとしては返さない
     if (pending.current) return pending.current;
-    const run = write(universe, name, overwriteId, onSaved);
+    const run = write(universe, overwriteId, onSaved);
     pending.current = run;
     return run;
   }
