@@ -6,7 +6,7 @@ function BrowserBigBangEffect({ onComplete }: { onComplete: () => void }) {
   return <BigBangEffect radius={Math.hypot(width, height) / 2} onComplete={onComplete} />;
 }
 
-export function BigBang({ onComplete, onSkip }: { onComplete: () => void; onSkip?: () => void }) {
+export function BigBang({ onComplete }: { onComplete: () => void }) {
   return (
     <main className="big-bang">
       <div className="big-bang-visual" aria-hidden="true">
@@ -15,7 +15,6 @@ export function BigBang({ onComplete, onSkip }: { onComplete: () => void; onSkip
         </Canvas>
       </div>
       <p role="status">宇宙が広がっています</p>
-      <button type="button" className="pc-bang-skip" onClick={onSkip ?? onComplete}>スキップ</button>
     </main>
   );
 }

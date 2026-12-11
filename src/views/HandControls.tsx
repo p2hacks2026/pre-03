@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { GESTURE_LABEL, missHand, updateHand, type HandGesture, type Handedness, type HandLockOwner, type Hands } from '../input/hands';
+import { palmFacesUp } from './PalmToEdit';
 
 // No.42（#45）パーで再生・グーで一時停止。Quest のモード（xr）のときだけ置く。
 // 宇宙の上に、今の手の形と再生の状態を出す板を浮かべる（AR の中では HTML が見えないため）。
@@ -10,6 +11,7 @@ type Props = {
   /** 左右の手の状態。ここで毎フレーム書き換え、ほかの手の操作（つまむ #43 など）も同じものを読む */
   hands: Hands;
   playing: boolean;
+  preview?: boolean;
   enabled?: boolean;
   onPlayingChange: (playing: boolean) => void;
   /** ほかの手の操作（両手で作る #67・つまんで動かす #43・L字で大きさを変える）が使っている間は、パー・グーで再生・一時停止しない */
@@ -27,7 +29,7 @@ const HANDS_UNSEEN_HINT_SECONDS = 3;
 /** 板は2行しか入らないので、案内を出すときは2行とも置き換える */
 const HANDS_UNSEEN_HINT = ['手が見えません', 'コントローラーを置き、手を胸の前へ'];
 
-export function HandControls({ hands, playing, enabled = true, onPlayingChange, handLock }: Props) {
+export function HandControls({ hands, playing, preview = false, enabled = true, onPlayingChange, handLock }: Props) {
   const lastGesture = useRef<Record<Handedness, HandGesture>>({ left: 'none', right: 'none' });
   const label = useMemo(() => createLabel(), []);
   const labelTimer = useRef(0);
@@ -58,7 +60,8 @@ export function HandControls({ hands, playing, enabled = true, onPlayingChange, 
 
     // 形が変わった瞬間だけ反応する（パーにし続けても何度も呼ばない）
     for (const side of SIDES) {
-      const gesture = hands[side].gesture;
+      const hand = hands[side];
+      const gesture = preview && hand.gesture === 'open' && palmFacesUp(hand, side) ? 'none' : hand.gesture;
       if (gesture === lastGesture.current[side]) continue;
       lastGesture.current[side] = gesture;
       if (!enabled || handLock.current) continue;
@@ -72,7 +75,9 @@ export function HandControls({ hands, playing, enabled = true, onPlayingChange, 
     if (labelTimer.current >= LABEL_INTERVAL) {
       labelTimer.current = 0;
       label.draw(unseenSeconds.current > HANDS_UNSEEN_HINT_SECONDS ? HANDS_UNSEEN_HINT : [
-        playingRef.current ? '▶ 再生中（グーで一時停止）' : '❚❚ 一時停止中（パーで再生）',
+        playingRef.current
+          ? `▶ ${preview ? '試し再生中' : '再生中'}（グーで一時停止）`
+          : preview ? '❚❚ 編集中（パーで試し再生）' : '❚❚ 一時停止中（パーで再生）',
         SIDES.map((s) => `${SIDE_LABEL[s]}：${hands[s].visible ? GESTURE_LABEL[hands[s].gesture] : '見えない'}`).join('　'),
       ]);
     }

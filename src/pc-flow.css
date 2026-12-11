@@ -131,12 +131,6 @@
   font: inherit;
 }
 
-.pc-bang-skip {
-  position: absolute;
-  right: 1rem;
-  bottom: 1rem;
-}
-
 .pc-library-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
@@ -157,4 +151,12 @@
   align-items: center;
   gap: 0.35rem;
   min-height: 3.5rem;
+}
+.pc-home-button::before {
+  content: '';
+  display: block;
+  width: 1.2rem;
+  height: 1.2rem;
+  background: currentColor;
+  clip-path: polygon(0 45%, 50% 0, 100% 45%, 87% 45%, 87% 100%, 62% 100%, 62% 65%, 38% 65%, 38% 100%, 13% 100%, 13% 45%);
 }
