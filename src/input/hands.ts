@@ -55,7 +55,7 @@ export type Hands = Record<Handedness, HandState>;
  * create：両手で天体を作っている（#67）、move：惑星・主星をつまんで動かしている（#43）、resize：L字の枠で大きさを変えている。
  * 持ち主だけが自分の値を消す（ほかの操作の値を上書きしない）。
  */
-export type HandLockOwner = 'create' | 'move' | 'resize';
+export type HandLockOwner = 'create' | 'move' | 'resize' | 'menu';
 
 export function createHands(): Hands {
   return { left: createHandState(), right: createHandState() };
