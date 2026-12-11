@@ -5,11 +5,16 @@
 import {
   FIST_STRAIGHTNESS,
   GESTURE_CONFIRM_SECONDS,
+  L_INDEX_STRAIGHTNESS,
+  L_KEEP_MARGIN,
   L_MAX_THUMB_INDEX_COS,
+  L_OTHER_MAX_STRAIGHTNESS,
   L_THUMB_STRAIGHTNESS,
   OPEN_STRAIGHTNESS,
   PINCH_OFF_METERS,
   PINCH_ON_METERS,
+  POINT_INDEX_STRAIGHTNESS,
+  POINT_OTHER_MAX_STRAIGHTNESS,
 } from '../config';
 
 /** 手の形 */
@@ -26,10 +31,18 @@ export type HandInfo = {
   gesture: HandGesture;
   /** 親指と人差し指の先の真ん中（つまむ位置）。手が見えないときは null */
   pinchPoint: RoomPoint | null;
+  /** 親指と人差し指の先の間の距離（m）。手が見えないときは null */
+  pinchGap: number | null;
+  /** 人差し指の先。手が見えないときは null */
+  indexTip: RoomPoint | null;
+  /** 人差し指の向き（第一関節から指先へ、長さ 1）。取れないときは null */
+  indexDirection: RoomPoint | null;
   /** 手のひらの真ん中。手が見えないときは null */
   palmCenter: RoomPoint | null;
   /** 手のひらの面に垂直な向き（長さ 1。表か裏かは左右で逆になる）。手が見えないときは null */
   palmNormal: RoomPoint | null;
+  /** 手首から中指の付け根への向き（長さ 1。手の伸びている向き。ひねる角度を測る軸）。手が見えないときは null */
+  palmForward: RoomPoint | null;
   /** 人差し指・中指・薬指・小指のまっすぐ度（1 に近いほど伸びている）。関節が取れなかった指は null */
   straightness: (number | null)[];
   /** 親指と人差し指でL字を作っているとき、その角（親指と人差し指の付け根の間）の位置。L字でなければ null */
@@ -52,10 +65,11 @@ export type Hands = Record<Handedness, HandState>;
 
 /**
  * 今、手の操作を使っているもの。null ならだれも使っていない。使っている間は、ほかの操作（パー・グーも）は反応しない。
- * create：両手で天体を作っている（#67）、move：惑星・主星をつまんで動かしている（#43）、resize：L字の枠で大きさを変えている。
+ * create：両手で天体を作っている（#67）、move：惑星・主星をつまんで動かしている（#43）、resize：片手のL字で大きさを変えている、
+ * cut：人差し指の光線で天体を切っている、dial：つまんでひねって宇宙全体の速さを変えている。
  * 持ち主だけが自分の値を消す（ほかの操作の値を上書きしない）。
  */
-export type HandLockOwner = 'create' | 'move' | 'resize' | 'menu';
+export type HandLockOwner = 'create' | 'move' | 'resize' | 'place' | 'menu' | 'cut' | 'dial';
 
 export function createHands(): Hands {
   return { left: createHandState(), right: createHandState() };
@@ -71,8 +85,12 @@ export function createHandState(): HandState {
     visible: false,
     gesture: 'none',
     pinchPoint: null,
+    pinchGap: null,
+    indexTip: null,
+    indexDirection: null,
     palmCenter: null,
     palmNormal: null,
+    palmForward: null,
     straightness: [],
     lCorner: null,
     pinching: false,
@@ -119,8 +137,12 @@ export function loseHand(state: HandState) {
   state.visible = false;
   state.pinching = false;
   state.pinchPoint = null;
+  state.pinchGap = null;
+  state.indexTip = null;
+  state.indexDirection = null;
   state.palmCenter = null;
   state.palmNormal = null;
+  state.palmForward = null;
   state.lCorner = null;
   state.gesture = 'none';
   state.raw = 'none';
@@ -139,8 +161,12 @@ export function updateHand(state: HandState, hand: XRHand, frame: XRFrame, space
 
   // つまむ（近づいたら ON、少し離れるまで OFF にしない）
   const gap = distance(thumb, index);
+  state.pinchGap = gap;
   state.pinching = state.pinching ? gap < PINCH_OFF_METERS : gap < PINCH_ON_METERS;
   state.pinchPoint = { x: (thumb.x + index.x) / 2, y: (thumb.y + index.y) / 2, z: (thumb.z + index.z) / 2 };
+  state.indexTip = index;
+  const indexDistal = jointPosition(frame, hand, 'index-finger-phalanx-distal', space);
+  state.indexDirection = indexDistal ? normalize(sub(index, indexDistal)) : null;
 
   // 手のひら（手首と、人差し指・中指・小指の付け根から求める）
   const wrist = jointPosition(frame, hand, 'wrist', space);
@@ -150,9 +176,11 @@ export function updateHand(state: HandState, hand: XRHand, frame: XRFrame, space
   if (wrist && indexBase && middleBase && pinkyBase) {
     state.palmCenter = { x: (wrist.x + middleBase.x) / 2, y: (wrist.y + middleBase.y) / 2, z: (wrist.z + middleBase.z) / 2 };
     state.palmNormal = normalize(cross(sub(indexBase, wrist), sub(pinkyBase, wrist)));
+    state.palmForward = normalize(sub(middleBase, wrist));
   } else {
     state.palmCenter = null;
     state.palmNormal = null;
+    state.palmForward = null;
   }
 
   // パー・グー（4本の指のまっすぐ度）
@@ -168,6 +196,8 @@ export function updateHand(state: HandState, hand: XRHand, frame: XRFrame, space
   else if (allKnown && s.every((v) => v! < FIST_STRAIGHTNESS)) raw = 'fist';
 
   // L字：人差し指と親指を伸ばして開き、中指・薬指・小指は曲げている
+  // 前のフレームでL字だったら、少しゆるめて判定する（ふちの値で付いたり消えたりしないように）
+  const keep = state.lCorner ? L_KEEP_MARGIN : 0;
   state.lCorner = null;
   const thumbBase = jointPosition(frame, hand, 'thumb-phalanx-proximal', space);
   const thumbMid = jointPosition(frame, hand, 'thumb-phalanx-distal', space);
@@ -175,17 +205,17 @@ export function updateHand(state: HandState, hand: XRHand, frame: XRFrame, space
   if (
     !state.pinching &&
     allKnown &&
-    s[0]! > OPEN_STRAIGHTNESS &&
-    s.slice(1).every((v) => v! < FIST_STRAIGHTNESS) &&
+    s[0]! > L_INDEX_STRAIGHTNESS - keep &&
+    s.slice(1).every((v) => v! < L_OTHER_MAX_STRAIGHTNESS + keep) &&
     thumbStraight !== null &&
-    thumbStraight > L_THUMB_STRAIGHTNESS &&
+    thumbStraight > L_THUMB_STRAIGHTNESS - keep &&
     thumbBase &&
     indexBase
   ) {
     const thumbDir = normalize(sub(thumb, thumbBase));
     const indexDir = normalize(sub(index, indexBase));
     const cos = thumbDir && indexDir ? thumbDir.x * indexDir.x + thumbDir.y * indexDir.y + thumbDir.z * indexDir.z : 1;
-    if (cos < L_MAX_THUMB_INDEX_COS) {
+    if (cos < L_MAX_THUMB_INDEX_COS + keep) {
       state.lCorner = { x: (thumbBase.x + indexBase.x) / 2, y: (thumbBase.y + indexBase.y) / 2, z: (thumbBase.z + indexBase.z) / 2 };
     }
   }
@@ -197,4 +227,22 @@ export function updateHand(state: HandState, hand: XRHand, frame: XRFrame, space
     state.rawSeconds = 0;
   }
   if (state.rawSeconds >= GESTURE_CONFIRM_SECONDS) state.gesture = raw;
+}
+
+/** 人差し指と中指の2本を立てているか（薬指と小指は曲げる。親指はどちらでもよい） */
+export function twoFingersPointing(state: HandInfo): boolean {
+  const [index, middle, ...others] = state.straightness;
+  const known = others.filter((v): v is number => v !== null);
+  return (
+    index != null && middle != null &&
+    index > POINT_INDEX_STRAIGHTNESS && middle > POINT_INDEX_STRAIGHTNESS &&
+    known.length >= 1 && known.every((v) => v < POINT_OTHER_MAX_STRAIGHTNESS)
+  );
+}
+
+/** 人差し指だけを立てているか（親指はどちらでもよい） */
+export function indexPointing(state: HandInfo): boolean {
+  const [index, ...others] = state.straightness;
+  const known = others.filter((v): v is number => v !== null);
+  return index != null && index > POINT_INDEX_STRAIGHTNESS && known.length >= 2 && known.every((v) => v < POINT_OTHER_MAX_STRAIGHTNESS);
 }

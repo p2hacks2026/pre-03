@@ -28,6 +28,8 @@ type Props = {
   onFinishEditing: () => void;
   onCancelName: () => void;
   onEdit: () => void;
+  /** 「編集に戻りますか？」を取り消したとき（手のひらで開こうとした場所を忘れる。③） */
+  onRewindCancel?: () => void;
   onPlayingChange: (playing: boolean) => void;
   onTimeScaleChange: (timeScale: TimeScale) => void;
   onSaved: (universe: Universe) => void;
@@ -276,7 +278,7 @@ export function XrUniverseFlow(props: Props) {
       side ? '指でボタンを押すと天体を編集できます。' : '「つくる」で新規作成、「みる」で保存一覧へ。',
       ...usageNoticeLines,
     ]);
-    case 'rewind': return panel('編集に戻りますか？', [cancel, { label: '編集に戻る', run: () => { props.onEdit(); show(null); } }], ['再生を止め、天体を初期配置に戻します。']);
+    case 'rewind': return panel('編集に戻りますか？', [{ ...cancel, run: () => { props.onRewindCancel?.(); show(null); } }, { label: '編集に戻る', run: () => { props.onEdit(); show(null); } }], ['再生を止め、天体を初期配置に戻します。']);
     case 'save': return panel('保存方法を選ぶ', [cancel, { label: '上書き保存', run: () => saveWithNotice(true) }, { label: '別名保存', run: () => show('copy') }], notices);
     case 'new-save': return panel('宇宙を保存', [cancel, { label: '再試行', run: () => saveWithNotice() }], notices);
     case 'saved': return panel('保存しました', [

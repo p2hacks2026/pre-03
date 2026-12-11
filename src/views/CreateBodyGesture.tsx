@@ -2,10 +2,12 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import {
+  CLASP_HAND_THICKNESS_METERS,
   CREATE_HOLD_SECONDS,
   CREATE_MIN_SPREAD_METERS,
   EARTH_MASS,
   fromMeters,
+  HAND_BODY_GAP_METERS,
   HAND_LOST_GRACE_SECONDS,
   MAX_PLANETS,
   PALMS_FACING,
@@ -28,6 +30,7 @@ import { placeOnOrbit } from './placeOnOrbit';
 
 type Props = {
   universe: Universe;
+  /** false の間は作り始めない（作りかけの天体があるとき・ダイアログを出している間など。両手で握って置く操作 PlaceDraftGesture とぶつからないように） */
   enabled?: boolean;
   hands: Hands;
   simRef: RefObject<SimulationState>;
@@ -43,8 +46,6 @@ type Props = {
 /** releasing：置いたあと、つまんだ指を離すのを待っている（離すまでに新しくつかんでしまわないように） */
 type Phase = 'idle' | 'charging' | 'growing' | 'releasing';
 
-/** 出てくる天体の半径（m）＝ 両手の間の距離 × この割合 */
-const RADIUS_PER_SPREAD = 0.25;
 const MIN_RADIUS_METERS = 0.015;
 const MAX_RADIUS_METERS = 0.1;
 
@@ -98,7 +99,8 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
     const pinchStarted = pinching && !wasPinching.current;
     wasPinching.current = pinching;
 
-    if (!enabled) {
+    // 止めている間は何もしない（置いたあと指を離すのを待っている releasing は、下で続ける）
+    if (!enabled && phase.current !== 'releasing') {
       reset();
       if (handLock.current === 'create') handLock.current = null;
       message.current = null;
@@ -114,9 +116,12 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
       anchor.current.worldToLocal(center.current.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2));
     }
 
-    if (phase.current === 'idle') {
-      // ほかの操作が手を使っている間は始めない
-      if (!handLock.current && a && b && palmsTogether(a, b, left.palmNormal, right.palmNormal)) {
+    if (!enabled && (phase.current === 'charging' || phase.current === 'growing')) {
+      // 作っている途中で編集が始まった：取り消す（置いたあと指を離すのを待つ releasing はそのまま続ける）
+      reset();
+    } else if (phase.current === 'idle') {
+      // 編集中と、ほかの操作が手を使っている間は始めない
+      if (enabled && !handLock.current && a && b && palmsTogether(a, b, left.palmNormal, right.palmNormal)) {
         if (planetCount() >= MAX_PLANETS) {
           // 上限に達していたら、輪を出さずに知らせるだけ
           if (!message.current) message.current = { text: `惑星は${MAX_PLANETS}個までです`, seconds: MESSAGE_SECONDS };
@@ -145,7 +150,9 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
         }
       } else {
         lostSeconds.current = 0;
-        radiusMeters.current = clamp(spread * RADIUS_PER_SPREAD, MIN_RADIUS_METERS, MAX_RADIUS_METERS);
+        // 両手の間（手の厚みを除く）に収まり、両側の手とは HAND_BODY_GAP_METERS ずつ空く大きさ
+        const room = (spread - CLASP_HAND_THICKNESS_METERS) / 2 - HAND_BODY_GAP_METERS;
+        radiusMeters.current = clamp(room, MIN_RADIUS_METERS, MAX_RADIUS_METERS);
         if (pinchStarted && spread > CREATE_MIN_SPREAD_METERS) {
           message.current = { text: place(), seconds: MESSAGE_SECONDS };
           reset();

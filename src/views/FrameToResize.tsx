@@ -2,23 +2,24 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import {
-  FRAME_CONFIRM_LOOKBACK_SECONDS,
-  fromMeters,
+  FRAME_FLICKER_SECONDS,
   GESTURE_CONFIRM_SECONDS,
   HAND_LOST_GRACE_SECONDS,
+  L_RESIZE_FOLLOW_SPEED,
+  L_RESIZE_GAP_METERS,
   toMeters,
 } from '../config';
 import { RADIUS_RANGE, updateBody } from '../core/bodyEdits';
-import type { HandLockOwner, Hands, RoomPoint } from '../input/hands';
+import type { HandLockOwner, Hands } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
 import type { CelestialBody, Universe, Vec3 } from '../types';
-import { DRAFT_VIEW_RADIUS, draftViewRadius } from './DraftBody';
+import { draftViewRadius } from './DraftBody';
 import { createLabel } from './HandControls';
 
-// #56 両手のL字で作った枠で、天体の大きさを変える。Quest のモード（xr）で、編集の間だけ置く。
-// 1. 左手のL字と右手の逆L字を組んで枠を作り、枠の真ん中に天体を入れる（GESTURE_CONFIRM_SECONDS 続けると始まる）
-// 2. 両手を近づけたり離したりすると、天体が枠にぴったり収まる大きさに変わる
-// 3. どちらかの手で親指と人差し指をつまむと、その大きさで決まる。つままずに枠をくずすと、元の大きさに戻る
+// #56 片手のL字で、編集中の天体の大きさを変える。Quest のモード（xr）で、編集の間だけ置く。
+// 1. 左右どちらかの手でL字を作る（GESTURE_CONFIRM_SECONDS 続けると始まる）。対象はパネルで選んでいる天体
+// 2. 親指と人差し指の間を狭めると小さく、広げると大きくなる（指の開きがそのまま大きさ。L_RESIZE_GAP_METERS）
+// 3. もう片方の手で親指と人差し指をつまむと、その大きさで決まる。L字の手を開く（パー）と、元の大きさに戻る
 
 type Props = {
   /** 編集中の天体の一覧（下書きを含む） */
@@ -30,22 +31,19 @@ type Props = {
   enabled?: boolean;
   /** 下書きの天体の id と浮かべている場所（宇宙の置き場所の中の位置、m）。ないときは null */
   draft: { id: string; position: Vec3 } | null;
-  /** 大きさを変え始めた天体を選ぶ */
-  onSelect: (id: string) => void;
+  /** パネルで選んでいる天体。この天体の大きさを変える */
+  selectedId: string | null;
   onBodiesChange: (change: (bodies: CelestialBody[]) => CelestialBody[]) => void;
 };
 
-type Phase = 'idle' | 'framing' | 'resizing' | 'released';
+type Side = 'left' | 'right';
+type Phase = 'idle' | 'forming' | 'resizing' | 'released';
 
-/** 枠に入っているか：枠の真ん中から天体の真ん中までが、枠の1辺のこの割合より近い */
-const INSIDE_RATIO = 0.5;
-/** 枠が小さいときでも、この距離（m）までは枠に入っていることにする */
-const INSIDE_MIN_METERS = 0.05;
 /** 大きさを宇宙のデータに書き込む間隔（秒）。毎フレーム書くと画面の作り直しが重い */
 const APPLY_INTERVAL = 0.1;
 const LABEL_INTERVAL = 0.1;
 
-export function FrameToResize({ universe, hands, simRef, handLock, editing, enabled = true, draft, onSelect, onBodiesChange }: Props) {
+export function FrameToResize({ universe, hands, simRef, handLock, editing, enabled = true, draft, selectedId, onBodiesChange }: Props) {
   const anchor = useRef<THREE.Group>(null);
   const ring = useRef<THREE.Mesh>(null);
   const label = useMemo(() => {
@@ -57,17 +55,19 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
   const camera = useThree((s) => s.camera);
 
   const phase = useRef<Phase>('idle');
-  const framingSeconds = useRef(0);
+  /** L字を作っている手 */
+  const side = useRef<Side | null>(null);
+  const formingSeconds = useRef(0);
+  /** L字を作っている途中で、L字が途切れている秒数 */
+  const flickerSeconds = useRef(0);
   const lostSeconds = useRef(0);
-  const target = useRef<{ id: string; isDraft: boolean; original: number; center: THREE.Vector3 } | null>(null);
-  /** 枠がくずれていない間の大きさの記録（つまんだとき、少し前の大きさを使うため） */
-  const history = useRef<{ time: number; radius: number }[]>([]);
+  const target = useRef<{ id: string; isDraft: boolean; original: number } | null>(null);
+  /** もう片方の手が前のフレームでつまんでいたか（つまみ始めた瞬間だけ「決める」にする） */
+  const otherWasPinching = useRef(true);
   const radius = useRef(0);
   const applyTimer = useRef(0);
   const applied = useRef(0);
   const labelTimer = useRef(0);
-  const a = useRef(new THREE.Vector3());
-  const b = useRef(new THREE.Vector3());
 
   useEffect(() => () => label.dispose(), [label]);
 
@@ -79,79 +79,97 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
   const release = () => {
     phase.current = 'released';
     target.current = null;
-    history.current = [];
   };
 
-  useFrame((state, delta) => {
+  useFrame((_, delta) => {
+    // ダイアログを出している間など、手の操作を止めているとき（#98）：途中なら今の大きさのまま終え、手を放す
     if (!enabled) {
       if (phase.current !== 'idle') {
         release();
         phase.current = 'idle';
-        framingSeconds.current = 0;
+        side.current = null;
+        formingSeconds.current = 0;
       }
       if (handLock.current === 'resize') handLock.current = null;
       if (ring.current) ring.current.visible = false;
       label.mesh.visible = false;
       return;
     }
-    const now = state.clock.elapsedTime;
-    const frame = editing && anchor.current ? readFrame(hands.left.lCorner, hands.right.lCorner) : null;
-
     if (!editing && phase.current === 'resizing') {
       // 大きさを変えている途中で編集が終わった（再生を始めた）：今の大きさのまま終える。
       // 再生が始まったあとに大きさを書き換えると、動き出した宇宙が並べ直されてしまうので、ここでは何も書き換えない。
-      // （枠で変えた大きさは APPLY_INTERVAL ごとにもう反映しているので、見えている大きさがそのまま残る）
+      // （変えた大きさは APPLY_INTERVAL ごとにもう反映しているので、見えている大きさがそのまま残る）
       release();
-    } else if (phase.current === 'idle' || phase.current === 'framing') {
-      // 枠の中にある天体を探す。ほかの操作が手を使っている間は始めない
-      const found = frame && !handLock.current ? findInside(frame) : null;
-      if (found) {
-        framingSeconds.current += delta;
-        phase.current = 'framing';
-        if (framingSeconds.current >= GESTURE_CONFIRM_SECONDS) {
+    } else if (phase.current === 'idle' || phase.current === 'forming') {
+      // 選んでいる天体があるときだけ。ほかの操作が手を使っている間は始めない
+      const body = editing && !handLock.current ? selectedBody() : null;
+      // L字を作っている手（作っている途中の手がL字のままなら、その手を続けて使う）
+      const keep = phase.current === 'forming' && side.current && hands[side.current].lCorner ? side.current : null;
+      const lSide: Side | null = keep ?? (hands.left.lCorner ? 'left' : hands.right.lCorner ? 'right' : null);
+      const gap = lSide ? hands[lSide].pinchGap : null;
+      if (body && lSide && gap !== null) {
+        if (lSide !== side.current) formingSeconds.current = 0;
+        side.current = lSide;
+        phase.current = 'forming';
+        formingSeconds.current += delta;
+        flickerSeconds.current = 0;
+        if (formingSeconds.current >= GESTURE_CONFIRM_SECONDS) {
           phase.current = 'resizing';
-          target.current = found;
-          radius.current = found.original;
-          applied.current = found.original;
+          target.current = { id: body.id, isDraft: body.id === draft?.id, original: body.radius };
+          radius.current = body.radius;
+          applied.current = body.radius;
           lostSeconds.current = 0;
-          history.current = [];
+          otherWasPinching.current = hands[otherSide(lSide)].pinching; // 始めたときにもうつまんでいたら、一度離すまで決めない
           handLock.current = 'resize';
-          onSelect(found.id);
         }
+      } else if (phase.current === 'forming' && (flickerSeconds.current += delta) < FRAME_FLICKER_SECONDS) {
+        // 一瞬途切れただけなら、数え直さずに待つ
       } else {
         phase.current = 'idle';
-        framingSeconds.current = 0;
+        side.current = null;
+        formingSeconds.current = 0;
       }
-    } else if (phase.current === 'resizing' && target.current) {
+    } else if (phase.current === 'resizing' && target.current && side.current) {
       const t = target.current;
-      const pinched = hands.left.pinching || hands.right.pinching;
-      if (frame) {
-        // 枠の1辺 ＝ 天体の見えている直径。見えている大きさから、本当の大きさに直す
+      const hand = hands[side.current];
+      const other = hands[otherSide(side.current)];
+      const otherPinchStarted = other.pinching && !otherWasPinching.current;
+      otherWasPinching.current = other.pinching;
+      if (!universe.bodies.some((body) => body.id === t.id)) {
+        // 大きさを変えている天体が消えた（パネルや光線で消した）：何も書き換えずに終える
+        release();
+      } else if (otherPinchStarted) {
+        // もう片方の手でつまんだら、今の大きさで決める
+        apply(t.id, radius.current);
+        release();
+      } else if (hand.gesture === 'open') {
+        // L字の手を開いた（パー）：元の大きさに戻す。
+        // パーが確定したフレームはまだ手を使っている（handLock）ので、パーで再生は始まらない
+        apply(t.id, t.original);
+        release();
+      } else if (!hand.visible || hand.pinchGap === null) {
+        lostSeconds.current += delta;
+        if (lostSeconds.current > HAND_LOST_GRACE_SECONDS) {
+          apply(t.id, t.original); // 手を見失ったままなら、元に戻す
+          release();
+        }
+      } else {
+        // 指の開きに合わせた大きさへ、なめらかに近づける（L字の形がくずれても、手を開くまでは続ける）
         lostSeconds.current = 0;
-        radius.current = toBodyRadius(frame.side / 2, t.isDraft);
-        history.current.push({ time: now, radius: radius.current });
-        while (history.current.length > 0 && now - history.current[0].time > 1) history.current.shift();
+        const wanted = gapToRadius(hand.pinchGap);
+        radius.current += (wanted - radius.current) * Math.min(1, delta * L_RESIZE_FOLLOW_SPEED);
         applyTimer.current += delta;
         if (applyTimer.current >= APPLY_INTERVAL && Math.abs(radius.current - applied.current) > applied.current * 0.02) {
           applyTimer.current = 0;
           apply(t.id, radius.current);
-        }
-      } else if (pinched) {
-        // つまんだら、くずれる少し前の大きさで決める
-        apply(t.id, radiusBefore(now - FRAME_CONFIRM_LOOKBACK_SECONDS));
-        release();
-      } else {
-        lostSeconds.current += delta;
-        if (lostSeconds.current > HAND_LOST_GRACE_SECONDS) {
-          apply(t.id, t.original); // つままずに枠をくずしたら、元に戻す
-          release();
         }
       }
     } else if (phase.current === 'released') {
       // 決めたあと、つまんだ指を離すまでは、つかむ操作などに反応させない
       if (!hands.left.pinching && !hands.right.pinching) {
         phase.current = 'idle';
-        framingSeconds.current = 0;
+        side.current = null;
+        formingSeconds.current = 0;
         if (handLock.current === 'resize') handLock.current = null;
       }
     }
@@ -159,10 +177,11 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
     // 輪：大きさを変えている天体のまわりに出す（いつも自分の方を向ける）
     const r = ring.current;
     const t = target.current;
+    const center = t ? bodyCenter(t.id) : null;
     if (r) {
-      r.visible = phase.current === 'resizing' && !!t;
-      if (t) {
-        r.position.copy(t.center);
+      r.visible = phase.current === 'resizing' && !!center;
+      if (t && center) {
+        r.position.copy(center);
         r.scale.setScalar(viewRadius(radius.current, t.isDraft) * 1.25);
         r.quaternion.copy(camera.quaternion);
       }
@@ -171,57 +190,29 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
     labelTimer.current += delta;
     if (labelTimer.current >= LABEL_INTERVAL) {
       labelTimer.current = 0;
-      label.mesh.visible = phase.current === 'resizing' && !!t;
-      if (t) {
+      label.mesh.visible = phase.current === 'resizing' && !!center;
+      if (t && center) {
         const view = viewRadius(radius.current, t.isDraft);
-        label.mesh.position.set(t.center.x, t.center.y + view + 0.06, t.center.z);
+        label.mesh.position.set(center.x, center.y + view + 0.06, center.z);
         label.mesh.quaternion.copy(camera.quaternion);
-        label.draw([`大きさ ${radius.current.toFixed(2)}（直径 ${Math.round(view * 200)}cm）`, 'つまむと決まる・枠をくずすと戻る']);
+        label.draw([`大きさ ${radius.current.toFixed(2)}（直径 ${Math.round(view * 200)}cm）`, 'もう片方の手でつまむと決まる・手を開くと戻る']);
       }
     }
   });
 
-  /** 両手のL字の角から、枠（真ん中・1辺の長さ、宇宙の置き場所の中の m）を求める。どちらかがL字でなければ null */
-  const readFrame = (left: RoomPoint | null, right: RoomPoint | null) => {
-    if (!left || !right || !anchor.current) return null;
-    anchor.current.updateWorldMatrix(true, false);
-    const pa = anchor.current.worldToLocal(a.current.set(left.x, left.y, left.z));
-    const pb = anchor.current.worldToLocal(b.current.set(right.x, right.y, right.z));
-    // 2つの角は枠の対角。正方形とみなして、1辺 ＝ 対角線 ÷ √2
-    return { center: pa.clone().add(pb).multiplyScalar(0.5), side: pa.distanceTo(pb) / Math.SQRT2 };
-  };
-
-  /** 枠の真ん中に一番近く、枠に入っている天体 */
-  const findInside = (frame: { center: THREE.Vector3; side: number }) => {
-    const limit = Math.max(frame.side * INSIDE_RATIO, INSIDE_MIN_METERS);
-    let best: { id: string; isDraft: boolean; original: number; center: THREE.Vector3 } | null = null;
-    let bestGap = limit;
-    for (const body of universe.bodies) {
-      const center = bodyCenter(body);
-      if (!center) continue;
-      const gap = center.distanceTo(frame.center);
-      if (gap < bestGap) {
-        bestGap = gap;
-        best = { id: body.id, isDraft: body.id === draft?.id, original: body.radius, center };
-      }
-    }
-    return best;
+  /** パネルで選んでいる天体（見えているものだけ） */
+  const selectedBody = (): CelestialBody | null => {
+    if (!selectedId) return null;
+    const body = universe.bodies.find((b) => b.id === selectedId);
+    return body && bodyCenter(body.id) ? body : null;
   };
 
   /** 天体の見えている真ん中（宇宙の置き場所の中の m）。下書きは浮かべている場所、ほかは一列の場所 */
-  const bodyCenter = (body: CelestialBody): THREE.Vector3 | null => {
-    if (body.id === draft?.id) return new THREE.Vector3(...draft.position);
-    const sim = simRef.current.bodies.find((s) => s.id === body.id);
+  const bodyCenter = (id: string): THREE.Vector3 | null => {
+    if (id === draft?.id) return new THREE.Vector3(...draft.position);
+    const sim = simRef.current.bodies.find((s) => s.id === id);
     if (!sim || !sim.alive) return null;
     return new THREE.Vector3(toMeters(sim.position[0]), toMeters(sim.position[1]), toMeters(sim.position[2]));
-  };
-
-  /** 指定した時刻より前で一番新しい大きさ（なければ一番古いもの） */
-  const radiusBefore = (time: number) => {
-    const list = history.current;
-    let value = list[0]?.radius ?? radius.current;
-    for (const h of list) if (h.time <= time) value = h.radius;
-    return value;
   };
 
   return (
@@ -235,19 +226,18 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
   );
 }
 
+/** 親指と人差し指の開き（m）を、天体の大きさ（距離の単位）に直す。間は大きさの比でならす */
+function gapToRadius(gap: number): number {
+  const { min, max } = L_RESIZE_GAP_METERS;
+  const t = Math.min(1, Math.max(0, (gap - min) / (max - min)));
+  return RADIUS_RANGE.min * (RADIUS_RANGE.max / RADIUS_RANGE.min) ** t;
+}
+
+function otherSide(side: Side): Side {
+  return side === 'left' ? 'right' : 'left';
+}
+
 /** 本当の大きさ（距離の単位）を、見えている半径（m）に直す。下書きは見せる範囲に収めている（DraftBody） */
 function viewRadius(radius: number, isDraft: boolean): number {
   return isDraft ? draftViewRadius(radius) : toMeters(radius);
-}
-
-/** 見えている半径（m）を、本当の大きさ（距離の単位）に直す。範囲の外は端に止める */
-function toBodyRadius(view: number, isDraft: boolean): number {
-  let radius: number;
-  if (isDraft) {
-    const t = (view - DRAFT_VIEW_RADIUS.min) / (DRAFT_VIEW_RADIUS.max - DRAFT_VIEW_RADIUS.min);
-    radius = RADIUS_RANGE.min + t * (RADIUS_RANGE.max - RADIUS_RANGE.min);
-  } else {
-    radius = fromMeters(view);
-  }
-  return Math.min(RADIUS_RANGE.max, Math.max(RADIUS_RANGE.min, radius));
 }
