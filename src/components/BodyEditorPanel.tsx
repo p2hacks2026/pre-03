@@ -94,12 +94,9 @@ const DEFAULT_STEP = sampleUniverse.bodies[1].distance;
 function findAvailableDistance(bodies: CelestialBody[], newRadius: number): number | null {
   if (bodies.length === 0) return 0;
 
+  // 主星（距離 0）も同じ式で判定する。外すと主星のすぐ近くに置かれ、再生した瞬間にぶつかる（#78）
   const isOccupied = (d: number) =>
-    bodies.some((b, idx) => {
-      if (idx === 0) return false;
-      const minSafeGap = b.radius + newRadius + 0.05;
-      return Math.abs(b.distance - d) < minSafeGap;
-    });
+    bodies.some((b) => Math.abs(b.distance - d) < b.radius + newRadius + 0.05);
 
   const farthest = Math.max(0, ...bodies.map((b) => b.distance));
   const candidateOuter = Number((farthest + DEFAULT_STEP).toFixed(1));

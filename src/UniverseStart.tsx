@@ -1,36 +1,20 @@
-import { type CSSProperties, useEffect } from 'react';
-import { BIG_BANG_DURATION_MS } from './config';
+import { Canvas, useThree } from '@react-three/fiber';
+import { BigBangEffect } from './scene/BigBangEffect';
 
-export function BigBang({ onComplete, onSkip }: { onComplete: () => void; onSkip?: () => void }) {
-  useEffect(() => {
-    const timeout = window.setTimeout(onComplete, BIG_BANG_DURATION_MS);
-    return () => window.clearTimeout(timeout);
-  }, [onComplete]);
+function BrowserBigBangEffect({ onComplete }: { onComplete: () => void }) {
+  const { width, height } = useThree((state) => state.viewport);
+  return <BigBangEffect radius={Math.hypot(width, height) / 2} onComplete={onComplete} />;
+}
 
+export function BigBang({ onComplete }: { onComplete: () => void }) {
   return (
     <main className="big-bang">
-      <div
-        className="big-bang-effects"
-        style={{ animationDuration: `${BIG_BANG_DURATION_MS}ms` }}
-        aria-hidden="true"
-      >
-        <div className="big-bang-light" />
-        <div className="big-bang-ring" />
-        {bigBangSparks.map(({ angle, distance }) => (
-          <span
-            key={angle}
-            className="big-bang-spark"
-            style={{ '--angle': `${angle}deg`, '--distance': `${distance}vmax` } as CSSProperties}
-          />
-        ))}
+      <div className="big-bang-visual" aria-hidden="true">
+        <Canvas camera={{ position: [0, 0, 5], fov: 50 }}>
+          <BrowserBigBangEffect onComplete={onComplete} />
+        </Canvas>
       </div>
       <p role="status">宇宙が広がっています</p>
-      {onSkip && <button type="button" className="pc-bang-skip" onClick={onSkip}>スキップ</button>}
     </main>
   );
 }
-
-const bigBangSparks = Array.from({ length: 24 }, (_, index) => ({
-  angle: index * 15,
-  distance: 19 + ((index * 11) % 29),
-}));

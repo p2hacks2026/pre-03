@@ -1,12 +1,19 @@
 import { useFrame } from '@react-three/fiber';
-import { useRef } from 'react';
-import { Group, Vector3 } from 'three';
+import { useRef, type RefObject } from 'react';
+import { type Group, Vector3 } from 'three';
 import type { RoomPoint } from '../../input/hands';
 
 const distance = 0.58;
 const palmGap = 0.05;
+const bodyGap = 0.025;
 
-export function usePanelPlacement(palm: RoomPoint | null = null, height = 0) {
+export type BodyPanelAnchor = {
+  group: RefObject<Group | null>;
+  radius: number;
+  panelWidth: number;
+};
+
+export function usePanelPlacement(palm: RoomPoint | null = null, height = 0, besideBody?: BodyPanelAnchor) {
   const panel = useRef<Group>(null);
   const previous = useRef<{ session: XRSession | null; palm: RoomPoint | null }>(null);
   const position = useRef(new Vector3());
@@ -34,9 +41,19 @@ export function usePanelPlacement(palm: RoomPoint | null = null, height = 0) {
     if (palm) {
       target.current.set(palm.x, palm.y + palmGap + height / 2, palm.z);
       yaw = Math.atan2(eye.current.x - palm.x, eye.current.z - palm.z);
+    } else if (besideBody?.group.current) {
+      besideBody.group.current.getWorldPosition(target.current);
+      direction.current.subVectors(eye.current, target.current).setY(0);
+      if (direction.current.lengthSq() < 0.0001) direction.current.set(Math.sin(yaw), 0, Math.cos(yaw));
+      direction.current.normalize();
+      const offset = besideBody.radius + bodyGap + besideBody.panelWidth / 2;
+      // 天体の正面から見た左に、天体とパネルの端が重ならない間隔で並べる。
+      target.current.x -= direction.current.z * offset;
+      target.current.z += direction.current.x * offset;
+      yaw = Math.atan2(direction.current.x, direction.current.z);
     }
 
-    if (palm || !previous.current || previous.current.session !== session || previous.current.palm !== palm) {
+    if (palm || besideBody || !previous.current || previous.current.session !== session || previous.current.palm !== palm) {
       previous.current = { session, palm };
       position.current.copy(target.current);
       group.rotation.y = yaw;

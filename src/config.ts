@@ -15,9 +15,6 @@ export const PLACE_STAR_AR_DISTANCE_METERS = 2;
 /** 銀河の名前の長さの上限（文字）。見出しや Quest のパネル、みんなの宇宙の一覧で1行に収まる長さ */
 export const MAX_UNIVERSE_NAME_LENGTH = 20;
 
-/** 銀河の名前を決めた直後に流す演出の長さ（ミリ秒） */
-export const BIG_BANG_DURATION_MS = 1500;
-
 /** 惑星の数の上限（恒星とは別に数える） */
 export const MAX_PLANETS = 10;
 
@@ -54,6 +51,12 @@ export const FIST_STRAIGHTNESS = 0.7;
 
 /** 同じ手の形がこの秒数続いたら確定にする（関係ない手の動きで反応しないように） */
 export const GESTURE_CONFIRM_SECONDS = 0.3;
+
+/**
+ * 手の関節が取れないフレームが続いても、この秒数までは直前の手の状態を使う（手が一瞬隠れただけで見失わないように）。
+ * Quest は指が重なったり、手が視界の端に寄ったりすると、数フレームだけ関節を返さないことがある
+ */
+export const HAND_DROP_GRACE_SECONDS = 0.2;
 
 /** つまむ位置から、天体の表面までがこの距離（m）より近ければ、その天体をつかむ（#43） */
 export const GRAB_REACH_METERS = 0.1;

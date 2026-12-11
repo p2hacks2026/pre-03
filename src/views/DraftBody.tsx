@@ -50,19 +50,22 @@ export type BodyEditPlacement = {
 type Props = BodyEditPlacement & {
   body: CelestialBody;
   onModelError: (model: BodyModelId) => void;
+  groupRef?: RefObject<THREE.Group | null>;
+  visible?: boolean;
   /** 見せる大きさの倍率（両手で握るとき、手の幅に合わせて小さくする。PlaceDraftGesture が書く）。ないときは 1 */
   scaleRef?: RefObject<number>;
   /** 手の状態（指でなでて回すため）。ないときは、ゆっくり回すだけ */
   hands?: Hands;
 };
 
-export function DraftBody({ body, from, position, onModelError, scaleRef, hands }: Props) {
-  const mover = useRef<THREE.Group>(null);
+export function DraftBody({ body, from, position, onModelError, groupRef, visible = true, scaleRef, hands }: Props) {
+  const localGroup = useRef<THREE.Group>(null);
+  const mover = groupRef ?? localGroup;
   const spin = useRef<THREE.Group>(null);
   const elapsed = useRef(0);
   const start = useRef(new THREE.Vector3());
   const end = useRef(new THREE.Vector3());
-  useSwipeSpin(spin, () => draftViewRadius(body.radius) * (scaleRef?.current ?? 1), hands ?? null, DRAFT_SPIN_SPEED);
+  useSwipeSpin(spin, () => draftViewRadius(body.radius) * (scaleRef?.current ?? 1), visible ? hands ?? null : null, DRAFT_SPIN_SPEED);
 
   useFrame((_, delta) => {
     elapsed.current += delta;
@@ -75,7 +78,7 @@ export function DraftBody({ body, from, position, onModelError, scaleRef, hands 
   });
 
   return (
-    <group ref={mover} position={from} name="天体の編集プレビュー">
+    <group ref={mover} position={from} visible={visible} name="天体の編集プレビュー">
       <group ref={spin}>
         <DraftLook body={body} onModelError={onModelError} />
       </group>

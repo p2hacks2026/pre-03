@@ -1,13 +1,10 @@
-import { useFrame } from '@react-three/fiber';
-import { type ReactNode, useRef } from 'react';
-import { type Mesh, type MeshBasicMaterial } from 'three';
-import { BIG_BANG_DURATION_MS } from '../../config';
+import type { ReactNode } from 'react';
 import type { CelestialBody } from '../../types';
 import { PanelButton, PanelText } from './PanelParts';
 import { PanelBackdrop, usePanelAppearance } from './PanelAppearance';
 import { usePanelPlacement } from './usePanelPlacement';
 
-export type XrPanelAction = { id?: string; label: string; run: () => void; disabled?: boolean; active?: boolean };
+export type XrPanelAction = { id?: string; label: string; run: () => void; disabled?: boolean; active?: boolean; icon?: 'home' };
 
 export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies, children, nameField, adjustAppearance = false }: {
   title: string;
@@ -54,28 +51,12 @@ export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies,
           <meshBasicMaterial color={body.color} />
         </mesh>
       ))}
-      {placedButtons.map(({ action: { id, label, run, disabled, active }, column, row }) => (
+      {placedButtons.map(({ action: { id, label, run, disabled, active, icon }, column, row }) => (
         <group key={id ?? label} name={label}>
           <PanelButton position={[column ? 0.124 : -0.124, height / 2 - 0.12 - fieldHeight - textHeight - previewHeight - row * 0.07]}
-            width={0.23} height={0.05} label={label} onPress={run} disabled={disabled} active={active} />
+            width={0.23} height={0.05} label={label} icon={icon} onPress={run} disabled={disabled} active={active} />
         </group>
       ))}
     </group>
   );
-}
-
-export function XrBangLight() {
-  const light = useRef<Mesh>(null);
-  const material = useRef<MeshBasicMaterial>(null);
-  const elapsed = useRef(0);
-  useFrame((_, delta) => {
-    elapsed.current += delta;
-    const progress = Math.min(1, elapsed.current * 1000 / BIG_BANG_DURATION_MS);
-    light.current?.scale.setScalar(0.015 + 0.19 * progress);
-    if (material.current) material.current.opacity = 0.5 * (1 - progress);
-  });
-  return <mesh ref={light} position={[0, 0, 0.04]}>
-    <sphereGeometry args={[1, 24, 16]} />
-    <meshBasicMaterial ref={material} color="#97b5ff" transparent depthWrite={false} />
-  </mesh>;
 }
