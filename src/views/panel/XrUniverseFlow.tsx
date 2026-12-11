@@ -21,7 +21,8 @@ type Props = {
   editing: boolean;
   playing: boolean;
   timeScale: TimeScale;
-  onLoad: (universe: Universe, editing: boolean) => void;
+  onLoad: (universe: Universe, editing: boolean, isSaved?: boolean) => void;
+  savedUniverse?: Universe;
   onEdit: () => void;
   /** 「編集に戻りますか？」を取り消したとき（手のひらで開こうとした場所を忘れる。③） */
   onRewindCancel?: () => void;
@@ -58,7 +59,7 @@ export function XrUniverseFlow(props: Props) {
   const [page, setPage] = useState(0);
   const [hintPage, setHintPage] = useState(0);
   const [detail, setDetail] = useState<SavedUniverse | Universe>(sampleUniverse);
-  const [savedId, setSavedId] = useState<string>();
+  const savedId = props.savedUniverse?.id;
   const [savedToastSeq, setSavedToastSeq] = useState(0);
   const [showSavedToast, setShowSavedToast] = useState(false);
   const [baseline, setBaseline] = useState<Universe | null>(null);
@@ -131,10 +132,9 @@ export function XrUniverseFlow(props: Props) {
 
   function openRecord(forEditing: boolean) {
     const next = { ownerId: '', ownerName: '', isPublic: false, ...detail };
-    setSavedId(detail.id === sampleUniverse.id ? undefined : detail.id);
     setShowSavedToast(false);
     setBaseline(next);
-    props.onLoad(next, forEditing);
+    props.onLoad(next, forEditing, detail.id !== sampleUniverse.id);
     go('workspace');
   }
 
@@ -145,7 +145,6 @@ export function XrUniverseFlow(props: Props) {
 
   openBlankWorkspace.current = () => {
     if (stage !== 'bang') return;
-    setSavedId(undefined);
     setShowSavedToast(false);
     setBaseline(null);
     props.onLoad(draftUniverse ?? createDraftUniverse(), true);
@@ -159,8 +158,9 @@ export function XrUniverseFlow(props: Props) {
   }
 
   function requestLeave() {
-    if (baseline?.id === universe.id && baseline.bodies.length === props.editableBodies.length &&
-      baseline.bodies.every((body, index) => body === props.editableBodies[index])) leaveWorkspace();
+    const lastSaved = props.savedUniverse ?? baseline;
+    if (lastSaved?.id === universe.id && lastSaved.bodies.length === props.editableBodies.length &&
+      lastSaved.bodies.every((body, index) => body === props.editableBodies[index])) leaveWorkspace();
     else show('exit-home');
   }
 
@@ -168,7 +168,6 @@ export function XrUniverseFlow(props: Props) {
     setError('');
     const snapshot = props.editableBodies === universe.bodies ? universe : { ...universe, bodies: props.editableBodies };
     void save(snapshot, overwrite ? savedId : undefined, (next) => {
-      setSavedId(next.id);
       setBaseline(next);
       props.onSaved(next);
       show(null);

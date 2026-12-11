@@ -116,7 +116,8 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
       <button type="button" className="primary usage-notice-confirm" onClick={confirmSafety}>確認しました</button>
     </main>
   );
-  if (screen.stage === 'ready' && immersive) return <App initialUniverse={xrUniverse} xrWorkflow onPcHome={() => setScreen({ stage: 'mode' })} />;
+  if (screen.stage === 'ready' && immersive) return <App initialUniverse={xrUniverse} xrWorkflow
+    onPcHome={() => setScreen({ stage: 'mode' })} onPcLibrary={() => goLibrary()} />;
   if (screen.stage === 'workspace') {
     const { recordId, startAt, universe } = screen;
     return <App initialUniverse={universe} browserMode={browserMode} pcSession={{ startAt, savedId: recordId === sampleUniverse.id ? undefined : recordId,

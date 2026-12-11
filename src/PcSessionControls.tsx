@@ -9,6 +9,7 @@ export type PcStage = 'place' | 'edit' | 'play';
 export type PcSession = {
   startAt: PcStage;
   savedId?: string;
+  initialSavedUniverse?: Universe | null;
   onHome: () => void;
   onLibrary: () => void;
 };
@@ -47,7 +48,9 @@ export function PcSessionControls({
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [savedId, setSavedId] = useState(session.savedId);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [savedUniverse, setSavedUniverse] = useState(session.startAt === 'place' ? null : universe);
+  const [savedUniverse, setSavedUniverse] = useState(
+    session.initialSavedUniverse === undefined ? (session.startAt === 'place' ? null : universe) : session.initialSavedUniverse,
+  );
   const [error, setError] = useState('');
   const { saving, save } = useUniverseSave();
 
