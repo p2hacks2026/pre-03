@@ -14,7 +14,14 @@ const SOURCES: Record<Pattern, string> = {
   cloud: 'textures/cloud.jpg',
   swirl: 'textures/swirl.jpg',
   land: 'textures/land.jpg',
+  crater: 'textures/crater.jpg',
+  crack: 'textures/crack.jpg',
+  groove: 'textures/groove.jpg',
+  volcano: 'textures/volcano.jpg',
 };
+
+/** 表面の凹凸が見どころの柄（濃淡を凹凸にも使う） */
+const BUMPY: ReadonlySet<Pattern> = new Set(['spot', 'crater', 'crack', 'groove']);
 
 /** 濃い所の明るさ（天体の色に掛ける割合） */
 const DARK = 0.18;
@@ -159,7 +166,7 @@ export function usePatternTextures(pattern: BodyPattern, color: string): Pattern
       return;
     }
     const map = acquireTinted(pattern, color, gray);
-    setTextures({ map, bump: pattern === 'spot' ? gray.bump : null });
+    setTextures({ map, bump: BUMPY.has(pattern) ? gray.bump : null });
     return () => releaseTinted(pattern, color);
   }, [pattern, color, gray]);
 

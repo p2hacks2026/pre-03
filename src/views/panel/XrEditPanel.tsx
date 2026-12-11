@@ -42,6 +42,8 @@ type Props = {
 };
 
 const SPEED_STEP = 0.1;
+/** 柄のボタンは3つずつ並べる。2段目からの段の分だけ、「新規の天体」のパネルを縦に伸ばす */
+const PATTERN_EXTRA = (Math.ceil(BODY_PATTERNS.length / 3) - 1) * 0.04;
 const PANEL_WIDTH = 0.37;
 
 export function XrEditPanel({
@@ -75,7 +77,7 @@ export function XrEditPanel({
   }, [editorOpen]);
   const [hintIndex, setHintIndex] = useState(0);
   const marker = useRef<THREE.Mesh>(null);
-  const editorHeight = showHelp ? 0.317 : tab === 'new' ? 0.593 : tab === 'preset' ? 0.401 : 0.221;
+  const editorHeight = showHelp ? 0.317 : tab === 'new' ? 0.553 + PATTERN_EXTRA : tab === 'preset' ? 0.401 : 0.221;
   const top = editorHeight / 2;
   const panel = usePanelPlacement(editing ? palm : null, editorHeight, editing && besideDraft ? {
     group: besideDraft.group,
@@ -280,8 +282,9 @@ export function XrEditPanel({
               {/* 柄は3つずつ2段に並べる */}
               {BODY_PATTERNS.map((pattern, i) => <PanelButton key={pattern} position={[-0.08 + (i % 3) * 0.096, top - 0.337 - Math.floor(i / 3) * 0.04]}
                 width={0.085} height={0.034} label={PATTERN_LABEL[pattern]} disabled={!editedBody}
+                fontSize={Array.from(PATTERN_LABEL[pattern]).length > 3 ? 0.013 : undefined}
                 active={editedBody?.pattern === pattern} onPress={() => change({ pattern })} />)}
-              {selected && <group position={[0, top - 0.465, 0]}>
+              {selected && <group position={[0, top - 0.425 - PATTERN_EXTRA, 0]}>
                 <MassSlider key={selected.id} body={selected} disabled={!editedBody} onChange={(mass) => change({ mass })} />
               </group>}
             </>}

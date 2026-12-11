@@ -7,7 +7,7 @@ import type { BodyModelId } from './bodyModels';
 export type BodyKind = 'star' | 'planet';
 
 /** 天体の柄 */
-export type BodyPattern = 'none' | 'stripe' | 'spot' | 'cloud' | 'swirl' | 'land';
+export type BodyPattern = 'none' | 'stripe' | 'spot' | 'cloud' | 'swirl' | 'land' | 'crater' | 'crack' | 'groove' | 'volcano';
 
 /** 編集で決める天体の情報（保存するデータ） */
 export type CelestialBody = {
