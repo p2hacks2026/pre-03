@@ -1,7 +1,9 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 import * as THREE from 'three';
+import type { BodyModelId } from '../bodyModels';
 import { RADIUS_RANGE } from '../core/bodyEdits';
+import { Body } from '../scene/Body';
 import type { CelestialBody, Vec3 } from '../types';
 
 // 両手で作ったばかりの天体（下書き）。編集の間は宇宙の一列には入れず、目の前に浮かべておく（#56）。
@@ -23,15 +25,32 @@ export function draftViewRadius(radius: number): number {
   return DRAFT_VIEW_RADIUS.min + clamped * (DRAFT_VIEW_RADIUS.max - DRAFT_VIEW_RADIUS.min);
 }
 
-type Props = {
-  body: CelestialBody;
+export function bodyEditPosition(space: THREE.Object3D, camera: THREE.Camera): Vec3 {
+  const eye = space.worldToLocal(camera.getWorldPosition(new THREE.Vector3()));
+  const look = camera.getWorldDirection(new THREE.Vector3());
+  const forward = new THREE.Vector2(look.x, look.z);
+  if (forward.lengthSq() < 1e-6) forward.set(0, -1);
+  forward.normalize();
+  return [
+    eye.x + forward.x * 0.55 - forward.y * 0.15,
+    eye.y - 0.12,
+    eye.z + forward.y * 0.55 + forward.x * 0.15,
+  ];
+}
+
+export type BodyEditPlacement = {
   /** できた場所（宇宙の置き場所の中の位置、m） */
   from: Vec3;
   /** 浮かべる場所（宇宙の置き場所の中の位置、m） */
   position: Vec3;
 };
 
-export function DraftBody({ body, from, position }: Props) {
+type Props = BodyEditPlacement & {
+  body: CelestialBody;
+  onModelError: (model: BodyModelId) => void;
+};
+
+export function DraftBody({ body, from, position, onModelError }: Props) {
   const mover = useRef<THREE.Group>(null);
   const spin = useRef<THREE.Group>(null);
   const elapsed = useRef(0);
@@ -51,16 +70,9 @@ export function DraftBody({ body, from, position }: Props) {
   const radius = draftViewRadius(body.radius);
 
   return (
-    <group ref={mover} position={from}>
+    <group ref={mover} position={from} name="天体の編集プレビュー">
       <group ref={spin}>
-        <mesh>
-          <sphereGeometry args={[radius, 32, 16]} />
-          {body.kind === 'star' ? (
-            <meshBasicMaterial color={body.color} />
-          ) : (
-            <meshStandardMaterial color={body.color} emissive={body.color} emissiveIntensity={0.15} />
-          )}
-        </mesh>
+        <Body body={body} previewRadius={radius} onModelError={onModelError} />
         {/* 編集中の印（白い網） */}
         <mesh scale={1.2}>
           <sphereGeometry args={[radius, 16, 12]} />

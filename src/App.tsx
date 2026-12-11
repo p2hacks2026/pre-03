@@ -19,7 +19,7 @@ import { createDraftUniverse } from './universeRepository';
 import { UsageHelp } from './UsageNotice';
 import { CreateBodyGesture } from './views/CreateBodyGesture';
 import { DeviceInfoView } from './views/DeviceInfoView';
-import { DraftBody } from './views/DraftBody';
+import { DraftBody, type BodyEditPlacement } from './views/DraftBody';
 import { FrameToResize } from './views/FrameToResize';
 import { HandControls } from './views/HandControls';
 import { ModeSwitcher } from './views/ModeSwitcher';
@@ -179,10 +179,11 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
 
   // 両手で作ったばかりの天体（下書き）。編集の間は一列に入れず、作った場所（目の前）に浮かべる
   // from：できた場所（両手の間）。position：編集しやすい場所（目の前の少し先）
-  const [draft, setDraft] = useState<{ body: CelestialBody; from: Vec3; position: Vec3 } | null>(null);
+  const [draft, setDraft] = useState<(BodyEditPlacement & { body: CelestialBody }) | null>(null);
+  const [placedPreview, setPlacedPreview] = useState<(BodyEditPlacement & { id: string }) | null>(null);
   const [xrEditorPalm, setXrEditorPalm] = useState<RoomPoint | null>(null);
   const [xrEditorRequest, setXrEditorRequest] = useState<{ action: 'home' }>();
-  const snapshot = { bodies, draft, selectedId };
+  const snapshot = { bodies, draft, selectedId, placedPreview };
   const latestEdit = useRef(snapshot);
   latestEdit.current = snapshot;
   const editHistory = useRef<Array<typeof snapshot>>([]);
@@ -207,6 +208,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setUniverse((current) => ({ ...current, bodies: previous.bodies }));
     setDraft(previous.draft);
     setSelectedId(previous.selectedId);
+    setPlacedPreview(previous.placedPreview);
     setCanUndoEdit(editHistory.current.length > 0);
   }
   // 3Dパネルと両手の操作には、下書きも含めた一覧を見せる（数の上限も下書きを含めて数える）
@@ -214,6 +216,15 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     () => (draft ? { ...universe, bodies: [...universe.bodies, draft.body] } : universe),
     [universe, draft],
   );
+  const placedBody = placedPreview?.id === selectedId ? bodies.find((body) => body.id === selectedId) : undefined;
+  const foreground = draft?.body.id === selectedId ? draft
+    : placedPreview && placedBody ? { ...placedPreview, body: placedBody } : null;
+
+  function selectBodyForEdit(id: string, placement?: BodyEditPlacement) {
+    setSelectedId(id);
+    if (placement) setPlacedPreview((previous) => previous?.id === id ? previous : { ...placement, id });
+  }
+
   /** 下書きを宇宙（一列の、決めた距離の場所）に入れる */
   const commitDraft = () => {
     const current = latestEdit.current;
@@ -229,6 +240,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     if (!next) {
       commitDraft();
       setXrEditorPalm(null);
+      setPlacedPreview(null);
     } else setTimeScale(1);
     setEditing(next);
     setPlaying(!next);
@@ -237,6 +249,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const changePlaying = (next: boolean) => {
     if (next) {
       commitDraft();
+      setPlacedPreview(null);
       setEditing(false);
     }
     setPlaying(next);
@@ -252,8 +265,9 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     recordXrEdit();
     commitDraft();
     const nextDraft = { body, from, position };
-    latestEdit.current = { ...latestEdit.current, draft: nextDraft, selectedId: body.id };
+    latestEdit.current = { ...latestEdit.current, draft: nextDraft, selectedId: body.id, placedPreview: null };
     setDraft(nextDraft);
+    setPlacedPreview(null);
     setSelectedId(body.id);
     setEditing(true);
     setPlaying(false);
@@ -287,6 +301,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const [device, setDevice] = useState<DeviceInfo | null>(null);
   const [xrError, setXrError] = useState<string | null>(null);
   const [failedModels, setFailedModels] = useState<BodyModelId[]>([]);
+  const handleModelError = (model: BodyModelId) => setFailedModels((current) =>
+    current.includes(model) ? current : [...current, model]);
   const [xrEnded, setXrEnded] = useState(false);
   const [xrBusy, setXrBusy] = useState<'starting' | 'ending' | null>(null);
   const xrPending = useRef(false);
@@ -468,6 +484,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setXrNaming(false);
     setUniverse(next);
     setDraft(null);
+    setPlacedPreview(null);
     setSelectedId(null);
     setPlaying(false);
     setTimeScale(1);
@@ -489,6 +506,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setPlaying(false);
     setTimeScale(1);
     setDraft(null);
+    setPlacedPreview(null);
     setSelectedId(null);
     setHints([]);
     setXrWorkspaceOpen(false);
@@ -507,6 +525,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       setUniverse(saved);
       setDraft(null);
       setXrEditorPalm(null);
+      setPlacedPreview(null);
       setEditing(false);
       setPlaying(true);
     } else {
@@ -764,8 +783,9 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                   playing={playing}
                   timeScale={timeScale}
                   onEvents={handleSimEvents}
-                  onModelError={(model) => setFailedModels((current) =>
-                    current.includes(model) ? current : [...current, model])}
+                  onModelError={handleModelError}
+                  onSelectBody={mode === 'xr' && editing && showWorkspace && !xrNaming && !xrEditorRequest && !xrDialogOpen
+                    ? selectBodyForEdit : undefined}
                 />
               )}
               {mode === 'xr' && showWorkspace && (
@@ -774,15 +794,17 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                   <PalmToEdit hands={hands} handLock={handLock} enabled={canOpenXrEditor}
                     onOpen={(palm) => { changeEditing(true); setXrEditorPalm(palm); }}
                     onIdle={() => { recordedGesture.current = null; }} />
-                  {draft && <DraftBody key={draft.body.id} body={draft.body} from={draft.from} position={draft.position} />}
+                  {editing && foreground && <DraftBody key={foreground.body.id} body={foreground.body}
+                    from={foreground.from} position={foreground.position} onModelError={handleModelError} />}
                   <XrEditPanel
                     universe={editUniverse}
                     simRef={simRef}
                     editing={editing}
                     palm={xrNaming || xrEditorRequest ? null : xrEditorPalm}
                     showPlayback={!inXrFlow}
-                    selectedId={selectedId}
+                    selectedId={editing ? foreground?.body.id ?? null : selectedId}
                     onSelect={setSelectedId}
+                    onResumeDraft={draft && draft.body.id !== selectedId ? () => setSelectedId(draft.body.id) : undefined}
                     onEditingChange={(next) => {
                       if (next) changeEditing(true);
                       else requestXrCompletion();
@@ -803,8 +825,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     simRef={simRef}
                     handLock={handLock}
                     editing={editing}
-                    draft={draft && { id: draft.body.id, position: draft.position }}
-                    onSelect={setSelectedId}
+                    foreground={foreground && { id: foreground.body.id, position: foreground.position }}
+                    onSelect={selectBodyForEdit}
                     onBodiesChange={changeBodies}
                   />
                   <PinchToMove

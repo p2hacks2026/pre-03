@@ -2,9 +2,9 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import { EARTH_MASS, toMeters } from '../../config';
-import { canAddBody, MASS_RANGE, PATTERN_LABEL, SPEED_RATIO_RANGE, updateBody } from '../../core/bodyEdits';
+import { MASS_RANGE, PATTERN_LABEL, SPEED_RATIO_RANGE, updateBody } from '../../core/bodyEdits';
 import type { RoomPoint } from '../../input/hands';
-import { appendPresetBody, createPresetBody, planetPresets } from '../../presets';
+import { planetPresets } from '../../presets';
 import type { SimulationState } from '../../physics/simulation';
 import type { BodyPattern, CelestialBody, Universe } from '../../types';
 import { PanelButton, PanelText } from './PanelParts';
@@ -23,6 +23,7 @@ type Props = {
   /** 選んでいる天体（両手で天体を作ったときは、その天体が選ばれた状態で開く） */
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  onResumeDraft?: () => void;
   /** 「止めて編集する」で true、「再生」で false */
   onEditingChange: (editing: boolean) => void;
   /** 天体の一覧を変える。今の一覧を受け取って新しい一覧を返す関数を渡す */
@@ -49,6 +50,7 @@ export function XrEditPanel({
   showPlayback,
   selectedId,
   onSelect: setSelectedId,
+  onResumeDraft,
   onEditingChange,
   onBodiesChange,
   canUndo,
@@ -238,6 +240,9 @@ export function XrEditPanel({
             <group name="ヘルプ">
               <PanelButton position={[0.143, top - 0.037]} width={0.046} label="？" active={showHelp} onPress={() => setShowHelp((open) => !open)} />
             </group>
+            {onResumeDraft ? <PanelButton position={[0, top - 0.037]} width={0.205} label="作成中の天体に戻る" fontSize={0.012} onPress={onResumeDraft} />
+              : !showHelp && tab === 'preset' && <PanelText position={[0, top - 0.037]} width={0.215} height={0.034} align="center"
+                fontSize={0.012} wrap lines={[editedBody?.kind === 'planet' ? editedBody.name : '惑星を選んでください']} />}
             <group name="天体のタブ">
               <mesh position={[0, top - 0.109, 0.002]}>
                 <planeGeometry args={[0.326, 0.004]} />
@@ -249,18 +254,15 @@ export function XrEditPanel({
                 active={tab === 'preset' && !showHelp} onPress={() => selectTab('preset')} />
             </group>
 
-            {!showHelp && tab === 'preset' && planetPresets.map((preset, i) => (
-              <PanelButton key={preset.body.id} position={[i % 2 ? 0.082 : -0.082, top - 0.142 - Math.floor(i / 2) * 0.044]}
-                width={0.158} height={0.038} label={preset.body.name} disabled={!canAddBody(bodies, 'planet')}
-                onPress={() => {
-                  const body = createPresetBody(preset);
-                  onBodiesChange((current) => appendPresetBody(current, body));
-                  setSelectedId(body.id);
-                }} />
+            {!showHelp && tab === 'preset' && planetPresets.map(({ body }, i) => (
+              <PanelButton key={body.id} position={[i % 2 ? 0.082 : -0.082, top - 0.142 - Math.floor(i / 2) * 0.044]}
+                width={0.158} height={0.038} label={body.name} disabled={editedBody?.kind !== 'planet'}
+                onPress={() => change({ name: body.name, color: body.color, radius: body.radius,
+                  mass: body.mass, pattern: body.pattern, model: body.model })} />
             ))}
             {!showHelp && tab === 'new' && <>
               <PanelText position={[0, top - 0.129]} width={0.33} height={0.019} align="center" fontSize={0.012}
-                lines={[editedBody?.name ?? '両手の操作で新しい天体を作れます']} />
+                lines={[editedBody?.name ?? '天体を作るか、一列の天体を選びます']} />
               <PanelText position={[-0.15, top - 0.228]} width={0.034} height={0.032} align="center" lines={['色']} />
               <group position={[0, top - 0.228, 0.005]}>
                 <XrColorWheel key={editedBody?.id} color={editedBody?.color ?? '#ffffff'} disabled={!editedBody}

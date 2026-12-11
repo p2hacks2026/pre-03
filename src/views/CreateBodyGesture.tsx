@@ -14,6 +14,7 @@ import {
 import type { HandLockOwner, Hands, RoomPoint } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
 import type { CelestialBody, Universe, Vec3 } from '../types';
+import { bodyEditPosition } from './DraftBody';
 import { createLabel } from './HandControls';
 import { placeOnOrbit } from './placeOnOrbit';
 
@@ -51,11 +52,6 @@ const MAX_RADIUS_METERS = 0.1;
 const MESSAGE_SECONDS = 2;
 
 const LABEL_INTERVAL = 0.1;
-
-/** できた天体を浮かべる場所：目から前へ、下へ、右へ（m） */
-const VIEW_AHEAD = 0.55;
-const VIEW_BELOW = 0.12;
-const VIEW_RIGHT = 0.15;
 
 export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate }: Props) {
   const anchor = useRef<THREE.Group>(null);
@@ -181,23 +177,6 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
     }
   });
 
-  /** 編集しやすい場所：目の前 VIEW_AHEAD 先の、少し下・少し右（左にパネルが出るため） */
-  const viewPosition = (): Vec3 => {
-    const a = anchor.current;
-    if (!a) return [center.current.x, center.current.y, center.current.z];
-    a.updateWorldMatrix(true, false);
-    const eye = a.worldToLocal(camera.getWorldPosition(new THREE.Vector3()));
-    const look = camera.getWorldDirection(new THREE.Vector3());
-    const forward = new THREE.Vector2(look.x, look.z);
-    if (forward.lengthSq() < 1e-6) forward.set(0, -1);
-    forward.normalize();
-    // 自分から見て右向き = (-forward.z, forward.x)
-    return [
-      eye.x + forward.x * VIEW_AHEAD - forward.y * VIEW_RIGHT,
-      eye.y - VIEW_BELOW,
-      eye.z + forward.y * VIEW_AHEAD + forward.x * VIEW_RIGHT,
-    ];
-  };
   /** 作れるのは惑星だけなので、惑星の数で上限を判定する（恒星は MAX_STARS で別に数える） */
   const planetCount = () => universe.bodies.filter((b) => b.kind === 'planet').length;
 
@@ -224,7 +203,8 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate 
       distance: placed.distance,
       speedRatio: 1,
     };
-    onCreate(body, [p.x, p.y, p.z], viewPosition());
+    const from: Vec3 = [p.x, p.y, p.z];
+    onCreate(body, from, anchor.current ? bodyEditPosition(anchor.current, camera) : from);
     return `${body.name}ができました`;
   };
 

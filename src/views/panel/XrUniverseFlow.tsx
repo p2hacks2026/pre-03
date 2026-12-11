@@ -296,7 +296,7 @@ export function XrUniverseFlow(props: Props) {
     case 'bang': return <XrFlowPanel key="bang" title="ビッグバン" actions={[mode, { label: 'スキップ', run: () => go('primary') }]}><XrBangLight /></XrFlowPanel>;
     case 'primary': return panel('主星を選ぶ', [
       ...stars.map((preset) => ({ label: preset.body.name, run: () => setPrimary(preset), active: preset === primary })),
-      { label: '主星にする', run: () => confirmPrimary(primary) }, mode,
+      mode, { label: '主星にする', run: () => confirmPrimary(primary) },
     ], [primary.feature], [primary.body]);
     case 'place': return panel('恒星を配置する', [
       { label: '戻る', run: () => { props.onPreview(null); go('primary'); } }, { label: '配置を決定', run: openNewWorkspace },

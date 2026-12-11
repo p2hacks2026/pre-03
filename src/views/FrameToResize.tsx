@@ -12,7 +12,7 @@ import { RADIUS_RANGE, updateBody } from '../core/bodyEdits';
 import type { HandLockOwner, Hands, RoomPoint } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
 import type { CelestialBody, Universe, Vec3 } from '../types';
-import { DRAFT_VIEW_RADIUS, draftViewRadius } from './DraftBody';
+import { bodyEditPosition, DRAFT_VIEW_RADIUS, draftViewRadius, type BodyEditPlacement } from './DraftBody';
 import { createLabel } from './HandControls';
 
 // #56 両手のL字で作った枠で、天体の大きさを変える。Quest のモード（xr）で、編集の間だけ置く。
@@ -27,10 +27,10 @@ type Props = {
   simRef: RefObject<SimulationState>;
   handLock: RefObject<HandLockOwner | null>;
   editing: boolean;
-  /** 下書きの天体の id と浮かべている場所（宇宙の置き場所の中の位置、m）。ないときは null */
-  draft: { id: string; position: Vec3 } | null;
+  /** 手前で編集中の天体の id と位置（m） */
+  foreground: { id: string; position: Vec3 } | null;
   /** 大きさを変え始めた天体を選ぶ */
-  onSelect: (id: string) => void;
+  onSelect: (id: string, placement?: BodyEditPlacement) => void;
   onBodiesChange: (change: (bodies: CelestialBody[]) => CelestialBody[]) => void;
 };
 
@@ -44,7 +44,7 @@ const INSIDE_MIN_METERS = 0.05;
 const APPLY_INTERVAL = 0.1;
 const LABEL_INTERVAL = 0.1;
 
-export function FrameToResize({ universe, hands, simRef, handLock, editing, draft, onSelect, onBodiesChange }: Props) {
+export function FrameToResize({ universe, hands, simRef, handLock, editing, foreground, onSelect, onBodiesChange }: Props) {
   const anchor = useRef<THREE.Group>(null);
   const ring = useRef<THREE.Mesh>(null);
   const label = useMemo(() => {
@@ -104,7 +104,11 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, draf
           lostSeconds.current = 0;
           history.current = [];
           handLock.current = 'resize';
-          onSelect(found.id);
+          const space = anchor.current;
+          onSelect(found.id, found.isDraft || !space ? undefined : {
+            from: [found.center.x, found.center.y, found.center.z],
+            position: bodyEditPosition(space, camera),
+          });
         }
       } else {
         phase.current = 'idle';
@@ -190,7 +194,7 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, draf
       const gap = center.distanceTo(frame.center);
       if (gap < bestGap) {
         bestGap = gap;
-        best = { id: body.id, isDraft: body.id === draft?.id, original: body.radius, center };
+        best = { id: body.id, isDraft: body.id === foreground?.id, original: body.radius, center };
       }
     }
     return best;
@@ -198,7 +202,7 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, draf
 
   /** 天体の見えている真ん中（宇宙の置き場所の中の m）。下書きは浮かべている場所、ほかは一列の場所 */
   const bodyCenter = (body: CelestialBody): THREE.Vector3 | null => {
-    if (body.id === draft?.id) return new THREE.Vector3(...draft.position);
+    if (body.id === foreground?.id) return new THREE.Vector3(...foreground.position);
     const sim = simRef.current.bodies.find((s) => s.id === body.id);
     if (!sim || !sim.alive) return null;
     return new THREE.Vector3(toMeters(sim.position[0]), toMeters(sim.position[1]), toMeters(sim.position[2]));

@@ -1,4 +1,4 @@
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useRef, type RefObject } from 'react';
 import type { Group } from 'three';
 import type { BodyModelId } from '../bodyModels';
@@ -6,6 +6,7 @@ import { toMeters } from '../config';
 import { stepSimulation, type SimulationState } from '../physics/simulation';
 import { Body } from '../scene/Body';
 import type { SimEvent, Universe } from '../types';
+import { bodyEditPosition, type BodyEditPlacement } from './DraftBody';
 
 // 再生の状態（simRef・playing）は App が持つので、モードを切り替えても消えない。
 
@@ -15,11 +16,13 @@ type Props = {
   playing: boolean;
   timeScale?: number;
   onEvents?: (events: SimEvent[]) => void;
+  onSelectBody?: (id: string, placement: BodyEditPlacement) => void;
   onModelError: (model: BodyModelId) => void;
 };
 
-export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEvents, onModelError }: Props) {
+export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEvents, onModelError, onSelectBody }: Props) {
   const bodyGroups = useRef<Record<string, Group | null>>({});
+  const camera = useThree((state) => state.camera);
 
   useFrame((_, delta) => {
     // ②の stepSimulation で進める（重力・衝突・飲み込み・飛び出し・早送り倍率）
@@ -47,6 +50,15 @@ export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEven
           body={body}
           ref={(group) => void (bodyGroups.current[body.id] = group)}
           onModelError={onModelError}
+          onClick={onSelectBody && ((event) => {
+            const group = bodyGroups.current[body.id];
+            if (!group?.parent || !group.visible || event.delta > 4) return;
+            event.stopPropagation();
+            onSelectBody(body.id, {
+              from: [group.position.x, group.position.y, group.position.z],
+              position: bodyEditPosition(group.parent, camera),
+            });
+          })}
         />
       ))}
     </>
