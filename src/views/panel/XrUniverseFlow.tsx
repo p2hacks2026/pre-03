@@ -20,6 +20,7 @@ type Props = {
   universe: Universe;
   editableBodies: Universe['bodies'];
   editing: boolean;
+  playing: boolean;
   timeScale: TimeScale;
   onLoad: (universe: Universe, editing: boolean) => void;
   onEdit: () => void;
@@ -31,7 +32,7 @@ type Props = {
   onBrowserInput: (request: BrowserNameRequest) => Promise<boolean>;
   /** ヒント側など外部から「編集に戻る」確認ダイアログを開くためのトリガー値 */
   rewindTrigger?: number;
-  editorRequest?: { action: 'home' };
+  editorRequest?: { action: 'home' | 'save' };
   onEditorRequestDone: () => void;
   onDialogOpenChange: (open: boolean) => void;
   hints: string[];
@@ -50,7 +51,7 @@ function message(error: unknown, fallback: string) {
 }
 
 export function XrUniverseFlow(props: Props) {
-  const { session, universe, editing, timeScale, rewindTrigger = 0, onDialogOpenChange } = props;
+  const { session, universe, editing, playing, timeScale, rewindTrigger = 0, onDialogOpenChange } = props;
   const [stage, setStage] = useState<Stage>('mode');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [error, setError] = useState('');
@@ -77,7 +78,8 @@ export function XrUniverseFlow(props: Props) {
     if (!request || handledEditorRequest.current === request) return;
     handledEditorRequest.current = request;
     if (stage !== 'workspace') return;
-    requestLeave();
+    if (request.action === 'save') saveUniverse();
+    else requestLeave();
   }, [props.editorRequest, stage, universe]);
 
   useEffect(() => {
@@ -144,13 +146,15 @@ export function XrUniverseFlow(props: Props) {
   }
 
   function requestLeave() {
-    if (baseline === universe && props.editableBodies.length === universe.bodies.length) leaveWorkspace();
+    if (baseline?.id === universe.id && baseline.bodies.length === props.editableBodies.length &&
+      baseline.bodies.every((body, index) => body === props.editableBodies[index])) leaveWorkspace();
     else show('exit-home');
   }
 
   function saveWithNotice(overwrite = false) {
     setError('');
-    void save(universe, overwrite ? savedId : undefined, (next) => {
+    const snapshot = props.editableBodies === universe.bodies ? universe : { ...universe, bodies: props.editableBodies };
+    void save(snapshot, overwrite ? savedId : undefined, (next) => {
       setSavedId(next.id);
       setBaseline(next);
       props.onSaved(next);
@@ -246,7 +250,7 @@ export function XrUniverseFlow(props: Props) {
       ...(detail.id === sampleUniverse.id ? [] : [{ label: '名前変更', run: () => show('rename') }, { label: '削除', run: () => show('delete') }]),
       { label: '保存一覧', run: library }, home, help,
     ], [`天体 ${detail.bodies.length}個・主星 ${detail.bodies[0]?.name ?? ''}`], detail.bodies);
-    case 'workspace': return editing ? null : <XrFlowPanel key="workspace" title={shortName(universe.name || '宇宙をつくる', 20)} actions={[
+    case 'workspace': return editing || playing ? null : <XrFlowPanel key="workspace" title={shortName(universe.name || '宇宙をつくる', 20)} actions={[
       { label: '編集に戻る', run: () => show('rewind') },
       { label: '保存', run: saveUniverse },
       { ...home, run: () => requestLeave() },

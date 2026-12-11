@@ -187,9 +187,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   // from：できた場所（両手の間）。position：編集しやすい場所（目の前の少し先）
   const [draft, setDraft] = useState<(BodyEditPlacement & { body: CelestialBody }) | null>(null);
   const draftGroup = useRef<Group>(null);
+  const editorGroup = useRef<Group>(null);
   const [placedPreview, setPlacedPreview] = useState<(BodyEditPlacement & { id: string }) | null>(null);
   const [xrEditorPalm, setXrEditorPalm] = useState<RoomPoint | null>(null);
-  const [xrEditorRequest, setXrEditorRequest] = useState<{ action: 'home' }>();
+  const [xrEditorRequest, setXrEditorRequest] = useState<{ action: 'home' | 'save' }>();
   const snapshot = { bodies, draft, selectedId, placedPreview };
   const latestEdit = useRef(snapshot);
   latestEdit.current = snapshot;
@@ -250,8 +251,9 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   };
   // 下書きを両手で握って、手の中に移している間は true（浮かべている下書きを隠す。PlaceDraftGesture）
   const [draftInHand, setDraftInHand] = useState(false);
+  const displayedPreviewPosition = useMemo<Vec3>(() => placedPreview ? [...placedPreview.from] : [0, 0, 0], [placedPreview]);
   const foregroundTarget = foreground && !(activeDraft && draftInHand)
-    ? { id: foreground.body.id, position: foreground.position } : null;
+    ? { id: foreground.body.id, position: activeDraft ? foreground.position : displayedPreviewPosition } : null;
   // 浮かべている下書きを見せる大きさの倍率（両手で握るとき、手の幅に合わせて小さくなる）
   const draftScale = useRef(1);
 
@@ -284,11 +286,6 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       return;
     }
     pendingPalm.current = { palm, side };
-    if (inXrFlow) {
-      setXrRewindTrigger((n) => n + 1);
-      return;
-    }
-    // 確認の画面がない（Quest の流れの外）ときは、すぐ編集に戻る
     returnToEdit();
     applyPendingPalm();
   };
@@ -577,8 +574,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const showWorkspace = !inXrFlow || xrWorkspaceOpen;
   const xrGesturesEnabled = !xrEditorRequest &&
     !(inXrFlow && xrDialogOpen) && !browserName && !helpOpen && !xrBusy;
-  const besideDraft = xrGesturesEnabled && activeDraft && !draftInHand && !xrEditorPalm
-    ? { group: draftGroup, radius: activeDraft.body.radius } : undefined;
+  const besideDraft = xrGesturesEnabled && draft && !draftInHand && !xrEditorPalm
+    ? { group: draftGroup, radius: draft.body.radius } : undefined;
   const editorPanelOpen = editing && xrGesturesEnabled && Boolean(xrEditorPalm || besideDraft);
   const editPlaybackActive = mode === 'xr' && editing && editPlayback !== 'ready';
   const editPlaybackPlaying = editPlaybackActive && editPlayback === 'playing' && !editorPanelOpen;
@@ -880,7 +877,11 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                   {editing && foreground && !(activeDraft && draftInHand) && <DraftBody key={foreground.body.id} body={foreground.body}
                     from={foreground.from} position={foreground.position} visible={!editPlaybackPlaying}
                     groupRef={activeDraft ? draftGroup : undefined} scaleRef={activeDraft ? draftScale : undefined}
+                    besideEditor={!activeDraft && editorPanelOpen ? editorGroup : undefined}
+                    displayedPosition={!activeDraft ? displayedPreviewPosition : undefined}
                     hands={hands} onModelError={handleModelError} />}
+                  {editing && draft && !activeDraft && !draftInHand && <DraftBody key={draft.body.id} body={draft.body}
+                    from={draft.from} position={draft.position} groupRef={draftGroup} visible={false} onModelError={handleModelError} />}
                   {/* 両手で握って、右人差し指に載せ、左手でつまんで置く（ダイアログを出している間などは止める） */}
                   <PlaceDraftGesture
                     hands={hands}
@@ -900,6 +901,9 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     editing={editing}
                     palm={xrGesturesEnabled ? xrEditorPalm : null}
                     besideDraft={besideDraft}
+                    panelRef={editorGroup}
+                    playbackControls={inXrFlow ? { timeScale, onTimeScaleChange: setTimeScale,
+                      onSave: () => setXrEditorRequest({ action: 'save' }) } : undefined}
                     showPlayback={!inXrFlow && !playing}
                     selectedId={editing ? foreground?.body.id ?? null : selectedId}
                     onSelect={setSelectedId}
@@ -971,7 +975,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             </ModeView>
             {xrWorkflow && <XrUniverseFlow session={inXrFlow ? xrSession : undefined} universe={universe}
               editableBodies={editUniverse.bodies}
-              editing={editing}
+              editing={editing} playing={playing}
               timeScale={timeScale}
               rewindTrigger={xrRewindTrigger}
               editorRequest={xrEditorRequest}
