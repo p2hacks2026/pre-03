@@ -9,6 +9,7 @@ import {
   CLASP_NEAR_DRAFT_METERS,
   FRAME_FLICKER_SECONDS,
   fromMeters,
+  HAND_BODY_GAP_METERS,
   toMeters,
 } from '../config';
 import { indexFolded, indexPointing, type HandLockOwner, type Hands, type RoomPoint } from '../input/hands';
@@ -179,7 +180,7 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
 
   /**
    * 浮かべている天体を見せる大きさの倍率。両手のひらが天体の近くにあって、手の間の幅が天体より狭いときは、
-   * 幅に収まる大きさまで小さくする（握り込むように）。それ以外は 1
+   * 幅に、手と少し空けて収まる大きさまで小さくする（握り込むように）。それ以外は 1
    */
   const squeezeScale = (): number => {
     const { left, right } = hands;
@@ -189,7 +190,8 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
     const b = right.palmCenter;
     const center = toLocal({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 }, new THREE.Vector3());
     if (center.distanceTo(new THREE.Vector3(...draft.position)) > CLASP_NEAR_DRAFT_METERS) return 1;
-    const room = Math.max(0, Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) - CLASP_HAND_THICKNESS_METERS);
+    // 両手の間（手の厚みを除く）から、両側の手との隙間も引いた幅に収める
+    const room = Math.max(0, Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) - CLASP_HAND_THICKNESS_METERS - 2 * HAND_BODY_GAP_METERS);
     const radius = draftViewRadius(draft.body.radius);
     return Math.min(1, Math.max(0.1, room / 2 / radius));
   };

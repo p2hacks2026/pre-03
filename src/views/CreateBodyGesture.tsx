@@ -2,10 +2,12 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import {
+  CLASP_HAND_THICKNESS_METERS,
   CREATE_HOLD_SECONDS,
   CREATE_MIN_SPREAD_METERS,
   EARTH_MASS,
   fromMeters,
+  HAND_BODY_GAP_METERS,
   HAND_LOST_GRACE_SECONDS,
   MAX_PLANETS,
   PALMS_FACING,
@@ -44,8 +46,6 @@ type Props = {
 /** releasing：置いたあと、つまんだ指を離すのを待っている（離すまでに新しくつかんでしまわないように） */
 type Phase = 'idle' | 'charging' | 'growing' | 'releasing';
 
-/** 出てくる天体の半径（m）＝ 両手の間の距離 × この割合 */
-const RADIUS_PER_SPREAD = 0.25;
 const MIN_RADIUS_METERS = 0.015;
 const MAX_RADIUS_METERS = 0.1;
 
@@ -139,7 +139,9 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate,
         }
       } else {
         lostSeconds.current = 0;
-        radiusMeters.current = clamp(spread * RADIUS_PER_SPREAD, MIN_RADIUS_METERS, MAX_RADIUS_METERS);
+        // 両手の間（手の厚みを除く）に収まり、両側の手とは HAND_BODY_GAP_METERS ずつ空く大きさ
+        const room = (spread - CLASP_HAND_THICKNESS_METERS) / 2 - HAND_BODY_GAP_METERS;
+        radiusMeters.current = clamp(room, MIN_RADIUS_METERS, MAX_RADIUS_METERS);
         if (pinchStarted && spread > CREATE_MIN_SPREAD_METERS) {
           message.current = { text: place(), seconds: MESSAGE_SECONDS };
           reset();
