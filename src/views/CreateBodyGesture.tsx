@@ -30,6 +30,8 @@ import { placeOnOrbit } from './placeOnOrbit';
 
 type Props = {
   universe: Universe;
+  /** false の間は作り始めない（作りかけの天体があるとき・ダイアログを出している間など。両手で握って置く操作 PlaceDraftGesture とぶつからないように） */
+  enabled?: boolean;
   hands: Hands;
   simRef: RefObject<SimulationState>;
   /** 手の操作の持ち主。作っている間は 'create' にして、ほかの手の操作（パー・グー、つまんで動かす、枠）を止める */
@@ -39,8 +41,6 @@ type Props = {
    * from：できた場所（両手の間）。view：編集しやすい場所（目の前の少し先）
    */
   onCreate: (body: CelestialBody, from: Vec3, view: Vec3) => void;
-  /** false の間は作り始めない（編集中。両手で握って置く操作 PlaceDraftGesture とぶつからないように） */
-  enabled: boolean;
 };
 
 /** releasing：置いたあと、つまんだ指を離すのを待っている（離すまでに新しくつかんでしまわないように） */
@@ -59,7 +59,7 @@ const VIEW_AHEAD = 0.55;
 const VIEW_BELOW = 0.12;
 const VIEW_RIGHT = 0.15;
 
-export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate, enabled }: Props) {
+export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled = true, onCreate }: Props) {
   const anchor = useRef<THREE.Group>(null);
   const camera = useThree((s) => s.camera);
   const ring = useMemo(() => createProgressRing(), []);
@@ -98,6 +98,17 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, onCreate,
     const pinching = left.pinching || right.pinching;
     const pinchStarted = pinching && !wasPinching.current;
     wasPinching.current = pinching;
+
+    // 止めている間は何もしない（置いたあと指を離すのを待っている releasing は、下で続ける）
+    if (!enabled && phase.current !== 'releasing') {
+      reset();
+      if (handLock.current === 'create') handLock.current = null;
+      message.current = null;
+      ring.mesh.visible = false;
+      if (sphere.current) sphere.current.visible = false;
+      label.mesh.visible = false;
+      return;
+    }
 
     // 両手の真ん中（宇宙の置き場所の中の位置、m）
     if (a && b && anchor.current) {

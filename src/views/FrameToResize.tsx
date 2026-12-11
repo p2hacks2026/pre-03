@@ -28,6 +28,7 @@ type Props = {
   simRef: RefObject<SimulationState>;
   handLock: RefObject<HandLockOwner | null>;
   editing: boolean;
+  enabled?: boolean;
   /** 下書きの天体の id と浮かべている場所（宇宙の置き場所の中の位置、m）。ないときは null */
   draft: { id: string; position: Vec3 } | null;
   /** パネルで選んでいる天体。この天体の大きさを変える */
@@ -42,7 +43,7 @@ type Phase = 'idle' | 'forming' | 'resizing' | 'released';
 const APPLY_INTERVAL = 0.1;
 const LABEL_INTERVAL = 0.1;
 
-export function FrameToResize({ universe, hands, simRef, handLock, editing, draft, selectedId, onBodiesChange }: Props) {
+export function FrameToResize({ universe, hands, simRef, handLock, editing, enabled = true, draft, selectedId, onBodiesChange }: Props) {
   const anchor = useRef<THREE.Group>(null);
   const ring = useRef<THREE.Mesh>(null);
   const label = useMemo(() => {
@@ -81,6 +82,19 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, draf
   };
 
   useFrame((_, delta) => {
+    // ダイアログを出している間など、手の操作を止めているとき（#98）：途中なら今の大きさのまま終え、手を放す
+    if (!enabled) {
+      if (phase.current !== 'idle') {
+        release();
+        phase.current = 'idle';
+        side.current = null;
+        formingSeconds.current = 0;
+      }
+      if (handLock.current === 'resize') handLock.current = null;
+      if (ring.current) ring.current.visible = false;
+      label.mesh.visible = false;
+      return;
+    }
     if (!editing && phase.current === 'resizing') {
       // 大きさを変えている途中で編集が終わった（再生を始めた）：今の大きさのまま終える。
       // 再生が始まったあとに大きさを書き換えると、動き出した宇宙が並べ直されてしまうので、ここでは何も書き換えない。

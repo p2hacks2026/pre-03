@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import * as THREE from 'three';
 import type { Handedness, Hands } from '../../input/hands';
 import { reportFingerPush } from '../PushStopHand';
+import { readableTextColor, usePanelAppearance } from './PanelAppearance';
 
 // 3Dパネルの部品（ボタンと文字）。AR・VR の中では HTML が見えないので、文字をキャンバスに描いて板に貼る。
 // ボタンは @react-three/xr の指（人差し指で押す）・手の光線（つまむ）・PC のマウスのどれでも押せる（onClick）。
@@ -38,6 +39,8 @@ type TextStyle = {
   fontSize: number;
   align: 'left' | 'center';
   wrap?: boolean;
+  cutCorners?: boolean;
+  selected?: boolean;
 };
 
 /** キャンバスの横幅に収まるように文字を折り返す */
@@ -71,7 +74,33 @@ function useTextTexture(lines: string[], width: number, height: number, style: T
     canvas.height = Math.round(height * PIXELS_PER_METER);
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = style.background;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (style.cutCorners) {
+      const w = canvas.width;
+      const h = canvas.height;
+      const cut = Math.round(Math.min(w, h) * 0.16);
+      ctx.beginPath();
+      ctx.moveTo(cut, 0);
+      ctx.lineTo(w - cut, 0);
+      ctx.lineTo(w, cut);
+      ctx.lineTo(w, h - cut);
+      ctx.lineTo(w - cut, h);
+      ctx.lineTo(cut, h);
+      ctx.lineTo(0, h - cut);
+      ctx.lineTo(0, cut);
+      ctx.closePath();
+      ctx.fill();
+      if (style.selected) {
+        ctx.save();
+        ctx.clip();
+        ctx.lineWidth = 20;
+        ctx.strokeStyle = '#101b2d';
+        ctx.stroke();
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = style.color;
     const fontPx = style.fontSize * PIXELS_PER_METER;
     ctx.font = `${fontPx}px sans-serif`;
@@ -87,7 +116,7 @@ function useTextTexture(lines: string[], width: number, height: number, style: T
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, width, height, style.background, style.color, style.fontSize, style.align, style.wrap]);
+  }, [key, width, height, style.background, style.color, style.fontSize, style.align, style.wrap, style.cutCorners, style.selected]);
   useEffect(() => () => texture.dispose(), [texture]);
   return texture;
 }
@@ -114,8 +143,8 @@ export function PanelButton({
   height = 0.04,
   label,
   fontSize = height * 0.5,
-  color = '#2b3550',
-  textColor = '#ffffff',
+  color = '#86caff',
+  textColor,
   active = false,
   disabled = false,
   onPress,
@@ -137,12 +166,16 @@ export function PanelButton({
   // 押した時刻。出た時刻から数えるので、出たばかりのボタンは PRESS_COOLDOWN_MS のあいだ押せない
   // （押して画面が切り替わったとき、同じ場所に出た別のボタンまで続けて押されないように）
   const lastPressAt = useRef(performance.now());
-  const background = disabled ? '#1c2233' : hover ? lighten(color) : color;
+  const [pressed, setPressed] = useState(false);
+  const { light } = usePanelAppearance();
+  const background = disabled ? (light ? '#829ab1' : '#334b61') : pressed ? '#167aa9' : hover ? lighten(color) : color;
   const texture = useTextTexture([label], width, height, {
     background,
-    color: disabled ? '#667' : textColor,
+    color: textColor ?? readableTextColor(background),
     fontSize,
     align: 'center',
+    cutCorners: true,
+    selected: active,
   });
 
   /** 押す。待ち時間の中などで受け付けなかったら false */
@@ -207,20 +240,16 @@ export function PanelButton({
 
   return (
     <group position={[position[0], position[1], 0.004]}>
-      {active && (
-        <mesh position={[0, 0, -0.001]}>
-          <planeGeometry args={[width + 0.008, height + 0.008]} />
-          <meshBasicMaterial color="#ffe14d" />
-        </mesh>
-      )}
       <mesh
         ref={plane}
         onClick={press}
         onPointerEnter={() => setHover(true)}
-        onPointerLeave={() => setHover(false)}
+        onPointerDown={() => { if (!disabled) setPressed(true); }}
+        onPointerUp={() => setPressed(false)}
+        onPointerLeave={() => { setHover(false); setPressed(false); }}
       >
         <planeGeometry args={[width, height]} />
-        <meshBasicMaterial map={texture} />
+        <meshBasicMaterial map={texture} transparent alphaTest={0.01} />
       </mesh>
     </group>
   );
@@ -239,7 +268,8 @@ type TextProps = {
 
 /** 文字だけの板 */
 export function PanelText({ position, width, height, lines, fontSize = 0.016, align = 'left', background = '#00000000', wrap = false }: TextProps) {
-  const texture = useTextTexture(lines, width, height, { background, color: '#ffffff', fontSize, align, wrap });
+  const { text } = usePanelAppearance();
+  const texture = useTextTexture(lines, width, height, { background, color: background === '#00000000' ? text : readableTextColor(background), fontSize, align, wrap });
   return (
     <mesh position={[position[0], position[1], 0.003]}>
       <planeGeometry args={[width, height]} />

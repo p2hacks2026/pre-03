@@ -152,6 +152,34 @@ p {
   position: relative;
 }
 
+.offscreen-alert {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border: 1px solid #ffce66;
+  border-radius: 50%;
+  background: #172540;
+  color: #ffce66;
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.offscreen-alert[hidden] {
+  display: none;
+}
+
+.offscreen-alert-arrow {
+  display: inline-block;
+  transform: rotate(var(--alert-angle, 0rad));
+}
+
 .mode-switch {
   display: flex;
   gap: 0.5rem;
