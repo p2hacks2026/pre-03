@@ -682,21 +682,23 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setBrowserName(null);
   }
 
-  function confirmBrowserName(name: string) {
+  function confirmBrowserName(name: string, save = false) {
     if (!browserName || browserNameSaving) return;
+    const submit = save ? browserName.onConfirmAndSave : browserName.onConfirm;
+    if (!submit) return;
     const finish = (error: string | void) => {
       setBrowserNameSaving(false);
       setBrowserNameError(error ?? '');
       if (!error) {
         if (browserName.saveAfterNaming) {
           setBrowserSave(() => browserName.saveAfterNaming);
-          setBrowserSaveStatus('ready');
+          setBrowserSaveStatus(save ? 'saved' : 'ready');
           setBrowserSaveError('');
         }
         setBrowserName(null);
       }
     };
-    const result = browserName.onConfirm(name);
+    const result = submit(name);
     if (result instanceof Promise) {
       setBrowserNameError('');
       setBrowserNameSaving(true);
@@ -1081,6 +1083,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
         {browserNameError && <p role="alert">{browserNameError}</p>}
         <GalaxyNameForm initialName={browserName.initialName} action="決定" busy={browserNameSaving}
           onConfirm={confirmBrowserName}
+          onConfirmAndSave={browserName.onConfirmAndSave ? (name) => confirmBrowserName(name, true) : undefined}
           onCancel={cancelBrowserName} />
       </PcDialog>}
     </main>
