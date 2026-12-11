@@ -1,3 +1,4 @@
+import { BODY_MODELS, type BodyModelId } from './bodyModels';
 import { EARTH_MASS } from './config';
 import { addBody } from './core/bodyEdits';
 import { sampleUniverse } from './sample';
@@ -10,20 +11,45 @@ export type BodyPreset = {
 
 const [sun, earth, mars, jupiter] = sampleUniverse.bodies;
 
-export const bodyPresets: readonly BodyPreset[] = [
-  { body: sun, feature: '太陽系の中心にある恒星。自ら光を放ちます。' },
+function modelPreset(
+  model: BodyModelId,
+  settings: Pick<CelestialBody, 'color' | 'radius' | 'mass' | 'pattern'>,
+  feature: string,
+): BodyPreset {
+  const { name, kind } = BODY_MODELS[model];
+  return { body: { ...settings, id: model, model, name, kind, distance: 1, speedRatio: 1 }, feature };
+}
+
+const earthToJupiter = [
   { body: earth, feature: '表面の多くが海に覆われた青い岩石惑星です。' },
   { body: mars, feature: '表面の酸化鉄で赤く見える岩石惑星です。' },
   { body: jupiter, feature: '太陽系で最も大きな惑星。雲の縞模様が特徴です。' },
+];
+const saturn = modelPreset('saturn', { color: '#e6c88a', radius: 0.09, mass: 95.2 * EARTH_MASS, pattern: 'stripe' }, '氷や岩の粒からなる大きな環を持つガス惑星です。');
+const neptune = modelPreset('neptune', { color: '#3b66e2', radius: 0.06, mass: 17.1 * EARTH_MASS, pattern: 'spot' }, '太陽系のいちばん外側を回る氷惑星です。');
+
+export const bodyPresets: readonly BodyPreset[] = [
+  { body: sun, feature: '太陽系の中心にある恒星。自ら光を放ちます。' },
+  ...earthToJupiter,
+  saturn,
+  neptune,
+  modelPreset('antares', { color: '#ff6b6b', radius: 0.22, mass: 10, pattern: 'none' }, 'さそり座で赤く輝く赤色超巨星です。'),
+  modelPreset('rigel', { color: '#a8c9ff', radius: 0.2, mass: 10, pattern: 'none' }, 'オリオン座で青白く輝く超巨星です。'),
+  modelPreset('polaris', { color: '#fff2cf', radius: 0.17, mass: 5, pattern: 'none' }, '北の空の目印になる恒星です。'),
+  // 準惑星の質量は編集範囲の下限に合わせる。
+  modelPreset('pluto', { color: '#c5a78b', radius: 0.03, mass: 0.1 * EARTH_MASS, pattern: 'none' }, '表面にハート形の明るい地形がある準惑星です。'),
+  modelPreset('eris', { color: '#c7c6bf', radius: 0.03, mass: 0.1 * EARTH_MASS, pattern: 'none' }, '太陽から遠く離れた軌道を回る準惑星です。'),
+  modelPreset('haumea', { color: '#bfc4cc', radius: 0.03, mass: 0.1 * EARTH_MASS, pattern: 'none' }, '自転が速く、細長い形をした準惑星です。'),
+  modelPreset('makemake', { color: '#c59a80', radius: 0.03, mass: 0.1 * EARTH_MASS, pattern: 'none' }, '海王星の外側を回る赤みがかった準惑星です。'),
 ];
 
 export const planetPresets: readonly BodyPreset[] = [
   { body: { ...earth, id: 'mercury', name: '水星', color: '#a29c91', radius: 0.024, mass: 0.1 * EARTH_MASS }, feature: '太陽に最も近い惑星です。' },
   { body: { ...earth, id: 'venus', name: '金星', color: '#e5bd77', radius: 0.047, mass: 0.815 * EARTH_MASS }, feature: '厚い雲に覆われています。' },
-  ...bodyPresets.filter(({ body }) => body.kind === 'planet'),
-  { body: { ...jupiter, id: 'saturn', name: '土星', color: '#eed39a', radius: 0.085, mass: 95.2 * EARTH_MASS }, feature: '大きな環を持つ惑星です。' },
+  ...earthToJupiter,
+  saturn,
   { body: { ...earth, id: 'uranus', name: '天王星', color: '#8ed5d9', radius: 0.07, mass: 14.5 * EARTH_MASS }, feature: '自転軸が大きく傾いています。' },
-  { body: { ...earth, id: 'neptune', name: '海王星', color: '#5276ce', radius: 0.067, mass: 17.1 * EARTH_MASS }, feature: '太陽系の最も外側を回る惑星です。' },
+  neptune,
 ];
 
 export function createPresetBody(preset: BodyPreset): CelestialBody {

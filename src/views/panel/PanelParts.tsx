@@ -1,5 +1,5 @@
 import type { ThreeEvent } from '@react-three/fiber';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { readableTextColor, usePanelAppearance } from './PanelAppearance';
 
@@ -11,7 +11,6 @@ const PIXELS_PER_METER = 2400;
 
 /** 同じ押し方で2回押されないように（指で押すと光線のクリックも重なることがあるため）、この秒数は次を受け付けない */
 const PRESS_COOLDOWN_MS = 300;
-let lastPressAt = 0;
 
 type TextStyle = {
   background: string;
@@ -104,6 +103,7 @@ type ButtonProps = {
   width: number;
   height?: number;
   label: string;
+  fontSize?: number;
   /** ボタンの色。色を選ぶボタンは、その色にする */
   color?: string;
   textColor?: string;
@@ -119,6 +119,7 @@ export function PanelButton({
   width,
   height = 0.04,
   label,
+  fontSize = height * 0.5,
   color = '#86caff',
   textColor,
   active = false,
@@ -126,13 +127,14 @@ export function PanelButton({
   onPress,
 }: ButtonProps) {
   const [hover, setHover] = useState(false);
+  const lastPressAt = useRef(-Infinity);
   const [pressed, setPressed] = useState(false);
   const { light } = usePanelAppearance();
   const background = disabled ? (light ? '#829ab1' : '#334b61') : pressed ? '#167aa9' : hover ? lighten(color) : color;
   const texture = useTextTexture([label], width, height, {
     background,
     color: textColor ?? readableTextColor(background),
-    fontSize: height * 0.5,
+    fontSize,
     align: 'center',
     cutCorners: true,
     selected: active,
@@ -142,8 +144,8 @@ export function PanelButton({
     e.stopPropagation();
     if (disabled) return;
     const now = performance.now();
-    if (now - lastPressAt < PRESS_COOLDOWN_MS) return;
-    lastPressAt = now;
+    if (now - lastPressAt.current < PRESS_COOLDOWN_MS) return;
+    lastPressAt.current = now;
     onPress();
   };
 

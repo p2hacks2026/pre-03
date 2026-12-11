@@ -1,3 +1,4 @@
+import { BODY_MODELS, isBodyModelId } from './bodyModels';
 import { MAX_PLANETS, MAX_STARS } from './config';
 import type { CelestialBody, Universe } from './types';
 
@@ -12,6 +13,7 @@ function isBody(value: unknown): value is CelestialBody {
   return typeof body.id === 'string' && Boolean(body.id) &&
     typeof body.name === 'string' && Boolean(body.name.trim()) &&
     (body.kind === 'star' || body.kind === 'planet') &&
+    (body.model === undefined || (isBodyModelId(body.model) && BODY_MODELS[body.model].kind === body.kind)) &&
     (body.pattern === 'none' || body.pattern === 'stripe' || body.pattern === 'spot') &&
     typeof body.color === 'string' && /^#[\da-f]{6}$/i.test(body.color) &&
     [body.radius, body.mass, body.distance, body.speedRatio].every(Number.isFinite) &&
@@ -51,7 +53,13 @@ function read(): SavedUniverse[] {
 
 function write(universes: SavedUniverse[]) {
   if (!universes.every(isUniverse)) throw new Error('宇宙の設定を確認してください。');
-  localStorage.setItem(storageKey, JSON.stringify({ version: 1, universes }));
+  const snapshots = universes.map(({ id, name, createdAt, updatedAt, bodies }) => ({
+    id, name, createdAt, updatedAt,
+    bodies: bodies.map(({ id, kind, model, name, color, radius, mass, pattern, distance, speedRatio }) => ({
+      id, kind, model, name, color, radius, mass, pattern, distance, speedRatio,
+    })),
+  }));
+  localStorage.setItem(storageKey, JSON.stringify({ version: 1, universes: snapshots }));
 }
 
 function change(id: string, update: (record: SavedUniverse) => SavedUniverse | null) {
@@ -81,7 +89,9 @@ export const universeRepository = {
     return record;
   },
   update(id: string, settings: UniverseSettings) {
-    change(id, (record) => ({ ...record, ...settings, updatedAt: new Date().toISOString() }));
+    const updated = change(id, (record) => ({ ...record, ...settings, updatedAt: new Date().toISOString() }));
+    if (!updated) throw new Error('宇宙を更新できませんでした。');
+    return updated;
   },
   rename(id: string, name: string) {
     return change(id, (record) => ({ ...record, name, updatedAt: new Date().toISOString() }));

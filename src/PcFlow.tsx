@@ -7,10 +7,10 @@ import type { PcStage } from './PcSessionControls';
 import { createPresetBody, type BodyPreset } from './presets';
 import { sampleUniverse } from './sample';
 import type { Universe } from './types';
+import { rememberUsageNoticeConfirmation, UsageHelp, UsageNotice, wasUsageNoticeConfirmed } from './UsageNotice';
 import { BigBang } from './UniverseStart';
 import { createDraftUniverse, type SavedUniverse, universeRepository } from './universeRepository';
-
-const safetyKey = 'my-universe:safety-confirmed';
+import type { ViewMode } from './views/viewMode';
 
 type Screen =
   | { stage: 'title' | 'safety' | 'ready' | 'mode' | 'bang' | 'primary' | 'library' }
@@ -21,15 +21,6 @@ const titles = {
   safety: '利用上の注意', ready: '準備', mode: 'My宇宙', primary: '主星を選ぶ', library: '保存した宇宙',
 };
 
-const instructions = [
-  '周りに人や家具がないことを確認し、足元に気をつけてください。',
-  '気分が悪くなったときは、すぐに体験を中断して休んでください。',
-];
-
-function wasSafetyConfirmed() {
-  try { return localStorage.getItem(safetyKey) === 'yes'; } catch { return false; }
-}
-
 function preview(universe: Pick<Universe, 'bodies'>) {
   return <div className="pc-universe-preview" aria-hidden="true">
     {[...universe.bodies].sort((a, b) => a.distance - b.distance).slice(0, 6).map((body, index) => (
@@ -38,13 +29,14 @@ function preview(universe: Pick<Universe, 'bodies'>) {
   </div>;
 }
 
-export function PcFlow({ immersive = false }: { immersive?: boolean }) {
+export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: boolean; browserMode?: Exclude<ViewMode, 'xr'> }) {
   const [screen, setScreen] = useState<Screen>({ stage: 'title' });
-  const [confirmed, setConfirmed] = useState(wasSafetyConfirmed);
+  const [confirmed, setConfirmed] = useState(wasUsageNoticeConfirmed);
   const [records, setRecords] = useState<SavedUniverse[]>([]);
   const [libraryError, setLibraryError] = useState('');
   const [dialogError, setDialogError] = useState('');
   const [dialog, setDialog] = useState<'help' | 'rename' | 'delete' | null>(null);
+  const [draftUniverse, setDraftUniverse] = useState<Universe>();
   const [xrUniverse] = useState(() => createDraftUniverse());
   const finishBigBang = useCallback(() => setScreen((current) => current.stage === 'bang' ? { stage: 'primary' } : current), []);
 
@@ -72,13 +64,19 @@ export function PcFlow({ immersive = false }: { immersive?: boolean }) {
   }
 
   function confirmSafety() {
-    try { localStorage.setItem(safetyKey, 'yes'); } catch { /* 現在のセッションで確認済みにする。 */ }
+    rememberUsageNoticeConfirmation();
     setConfirmed(true);
     setScreen({ stage: 'ready' });
   }
 
+  function beginCreate() {
+    setDraftUniverse(createDraftUniverse());
+    setScreen({ stage: 'bang' });
+  }
+
   function pickPrimary(preset: BodyPreset) {
-    const universe = createDraftUniverse([{ ...createPresetBody(preset), distance: 0 }]);
+    if (!draftUniverse) return;
+    const universe = { ...draftUniverse, bodies: [{ ...createPresetBody(preset), distance: 0 }] };
     setScreen({ stage: 'workspace', universe, startAt: 'place' });
   }
 
@@ -109,7 +107,7 @@ export function PcFlow({ immersive = false }: { immersive?: boolean }) {
   if (screen.stage === 'ready' && immersive) return <App initialUniverse={xrUniverse} xrWorkflow onPcHome={() => setScreen({ stage: 'mode' })} />;
   if (screen.stage === 'workspace') {
     const { recordId, startAt, universe } = screen;
-    return <App initialUniverse={universe} pcSession={{ startAt, savedId: recordId === sampleUniverse.id ? undefined : recordId,
+    return <App initialUniverse={universe} browserMode={browserMode} pcSession={{ startAt, savedId: recordId === sampleUniverse.id ? undefined : recordId,
       onBack: (stage) => recordId ? goLibrary(recordId) : setScreen({ stage: stage === 'place' ? 'primary' : 'mode' }),
       onHome: () => setScreen({ stage: 'title' }), onMode: () => setScreen({ stage: 'mode' }), onLibrary: () => goLibrary() }} />;
   }
@@ -139,17 +137,21 @@ export function PcFlow({ immersive = false }: { immersive?: boolean }) {
       </header>
 
       {screen.stage === 'safety' && <section className="pc-flow-panel">
-        <ul>{instructions.map((item) => <li key={item}>{item}</li>)}</ul>
-        <button type="button" className="primary" onClick={confirmSafety}>確認しました</button>
+        <UsageNotice />
+        <button type="button" className="primary usage-notice-confirm" onClick={confirmSafety}>確認しました</button>
       </section>}
 
       {screen.stage === 'ready' && <section className="pc-flow-panel">
-        <h2>PCで操作する</h2><p>クリックで配置し、ドラッグで見回します。スクロールで拡大・縮小できます。</p>
+        {browserMode === 'pseudo-ar' ? <>
+          <h2>スマホで操作する</h2><p>画面中央の照準で恒星を配置します。スマホの向きを変えて見回せます。</p>
+        </> : <>
+          <h2>PCで操作する</h2><p>クリックで配置し、ドラッグで見回します。スクロールで拡大・縮小できます。</p>
+        </>}
         <button type="button" className="primary" onClick={() => setScreen({ stage: 'mode' })}>はじめる</button>
       </section>}
 
       {screen.stage === 'mode' && <div className="pc-flow-actions">
-        <button type="button" className="primary" onClick={() => setScreen({ stage: 'bang' })}>つくる</button>
+        <button type="button" className="primary" onClick={beginCreate}>つくる</button>
         <button type="button" onClick={() => goLibrary()}>みる</button>
       </div>}
 
@@ -161,7 +163,7 @@ export function PcFlow({ immersive = false }: { immersive?: boolean }) {
             <button type="button" key={record.id} onClick={() => setScreen({ stage: 'detail', record })}>
               {preview(record)}<strong>{record.name}</strong><span>天体 {record.bodies.length} 個</span>
             </button>
-          ))}</div> : <><p>保存した宇宙はまだありません。</p><button type="button" className="primary" onClick={() => setScreen({ stage: 'bang' })}>つくる</button></>}
+          ))}</div> : <><p>保存した宇宙はまだありません。</p><button type="button" className="primary" onClick={beginCreate}>つくる</button></>}
         <button type="button" onClick={() => setScreen({ stage: 'detail', record: sampleUniverse })}>太陽系の見本</button>
       </section>}
 
@@ -178,12 +180,10 @@ export function PcFlow({ immersive = false }: { immersive?: boolean }) {
         </div>
       </section>}
 
-      {dialog === 'help' && <PcDialog title="操作説明" onClose={() => show(null)}>
+      {dialog === 'help' && <UsageHelp onClose={() => show(null)}>
         {screen.stage === 'library' || screen.stage === 'detail' ? <p>保存した宇宙は、詳細から再生・編集できます。</p> :
           <p>「つくる」で新しい宇宙を作り、「みる」で保存した宇宙を開きます。</p>}
-        {instructions.map((item) => <p key={item}>{item}</p>)}
-        <button type="button" onClick={() => show(null)}>閉じる</button>
-      </PcDialog>}
+      </UsageHelp>}
       {screen.stage === 'detail' && dialog === 'rename' && <PcDialog title="宇宙の名前を変更" onClose={() => show(null)}>
         {dialogError && <p role="alert">{dialogError}</p>}
         <GalaxyNameForm initialName={screen.record.name} action="変更" onConfirm={rename} onCancel={() => show(null)} />
