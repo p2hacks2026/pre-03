@@ -117,8 +117,8 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
   }
 
   if (screen.stage === 'title') return (
-    <main className="universe-start"><div className="pc-flow-title"><h1>My宇宙</h1>
-      <button type="button" className="primary" onClick={() => setScreen({ stage: confirmed ? 'ready' : 'safety' })}>START</button></div>
+    <main className="universe-start">
+      <button type="button" className="pc-start-button" onClick={() => setScreen({ stage: confirmed ? 'ready' : 'safety' })}>Tap to start</button>
     </main>
   );
 
