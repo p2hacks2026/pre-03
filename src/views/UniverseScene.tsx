@@ -1,4 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber';
+import { isXRInputSourceState } from '@react-three/xr';
 import { useRef, type RefObject } from 'react';
 import type { Group } from 'three';
 import type { BodyModelId } from '../bodyModels';
@@ -51,6 +52,13 @@ export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEven
           ref={(group) => void (bodyGroups.current[body.id] = group)}
           onModelError={onModelError}
           onClick={onSelectBody && ((event) => {
+            // XRのつまみとコントローラーは同じclickを発生させる。手の選択はPokeToSelectに任せる。
+            const source = 'pointerState' in event ? event.pointerState : undefined;
+            const native = event.nativeEvent;
+            const canSelect = isXRInputSourceState(source)
+              ? source.type === 'controller'
+              : native instanceof MouseEvent && (!('pointerType' in native) || native.pointerType === 'mouse');
+            if (!canSelect) return;
             const group = bodyGroups.current[body.id];
             if (!group?.parent || !group.visible || event.delta > 4) return;
             event.stopPropagation();
