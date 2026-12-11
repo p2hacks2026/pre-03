@@ -53,7 +53,7 @@ type Props = BodyEditPlacement & {
   onModelError: (model: BodyModelId) => void;
   groupRef?: RefObject<THREE.Group | null>;
   besideEditor?: RefObject<THREE.Group | null>;
-  displayedPosition?: RefObject<Vec3>;
+  displayedPositionRef?: RefObject<Vec3>;
   visible?: boolean;
   /** 見せる大きさの倍率（両手で握るとき、手の幅に合わせて小さくする。PlaceDraftGesture が書く）。ないときは 1 */
   scaleRef?: RefObject<number>;
@@ -61,7 +61,7 @@ type Props = BodyEditPlacement & {
   hands?: Hands;
 };
 
-export function DraftBody({ body, from, position, onModelError, groupRef, besideEditor, displayedPosition, visible = true, scaleRef, hands }: Props) {
+export function DraftBody({ body, from, position, onModelError, groupRef, besideEditor, displayedPositionRef, visible = true, scaleRef, hands }: Props) {
   const localGroup = useRef<THREE.Group>(null);
   const mover = groupRef ?? localGroup;
   const spin = useRef<THREE.Group>(null);
@@ -84,7 +84,7 @@ export function DraftBody({ body, from, position, onModelError, groupRef, beside
       group.parent.worldToLocal(end.current);
     }
     group.position.lerpVectors(start.current, end.current, eased);
-    if (displayedPosition) group.position.toArray(displayedPosition.current);
+    if (displayedPositionRef) group.position.toArray(displayedPositionRef.current);
     spin.current?.scale.setScalar(scaleRef?.current ?? 1);
   });
 

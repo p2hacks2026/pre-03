@@ -297,14 +297,13 @@ type TextProps = {
   fontSize?: number;
   align?: 'left' | 'center';
   background?: string;
-  textColor?: string;
   wrap?: boolean;
 };
 
 /** 文字だけの板 */
-export function PanelText({ position, width, height, lines, fontSize = 0.016, align = 'left', background = '#00000000', textColor, wrap = false }: TextProps) {
+export function PanelText({ position, width, height, lines, fontSize = 0.016, align = 'left', background = '#00000000', wrap = false }: TextProps) {
   const { text } = usePanelAppearance();
-  const texture = useTextTexture(lines, width, height, { background, color: textColor ?? (background === '#00000000' ? text : readableTextColor(background)), fontSize, align, wrap });
+  const texture = useTextTexture(lines, width, height, { background, color: background === '#00000000' ? text : readableTextColor(background), fontSize, align, wrap });
   return (
     <mesh position={[position[0], position[1], 0.003]}>
       <planeGeometry args={[width, height]} />
