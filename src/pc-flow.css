@@ -131,12 +131,6 @@
   font: inherit;
 }
 
-.pc-bang-skip {
-  position: absolute;
-  right: 1rem;
-  bottom: 1rem;
-}
-
 .pc-library-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));

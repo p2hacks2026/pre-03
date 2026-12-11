@@ -65,6 +65,7 @@ export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies,
 }
 
 export function XrBangLight() {
+  const anchor = usePanelPlacement();
   const light = useRef<Mesh>(null);
   const material = useRef<MeshBasicMaterial>(null);
   const elapsed = useRef(0);
@@ -74,8 +75,10 @@ export function XrBangLight() {
     light.current?.scale.setScalar(0.015 + 0.19 * progress);
     if (material.current) material.current.opacity = 0.5 * (1 - progress);
   });
-  return <mesh ref={light} position={[0, 0, 0.04]}>
-    <sphereGeometry args={[1, 24, 16]} />
-    <meshBasicMaterial ref={material} color="#97b5ff" transparent depthWrite={false} />
-  </mesh>;
+  return <group ref={anchor} name="xr-big-bang">
+    <mesh ref={light} scale={0.015} position={[0, 0, 0.04]}>
+      <sphereGeometry args={[1, 24, 16]} />
+      <meshBasicMaterial ref={material} color="#97b5ff" transparent depthWrite={false} />
+    </mesh>
+  </group>;
 }

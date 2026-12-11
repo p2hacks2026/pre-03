@@ -577,8 +577,14 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const showWorkspace = !inXrFlow || xrWorkspaceOpen;
   const xrGesturesEnabled = !xrEditorRequest &&
     !(inXrFlow && xrDialogOpen) && !browserName && !helpOpen && !xrBusy;
+  const besideDraft = xrGesturesEnabled && activeDraft && !draftInHand && !xrEditorPalm
+    ? { group: draftGroup, radius: activeDraft.body.radius } : undefined;
+  const editorPanelOpen = editing && xrGesturesEnabled && Boolean(xrEditorPalm || besideDraft);
   const editPlaybackActive = mode === 'xr' && editing && editPlayback !== 'ready';
-  const editPlaybackPlaying = editPlaybackActive && editPlayback === 'playing';
+  const editPlaybackPlaying = editPlaybackActive && editPlayback === 'playing' && !editorPanelOpen;
+  useEffect(() => {
+    if (editorPanelOpen) setEditPlayback((current) => current === 'playing' ? 'paused' : current);
+  }, [editorPanelOpen]);
   const sceneSimRef = editPlaybackActive ? editPlaybackSim : simRef;
   const canEditWithHands = xrGesturesEnabled && !editPlaybackPlaying;
   const hasHints = hints.length > 0;
@@ -864,7 +870,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                 <>
                   <HandControls hands={hands} playing={editing ? editPlaybackPlaying : playing} preview={editing}
                     onPlayingChange={changePlayingByHand} handLock={handLock}
-                    enabled={xrGesturesEnabled} />
+                    enabled={xrGesturesEnabled && !editorPanelOpen} />
                   <PalmToEdit hands={hands} handLock={handLock} enabled={xrGesturesEnabled && !xrEditorPalm}
                     onOpen={openEditingAt}
                     onIdle={() => { recordedGesture.current = null; }} />
@@ -890,8 +896,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     simRef={simRef}
                     editing={editing}
                     palm={xrGesturesEnabled ? xrEditorPalm : null}
-                    besideDraft={xrGesturesEnabled && activeDraft && !draftInHand && !xrEditorPalm
-                      ? { group: draftGroup, radius: activeDraft.body.radius } : undefined}
+                    besideDraft={besideDraft}
                     showPlayback={!inXrFlow}
                     selectedId={editing ? foreground?.body.id ?? null : selectedId}
                     onSelect={setSelectedId}

@@ -108,7 +108,7 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
     finally { setUpdatingRecord(false); }
   }
 
-  if (screen.stage === 'bang') return <BigBang onComplete={finishBigBang} onSkip={finishBigBang} />;
+  if (screen.stage === 'bang') return <BigBang onComplete={finishBigBang} />;
   if (screen.stage === 'ready' && immersive) return <App initialUniverse={xrUniverse} xrWorkflow onPcHome={() => setScreen({ stage: 'mode' })} />;
   if (screen.stage === 'workspace') {
     const { recordId, startAt, universe } = screen;

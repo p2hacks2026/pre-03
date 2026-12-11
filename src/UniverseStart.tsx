@@ -1,7 +1,7 @@
 import { type CSSProperties, useEffect } from 'react';
 import { BIG_BANG_DURATION_MS } from './config';
 
-export function BigBang({ onComplete, onSkip }: { onComplete: () => void; onSkip?: () => void }) {
+export function BigBang({ onComplete }: { onComplete: () => void }) {
   useEffect(() => {
     const timeout = window.setTimeout(onComplete, BIG_BANG_DURATION_MS);
     return () => window.clearTimeout(timeout);
@@ -25,7 +25,6 @@ export function BigBang({ onComplete, onSkip }: { onComplete: () => void; onSkip
         ))}
       </div>
       <p role="status">宇宙が広がっています</p>
-      {onSkip && <button type="button" className="pc-bang-skip" onClick={onSkip}>スキップ</button>}
     </main>
   );
 }
