@@ -6,6 +6,7 @@ import { BODY_COLORS, BODY_LIMIT, canAddBody, PATTERN_LABEL, addBody, removeBody
 import { calcOrbitalPeriod } from '../../physics/orbit';
 import type { SimulationState } from '../../physics/simulation';
 import type { BodyPattern, CelestialBody, Universe, Vec3 } from '../../types';
+import { SelectedPreview } from '../SelectedPreview';
 import { PanelButton, PanelText } from './PanelParts';
 
 // No.51（#56）Quest の中で天体を作る・編集する3Dパネル。Quest のモード（xr）のときだけ、宇宙の左に置く。
@@ -171,6 +172,8 @@ export function XrEditPanel({
         ) : (
           <>
             <Background height={0.5} centerY={-0.02} />
+            {/* 選んでいる天体の見本を、下書きと同じ場所（パネルの右隣）に浮かべる。下書きがあるときは、下書きそのものがそこにあるので出さない */}
+            {selected && !draft && <SelectedPreview key={selected.id} body={selected} position={[PANEL_BESIDE_DRAFT, -0.02, 0]} />}
             <PanelText position={[-0.03, 0.2]} width={0.26} height={0.04} lines={['天体の編集']} fontSize={0.02} />
             <PanelButton position={[0.14, 0.2]} width={0.04} label="？" active={showHelp} onPress={() => setShowHelp((s) => !s)} />
 
