@@ -50,6 +50,7 @@ function getArError(error: unknown): string {
 
 type AppProps = {
   initialUniverse: Universe;
+  browserMode?: Exclude<ViewMode, 'xr'>;
   pcSession?: PcSession;
   xrWorkflow?: boolean;
   onPcHome?: () => void;
@@ -57,11 +58,12 @@ type AppProps = {
   onStarOriginChange?: (position: Vec3 | null) => void;
 };
 
-export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, onStarOriginChange }: AppProps) {
+export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow = false, onPcHome, onStarOriginChange }: AppProps) {
   const [universe, setUniverse] = useState(initialUniverse);
   const [pcStage, setPcStage] = useState(pcSession?.startAt ?? 'place');
   const [xrWorkspaceOpen, setXrWorkspaceOpen] = useState(false);
   const [xrPreview, setXrPreview] = useState(false);
+  const [xrNaming, setXrNaming] = useState(false);
   const [browserName, setBrowserName] = useState<BrowserNameRequest | null>(null);
   const [browserNameError, setBrowserNameError] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
@@ -161,7 +163,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
 
   // ---- モード ----
   const [support, setSupport] = useState<ModeSupport>({ pc: true, 'pseudo-ar': false, xr: false });
-  const [mode, setMode] = useState<ViewMode>(xrWorkflow ? 'xr' : 'pc');
+  const [mode, setMode] = useState<ViewMode>(xrWorkflow ? 'xr' : browserMode);
   const [device, setDevice] = useState<DeviceInfo | null>(null);
   const [xrError, setXrError] = useState<string | null>(null);
   const [xrEnded, setXrEnded] = useState(false);
@@ -188,7 +190,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
     detectDevice().then((d) => {
       if (cancelled) return;
       const available = modeSupportOf(d);
-      const initial = xrWorkflow ? 'xr' : pcSession ? 'pc' : pickInitialMode(d);
+      const initial = xrWorkflow ? 'xr' : pcSession ? browserMode : pickInitialMode(d);
       setDevice(d);
       setSupport(available);
       setMode(initial);
@@ -317,11 +319,12 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
 
   // 主星を置いたか（Quest は自動で置くので、天体があれば置いたことにする）
   const placed = mode === 'xr' ? bodies.length > 0 : starPosition !== null;
-  const inPcFlow = Boolean(pcSession && mode === 'pc');
+  const inPcFlow = Boolean(pcSession && mode !== 'xr');
   const inXrFlow = xrWorkflow && mode === 'xr';
   const showWorkspace = !inXrFlow || xrWorkspaceOpen;
 
   function loadXrWorkspace(next: Universe, forEditing: boolean) {
+    setXrNaming(false);
     setUniverse(next);
     setDraft(null);
     setSelectedId(null);
@@ -336,6 +339,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
   }
 
   function leaveXrWorkspace() {
+    setXrNaming(false);
     setPlaying(false);
     setDraft(null);
     setSelectedId(null);
@@ -348,6 +352,28 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
     if (!(await endAr())) return false;
     setBrowserName(request);
     return true;
+  }
+
+  function completeXrUniverse(name?: string) {
+    changeEditing(false);
+    if (name) setUniverse((current) => ({ ...current, name }));
+    setXrNaming(false);
+    if (pcSession) setPcStage('play');
+  }
+
+  function requestXrCompletion() {
+    if (universe.name) {
+      completeXrUniverse();
+    } else if (inXrFlow && xrSession) {
+      setXrNaming(true);
+    } else {
+      void useBrowserName({
+        title: '宇宙に名前をつける',
+        initialName: '',
+        onConfirm: completeXrUniverse,
+        onCancel: () => setXrNaming(false),
+      });
+    }
   }
 
   function cancelBrowserName() {
@@ -393,7 +419,10 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
         </section>
       )}
       <div className="app-bar">
-        {placed && showWorkspace && (!inPcFlow || pcStage === 'play') && (
+        {placed && showWorkspace && !inPcFlow && !universe.name && (
+          <button type="button" onClick={requestXrCompletion}>完成</button>
+        )}
+        {placed && showWorkspace && universe.name && (!inPcFlow || pcStage === 'play') && (
           <button type="button" onClick={() => changePlaying(!playing)}>
             {playing ? '一時停止' : '再生'}
           </button>
@@ -447,7 +476,10 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
                     editing={editing}
                     selectedId={selectedId}
                     onSelect={setSelectedId}
-                    onEditingChange={changeEditing}
+                    onEditingChange={(next) => {
+                      if (next) changeEditing(true);
+                      else requestXrCompletion();
+                    }}
                     onBodiesChange={changeBodies}
                     draft={draft && { id: draft.body.id, position: draft.position }}
                     onCommitDraft={commitDraft}
@@ -477,7 +509,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
             </ModeView>
             {xrWorkflow && <XrUniverseFlow session={inXrFlow ? xrSession : undefined} universe={universe}
               editableBodies={editUniverse.bodies}
-              editing={editing} playing={playing}
+              editing={editing} playing={playing} naming={xrNaming}
               onPreview={(next) => {
                 if (next) setUniverse(next);
                 setXrPreview(Boolean(next));
@@ -489,10 +521,7 @@ export function App({ initialUniverse, pcSession, xrWorkflow = false, onPcHome, 
                 changeBodies((current) => appendPresetBody(current, body));
                 setSelectedId(body.id);
               }}
-              onComplete={(name) => {
-                changeEditing(false);
-                if (name) setUniverse((current) => ({ ...current, name }));
-              }}
+              onComplete={completeXrUniverse} onFinishEditing={requestXrCompletion} onCancelName={() => setXrNaming(false)}
               onEdit={() => changeEditing(true)} onPlayingChange={changePlaying} onExitAr={() => void endAr()}
               onBrowserInput={useBrowserName} />}
           </XR>

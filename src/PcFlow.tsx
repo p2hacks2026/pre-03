@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { App } from './App';
 import { BodyPresetPicker } from './BodyPresetPicker';
 import { GalaxyNameForm } from './GalaxyNameForm';
@@ -10,6 +10,7 @@ import type { Universe } from './types';
 import { rememberUsageNoticeConfirmation, UsageHelp, UsageNotice, wasUsageNoticeConfirmed } from './UsageNotice';
 import { BigBang } from './UniverseStart';
 import { createDraftUniverse, type SavedUniverse, universeRepository } from './universeRepository';
+import type { ViewMode } from './views/viewMode';
 
 type Screen =
   | { stage: 'title' | 'safety' | 'ready' | 'mode' | 'bang' | 'primary' | 'library' }
@@ -28,13 +29,14 @@ function preview(universe: Pick<Universe, 'bodies'>) {
   </div>;
 }
 
-export function PcFlow({ immersive = false, mobileStart }: { immersive?: boolean; mobileStart?: ReactNode }) {
+export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: boolean; browserMode?: Exclude<ViewMode, 'xr'> }) {
   const [screen, setScreen] = useState<Screen>({ stage: 'title' });
   const [confirmed, setConfirmed] = useState(wasUsageNoticeConfirmed);
   const [records, setRecords] = useState<SavedUniverse[]>([]);
   const [libraryError, setLibraryError] = useState('');
   const [dialogError, setDialogError] = useState('');
   const [dialog, setDialog] = useState<'help' | 'rename' | 'delete' | null>(null);
+  const [draftUniverse, setDraftUniverse] = useState<Universe>();
   const [xrUniverse] = useState(() => createDraftUniverse());
   const finishBigBang = useCallback(() => setScreen((current) => current.stage === 'bang' ? { stage: 'primary' } : current), []);
 
@@ -67,8 +69,14 @@ export function PcFlow({ immersive = false, mobileStart }: { immersive?: boolean
     setScreen({ stage: 'ready' });
   }
 
+  function beginCreate() {
+    setDraftUniverse(createDraftUniverse());
+    setScreen({ stage: 'bang' });
+  }
+
   function pickPrimary(preset: BodyPreset) {
-    const universe = createDraftUniverse([{ ...createPresetBody(preset), distance: 0 }]);
+    if (!draftUniverse) return;
+    const universe = { ...draftUniverse, bodies: [{ ...createPresetBody(preset), distance: 0 }] };
     setScreen({ stage: 'workspace', universe, startAt: 'place' });
   }
 
@@ -97,10 +105,9 @@ export function PcFlow({ immersive = false, mobileStart }: { immersive?: boolean
 
   if (screen.stage === 'bang') return <BigBang onComplete={finishBigBang} onSkip={finishBigBang} />;
   if (screen.stage === 'ready' && immersive) return <App initialUniverse={xrUniverse} xrWorkflow onPcHome={() => setScreen({ stage: 'mode' })} />;
-  if (screen.stage === 'mode' && mobileStart) return mobileStart;
   if (screen.stage === 'workspace') {
     const { recordId, startAt, universe } = screen;
-    return <App initialUniverse={universe} pcSession={{ startAt, savedId: recordId === sampleUniverse.id ? undefined : recordId,
+    return <App initialUniverse={universe} browserMode={browserMode} pcSession={{ startAt, savedId: recordId === sampleUniverse.id ? undefined : recordId,
       onBack: (stage) => recordId ? goLibrary(recordId) : setScreen({ stage: stage === 'place' ? 'primary' : 'mode' }),
       onHome: () => setScreen({ stage: 'title' }), onMode: () => setScreen({ stage: 'mode' }), onLibrary: () => goLibrary() }} />;
   }
@@ -135,8 +142,8 @@ export function PcFlow({ immersive = false, mobileStart }: { immersive?: boolean
       </section>}
 
       {screen.stage === 'ready' && <section className="pc-flow-panel">
-        {mobileStart ? <>
-          <h2>スマホで操作する</h2><p>疑似ARでは、画面中央の照準で恒星を配置します。</p>
+        {browserMode === 'pseudo-ar' ? <>
+          <h2>スマホで操作する</h2><p>画面中央の照準で恒星を配置します。スマホの向きを変えて見回せます。</p>
         </> : <>
           <h2>PCで操作する</h2><p>クリックで配置し、ドラッグで見回します。スクロールで拡大・縮小できます。</p>
         </>}
@@ -144,7 +151,7 @@ export function PcFlow({ immersive = false, mobileStart }: { immersive?: boolean
       </section>}
 
       {screen.stage === 'mode' && <div className="pc-flow-actions">
-        <button type="button" className="primary" onClick={() => setScreen({ stage: 'bang' })}>つくる</button>
+        <button type="button" className="primary" onClick={beginCreate}>つくる</button>
         <button type="button" onClick={() => goLibrary()}>みる</button>
       </div>}
 
@@ -156,7 +163,7 @@ export function PcFlow({ immersive = false, mobileStart }: { immersive?: boolean
             <button type="button" key={record.id} onClick={() => setScreen({ stage: 'detail', record })}>
               {preview(record)}<strong>{record.name}</strong><span>天体 {record.bodies.length} 個</span>
             </button>
-          ))}</div> : <><p>保存した宇宙はまだありません。</p><button type="button" className="primary" onClick={() => setScreen({ stage: 'bang' })}>つくる</button></>}
+          ))}</div> : <><p>保存した宇宙はまだありません。</p><button type="button" className="primary" onClick={beginCreate}>つくる</button></>}
         <button type="button" onClick={() => setScreen({ stage: 'detail', record: sampleUniverse })}>太陽系の見本</button>
       </section>}
 

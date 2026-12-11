@@ -10,7 +10,7 @@ import { XrBangLight, XrFlowPanel, type XrPanelAction } from './XrFlowPanel';
 import { type BrowserNameRequest, XrNamePanel } from './XrNamePanel';
 
 type Stage = 'mode' | 'bang' | 'primary' | 'place' | 'library' | 'detail' | 'workspace';
-type Dialog = 'help' | 'preset' | 'name' | 'rewind' | 'save' | 'new-save' | 'saved' | 'copy' | 'rename' | 'delete' | 'exit-back' | 'exit-home';
+type Dialog = 'help' | 'preset' | 'rewind' | 'save' | 'new-save' | 'saved' | 'copy' | 'rename' | 'delete' | 'exit-back' | 'exit-home';
 
 type Props = {
   session: XRSession | undefined;
@@ -18,9 +18,12 @@ type Props = {
   editableBodies: Universe['bodies'];
   playing: boolean;
   editing: boolean;
+  naming: boolean;
   onPreview: (universe: Universe | null) => void;
   onLoad: (universe: Universe, editing: boolean) => void;
   onComplete: (name?: string) => void;
+  onFinishEditing: () => void;
+  onCancelName: () => void;
   onEdit: () => void;
   onAddPreset: (preset: BodyPreset) => void;
   onPlayingChange: (playing: boolean) => void;
@@ -43,11 +46,12 @@ function message(error: unknown, fallback: string) {
 }
 
 export function XrUniverseFlow(props: Props) {
-  const { session, universe, editing, playing } = props;
+  const { session, universe, editing, playing, naming } = props;
   const [stage, setStage] = useState<Stage>('mode');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [error, setError] = useState('');
   const [primary, setPrimary] = useState(stars[0]);
+  const [draftUniverse, setDraftUniverse] = useState<Universe>();
   const [preset, setPreset] = useState<BodyPreset>();
   const [records, setRecords] = useState<SavedUniverse[]>([]);
   const [page, setPage] = useState(0);
@@ -93,8 +97,14 @@ export function XrUniverseFlow(props: Props) {
     go('workspace');
   }
 
+  function beginCreate() {
+    setDraftUniverse(createDraftUniverse());
+    go('bang');
+  }
+
   function confirmPrimary(preset: BodyPreset) {
-    props.onPreview(createDraftUniverse([{ ...createPresetBody(preset), distance: 0 }]));
+    if (!draftUniverse) return;
+    props.onPreview({ ...draftUniverse, bodies: [{ ...createPresetBody(preset), distance: 0 }] });
     go('place');
   }
 
@@ -178,14 +188,14 @@ export function XrUniverseFlow(props: Props) {
   const panel = (title: string, actions: XrPanelAction[], lines?: string[], bodies?: Universe['bodies']) =>
     <XrFlowPanel key={dialog ?? stage} title={title} actions={actions} lines={lines} bodies={bodies} side={side} />;
 
-  if (dialog === 'name' || dialog === 'copy' || dialog === 'rename') {
+  if (naming || dialog === 'copy' || dialog === 'rename') {
     const request: BrowserNameRequest = {
-      title: dialog === 'rename' ? '宇宙の名前を変更' : dialog === 'copy' ? '別名で保存' : '宇宙に名前をつける',
-      initialName: dialog === 'rename' ? detail.name : universe.name,
-      onConfirm: dialog === 'rename' ? rename : dialog === 'copy' ? (name) => save(name) : complete,
-      onCancel: cancel.run,
+      title: naming ? '宇宙に名前をつける' : dialog === 'rename' ? '宇宙の名前を変更' : '別名で保存',
+      initialName: !naming && dialog === 'rename' ? detail.name : universe.name,
+      onConfirm: naming ? complete : dialog === 'rename' ? rename : (name) => save(name),
+      onCancel: naming ? props.onCancelName : cancel.run,
     };
-    return <XrNamePanel key={dialog} session={session} request={request} onBrowserInput={props.onBrowserInput} side={side} />;
+    return <XrNamePanel key={naming ? 'name' : dialog} session={session} request={request} onBrowserInput={props.onBrowserInput} side={side} />;
   }
 
   switch (dialog) {
@@ -217,7 +227,7 @@ export function XrUniverseFlow(props: Props) {
 
   switch (stage) {
     case 'mode': return panel('My宇宙', [
-      { label: 'つくる', run: () => go('bang') }, { label: 'みる', run: library }, help, { label: 'ARを終了', run: props.onExitAr },
+      { label: 'つくる', run: beginCreate }, { label: 'みる', run: library }, help, { label: 'ARを終了', run: props.onExitAr },
     ]);
     case 'bang': return <XrFlowPanel key="bang" title="ビッグバン" actions={[mode, { label: 'スキップ', run: () => go('primary') }]}><XrBangLight /></XrFlowPanel>;
     case 'primary': return panel('主星を選ぶ', [
@@ -247,10 +257,8 @@ export function XrUniverseFlow(props: Props) {
       ...(editing ? [{ label: '既存の天体を追加',
         disabled: !canAddBody(props.editableBodies, 'star') && !canAddBody(props.editableBodies, 'planet'),
         run: () => { setPreset(undefined); show('preset'); } }] : []),
-      ...(editing || !universe.name ? [{ label: '完成', run: () => {
-        if (universe.name) complete();
-        else { props.onPlayingChange(false); show('name'); }
-      } }] : [{ label: playing ? '一時停止' : '再生', run: () => props.onPlayingChange(!playing) },
+      ...(editing || !universe.name ? [{ label: '完成', run: props.onFinishEditing }] :
+        [{ label: playing ? '一時停止' : '再生', run: () => props.onPlayingChange(!playing) },
         { label: '編集に戻る', run: () => show('rewind') }, { label: '保存', run: saveUniverse }]),
       { label: '戻る', run: () => requestLeave('back') }, { label: 'モード選択', run: () => requestLeave('home') }, help,
     ]);
