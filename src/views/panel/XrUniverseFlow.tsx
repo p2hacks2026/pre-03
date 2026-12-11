@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BIG_BANG_DURATION_MS, TIME_SCALES } from '../../config';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { TIME_SCALES } from '../../config';
 import { SPEED_RATIO_RANGE } from '../../core/bodyEdits';
 import { bodyPresets, createPresetBody, type BodyPreset } from '../../presets';
 import { sampleUniverse } from '../../sample';
@@ -7,7 +7,8 @@ import type { Universe } from '../../types';
 import { usageNoticeLines } from '../../UsageNotice';
 import { createDraftUniverse, type SavedUniverse, universeRepository } from '../../universeRepository';
 import { useUniverseSave } from '../../useUniverseSave';
-import { XrBangLight, XrFlowPanel, type XrPanelAction } from './XrFlowPanel';
+import { XrFlowPanel, type XrPanelAction } from './XrFlowPanel';
+import { XrBigBang } from './XrBigBang';
 import { type BrowserNameRequest, XrNamePanel } from './XrNamePanel';
 
 type Stage = 'mode' | 'bang' | 'primary' | 'place' | 'library' | 'detail' | 'workspace';
@@ -97,11 +98,9 @@ export function XrUniverseFlow(props: Props) {
     }
   }, [rewindTrigger, stage]);
 
-  useEffect(() => {
-    if (stage !== 'bang' || !session) return;
-    const timer = window.setTimeout(() => setStage('primary'), BIG_BANG_DURATION_MS);
-    return () => window.clearTimeout(timer);
-  }, [stage, session]);
+  const finishBigBang = useCallback(() => {
+    setStage((current) => current === 'bang' ? 'primary' : current);
+  }, []);
 
   function show(next: Dialog | null) {
     setError('');
@@ -282,7 +281,7 @@ export function XrUniverseFlow(props: Props) {
     case 'mode': return panel('My宇宙', [
       { label: 'つくる', run: beginCreate }, { label: 'みる', run: library }, help, { label: 'ARを終了', run: props.onExitAr },
     ]);
-    case 'bang': return <XrFlowPanel key="bang" title="ビッグバン" actions={[mode, { label: 'スキップ', run: () => go('primary') }]}><XrBangLight /></XrFlowPanel>;
+    case 'bang': return <XrBigBang modeAction={mode} onComplete={finishBigBang} />;
     case 'primary': return panel('主星を選ぶ',
       stars.map((preset) => ({ label: preset.body.name, run: () => setPrimary(preset), active: preset === primary })),
       [primary.feature], [primary.body], [mode, { label: '主星にする', run: () => confirmPrimary(primary) }]);

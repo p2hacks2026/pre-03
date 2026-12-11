@@ -1,7 +1,4 @@
-import { useFrame } from '@react-three/fiber';
-import { type ReactNode, useRef } from 'react';
-import { type Mesh, type MeshBasicMaterial } from 'three';
-import { BIG_BANG_DURATION_MS } from '../../config';
+import type { ReactNode } from 'react';
 import type { CelestialBody } from '../../types';
 import { PanelButton, PanelText } from './PanelParts';
 import { PanelBackdrop, usePanelAppearance } from './PanelAppearance';
@@ -62,20 +59,4 @@ export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies,
       ))}
     </group>
   );
-}
-
-export function XrBangLight() {
-  const light = useRef<Mesh>(null);
-  const material = useRef<MeshBasicMaterial>(null);
-  const elapsed = useRef(0);
-  useFrame((_, delta) => {
-    elapsed.current += delta;
-    const progress = Math.min(1, elapsed.current * 1000 / BIG_BANG_DURATION_MS);
-    light.current?.scale.setScalar(0.015 + 0.19 * progress);
-    if (material.current) material.current.opacity = 0.5 * (1 - progress);
-  });
-  return <mesh ref={light} position={[0, 0, 0.04]}>
-    <sphereGeometry args={[1, 24, 16]} />
-    <meshBasicMaterial ref={material} color="#97b5ff" transparent depthWrite={false} />
-  </mesh>;
 }
