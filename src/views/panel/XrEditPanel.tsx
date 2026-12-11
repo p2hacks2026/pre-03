@@ -11,7 +11,7 @@ import { draftViewRadius } from '../DraftBody';
 import { PanelButton, PanelText } from './PanelParts';
 import { PanelBackdrop } from './PanelAppearance';
 import { XrColorWheel } from './XrColorWheel';
-import { EDITOR_PANEL_WIDTH, usePanelPlacement } from './usePanelPlacement';
+import { usePanelPlacement } from './usePanelPlacement';
 import { XrPlaybackSpeed, type TimeScale } from './XrPlaybackSpeed';
 
 // Questで天体を作る・編集する3Dパネル。天体の左隣か、開いた手の上に置く。
@@ -57,7 +57,7 @@ type Props = {
 const SPEED_STEP = 0.1;
 /** 柄のボタンは3つずつ並べる。2段目からの段の分だけ、「新規の天体」のパネルを縦に伸ばす */
 const PATTERN_EXTRA = (Math.ceil(BODY_PATTERNS.length / 3) - 1) * 0.04;
-const PANEL_WIDTH = EDITOR_PANEL_WIDTH;
+const PANEL_WIDTH = 0.37;
 
 export function XrEditPanel({
   universe,
@@ -91,11 +91,11 @@ export function XrEditPanel({
       setShowHelp(false);
     }
   }, [editorOpen]);
-  const [hintIndex, setHintIndex] = useState(0);
-  const marker = useRef<THREE.Mesh>(null);
   const choosingPrimary = !!onConfirmPrimary;
   const hintsRowHeight = playbackControls?.onHints ? 0.045 : 0;
   const footerHeight = playbackControls && !choosingPrimary ? 0.135 + hintsRowHeight : 0;
+  const [hintIndex, setHintIndex] = useState(0);
+  const marker = useRef<THREE.Mesh>(null);
   const editorHeight = showHelp ? 0.317 : tab === 'new' ? 0.553 + PATTERN_EXTRA : tab === 'preset' ? 0.401 : 0.221;
   const panelHeight = choosingPrimary ? 0.46 : editorHeight + footerHeight;
   const top = panelHeight / 2;
