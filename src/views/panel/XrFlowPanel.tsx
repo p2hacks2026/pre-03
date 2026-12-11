@@ -1,6 +1,4 @@
-import { type ReactNode, useEffect, useRef } from 'react';
-import { SRGBColorSpace, VideoTexture, type MeshBasicMaterial } from 'three';
-import { playBigBang } from '../../bigBangVideo';
+import type { ReactNode } from 'react';
 import type { CelestialBody } from '../../types';
 import { PanelButton, PanelText } from './PanelParts';
 import { PanelBackdrop, usePanelAppearance } from './PanelAppearance';
@@ -8,7 +6,7 @@ import { usePanelPlacement } from './usePanelPlacement';
 
 export type XrPanelAction = { id?: string; label: string; run: () => void; disabled?: boolean; active?: boolean };
 
-export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies, children, nameField, adjustAppearance = false, onBigBangComplete }: {
+export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies, children, nameField, adjustAppearance = false }: {
   title: string;
   lines?: string[];
   actions: XrPanelAction[];
@@ -17,7 +15,6 @@ export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies,
   bodies?: CelestialBody[];
   children?: ReactNode;
   adjustAppearance?: boolean;
-  onBigBangComplete?: () => void;
   nameField?: { value: string; onPress?: () => void };
 }) {
   const group = usePanelPlacement();
@@ -31,9 +28,8 @@ export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies,
   const textRows = lines.reduce((sum, line) => sum + Math.max(1, Math.ceil(Array.from(line).length / 26)), 0);
   const textHeight = textRows ? Math.max(0.045, textRows * 0.027) : 0;
   const previewHeight = bodies?.length ? 0.065 : 0;
-  const videoHeight = onBigBangComplete ? 0.24 : 0;
   const fieldHeight = nameField ? 0.065 : 0;
-  const height = 0.12 + fieldHeight + textHeight + videoHeight + previewHeight + rows * 0.07;
+  const height = 0.12 + fieldHeight + textHeight + previewHeight + rows * 0.07;
   const fieldY = height / 2 - 0.085;
 
   return (
@@ -49,49 +45,18 @@ export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies,
       {textHeight > 0 && <PanelText position={[0, height / 2 - 0.08 - fieldHeight - textHeight / 2]} width={width - 0.04}
         height={textHeight} lines={lines} align="center" fontSize={0.017} wrap />}
       {children}
-      {onBigBangComplete && (
-        <XrBangVideo y={fieldY - fieldHeight - textHeight - videoHeight / 2} onComplete={onBigBangComplete} />
-      )}
       {bodies?.slice(0, 6).map((body, index) => (
-        <mesh key={body.id} position={[(index - (Math.min(6, bodies.length) - 1) / 2) * 0.065, height / 2 - 0.11 - fieldHeight - textHeight - videoHeight, 0.03]}>
+        <mesh key={body.id} position={[(index - (Math.min(6, bodies.length) - 1) / 2) * 0.065, height / 2 - 0.11 - fieldHeight - textHeight, 0.03]}>
           <sphereGeometry args={[index === 0 ? 0.022 : 0.015, 16, 12]} />
           <meshBasicMaterial color={body.color} />
         </mesh>
       ))}
       {placedButtons.map(({ action: { id, label, run, disabled, active }, column, row }) => (
         <group key={id ?? label} name={label}>
-          <PanelButton position={[column ? 0.124 : -0.124, height / 2 - 0.12 - fieldHeight - textHeight - videoHeight - previewHeight - row * 0.07]}
+          <PanelButton position={[column ? 0.124 : -0.124, height / 2 - 0.12 - fieldHeight - textHeight - previewHeight - row * 0.07]}
             width={0.23} height={0.05} label={label} onPress={run} disabled={disabled} active={active} />
         </group>
       ))}
     </group>
-  );
-}
-
-function XrBangVideo({ y, onComplete }: { y: number; onComplete: () => void }) {
-  const materialRef = useRef<MeshBasicMaterial>(null);
-
-  useEffect(() => {
-    const material = materialRef.current;
-    if (!material) return;
-    const video = document.createElement('video');
-    const texture = new VideoTexture(video);
-    texture.colorSpace = SRGBColorSpace;
-    material.map = texture;
-    material.needsUpdate = true;
-    const stop = playBigBang(video, onComplete);
-
-    return () => {
-      texture.dispose();
-      material.map = null;
-      stop();
-    };
-  }, [onComplete]);
-
-  return (
-    <mesh position={[0, y, 0.04]}>
-      <planeGeometry args={[0.42, 0.42 * 9 / 16]} />
-      <meshBasicMaterial ref={materialRef} toneMapped={false} />
-    </mesh>
   );
 }

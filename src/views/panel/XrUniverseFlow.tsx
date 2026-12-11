@@ -8,6 +8,7 @@ import { usageNoticeLines } from '../../UsageNotice';
 import { createDraftUniverse, type SavedUniverse, universeRepository } from '../../universeRepository';
 import { useUniverseSave } from '../../useUniverseSave';
 import { XrFlowPanel, type XrPanelAction } from './XrFlowPanel';
+import { XrBigBang } from './XrBigBang';
 import { type BrowserNameRequest, XrNamePanel } from './XrNamePanel';
 
 type Stage = 'mode' | 'bang' | 'primary' | 'place' | 'library' | 'detail' | 'workspace';
@@ -280,8 +281,7 @@ export function XrUniverseFlow(props: Props) {
     case 'mode': return panel('My宇宙', [
       { label: 'つくる', run: beginCreate }, { label: 'みる', run: library }, help, { label: 'ARを終了', run: props.onExitAr },
     ]);
-    case 'bang': return <XrFlowPanel key="bang" title="ビッグバン"
-      actions={[mode, { label: 'スキップ', run: finishBigBang }]} onBigBangComplete={finishBigBang} />;
+    case 'bang': return <XrBigBang modeAction={mode} onComplete={finishBigBang} />;
     case 'primary': return panel('主星を選ぶ',
       stars.map((preset) => ({ label: preset.body.name, run: () => setPrimary(preset), active: preset === primary })),
       [primary.feature], [primary.body], [mode, { label: '主星にする', run: () => confirmPrimary(primary) }]);
