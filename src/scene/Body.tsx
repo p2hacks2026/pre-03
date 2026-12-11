@@ -6,6 +6,7 @@ import { BODY_MODELS, isBodyModelId, type BodyModelId } from '../bodyModels';
 import { toMeters } from '../config';
 import type { CelestialBody } from '../types';
 import { StarGlow } from './StarGlow';
+import { StarSurfaceMaterial } from './StarSurfaceMaterial';
 
 type BodyProps = {
   body: CelestialBody;
@@ -39,7 +40,7 @@ function BodyModel({ kind, color, preview }: Pick<CelestialBody, 'kind' | 'color
     <mesh>
       <sphereGeometry args={[1, 32, 32]} />
       {kind === 'star' ? (
-        <meshBasicMaterial color={color} />
+        <StarSurfaceMaterial color={color} />
       ) : (
         <meshStandardMaterial color={color} emissive={color} emissiveIntensity={preview ? 0.15 : 0} />
       )}

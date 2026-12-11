@@ -17,10 +17,21 @@ const fragmentShader = `
   varying vec2 glowUv;
 
   void main() {
-    float radius = length(glowUv * 2.0 - 1.0);
-    float inner = smoothstep(0.34, 0.56, radius);
-    float outer = 1.0 - smoothstep(0.55, 1.0, radius);
-    gl_FragColor = vec4(mix(glowColor, vec3(1.0), 0.28), 0.48 * inner * outer);
+    vec2 centered = glowUv * 2.0 - 1.0;
+    float radius = length(centered);
+    if (radius < 0.47 || radius >= 1.0) discard;
+
+    float angle = atan(centered.y, centered.x);
+    float streams = 0.5 + 0.23 * sin(3.0 * angle + 0.6)
+      + 0.15 * sin(7.0 * angle - 1.6)
+      + 0.08 * sin(17.0 * angle + 0.7 * sin(5.0 * angle));
+    float outsideLimb = max(0.0, radius - 0.55);
+    float brightRim = 0.33 * exp(-outsideLimb * 24.0);
+    float corona = (0.06 + 0.17 * streams) * exp(-outsideLimb * mix(13.0, 5.5, streams));
+    float opacity = (brightRim + corona) * smoothstep(0.47, 0.55, radius)
+      * (1.0 - smoothstep(0.90, 1.0, radius));
+    vec3 color = mix(glowColor, vec3(1.0), 0.48 * exp(-outsideLimb * 12.0));
+    gl_FragColor = vec4(color, opacity);
     #include <colorspace_fragment>
   }
 `;
