@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import { AdditiveBlending, DoubleSide, DynamicDrawUsage, type BufferAttribute, type Mesh, type MeshBasicMaterial, type ShaderMaterial } from 'three';
 
 const convergenceSeconds = 2.1;
-const flashSeconds = 0.15;
-const expansionSeconds = 1.75;
-const expansionStart = convergenceSeconds + flashSeconds;
+const holdSeconds = 0.45;
+const expansionSeconds = 2.15;
+const expansionStart = convergenceSeconds + holdSeconds;
 const duration = expansionStart + expansionSeconds;
 
 const rayCount = 640;
@@ -93,16 +93,16 @@ export function BigBangEffect({ radius, onComplete }: { radius: number; onComple
 
     const expanding = time >= expansionStart;
     const spread = expanding ? (time - expansionStart) / expansionSeconds : 0;
-    const flash = Math.min(1, Math.max(0, (time - convergenceSeconds) / 0.7));
+    const waveProgress = Math.min(1, Math.max(0, (time - expansionStart) / 0.85));
     glowMaterial.current.uniforms.brightness.value = time < convergenceSeconds
       ? 0.7 * (time / convergenceSeconds) ** 5
       : time < expansionStart
-        ? 1.7
-        : (1 - spread) ** 5;
+        ? 0.7 + 0.3 * (time - convergenceSeconds) / holdSeconds
+        : 1.7 * (1 - spread) ** 5;
     if (wave.current && waveMaterial.current) {
-      wave.current.visible = flash > 0 && flash < 1;
-      wave.current.scale.setScalar(0.04 + 1.22 * (1 - (1 - flash) ** 2));
-      waveMaterial.current.opacity = 0.48 * (1 - flash) ** 2;
+      wave.current.visible = waveProgress > 0 && waveProgress < 1;
+      wave.current.scale.setScalar(0.04 + 1.22 * (1 - (1 - waveProgress) ** 2));
+      waveMaterial.current.opacity = 0.48 * (1 - waveProgress) ** 2;
     }
 
     rays.forEach((ray, index) => {
