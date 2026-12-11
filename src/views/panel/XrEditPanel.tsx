@@ -6,7 +6,7 @@ import { MASS_RANGE, PATTERN_LABEL, SPEED_RATIO_RANGE, updateBody } from '../../
 import type { RoomPoint } from '../../input/hands';
 import { planetPresets, starPresets } from '../../presets';
 import type { SimulationState } from '../../physics/simulation';
-import type { BodyPattern, CelestialBody, Universe } from '../../types';
+import type { BodyKind, BodyPattern, CelestialBody, Universe } from '../../types';
 import { draftViewRadius } from '../DraftBody';
 import { PanelButton, PanelText } from './PanelParts';
 import { PanelBackdrop } from './PanelAppearance';
@@ -52,6 +52,9 @@ type Props = {
    * 「主星にする」で呼ぶ
    */
   onConfirmPrimary?: () => void;
+  onChooseKind?: (kind: BodyKind) => void;
+  canChooseStar?: boolean;
+  canChoosePlanet?: boolean;
 };
 
 const SPEED_STEP = 0.1;
@@ -81,6 +84,9 @@ export function XrEditPanel({
   hints = [],
   onReturnToEdit,
   onConfirmPrimary,
+  onChooseKind,
+  canChooseStar = true,
+  canChoosePlanet = true,
 }: Props) {
   const [tab, setTab] = useState<'preset' | 'new' | null>(null);
   const [showHelp, setShowHelp] = useState(false);
@@ -94,10 +100,10 @@ export function XrEditPanel({
   const [hintIndex, setHintIndex] = useState(0);
   const marker = useRef<THREE.Mesh>(null);
   const choosingPrimary = !!onConfirmPrimary;
-  const showFooter = Boolean(playbackControls && !choosingPrimary);
+  const showFooter = Boolean(playbackControls && !choosingPrimary && !onChooseKind);
   const hintsRowHeight = playbackControls?.onHints ? 0.045 : 0;
   const footerHeight = showFooter ? 0.135 + hintsRowHeight : 0;
-  const editorHeight = (choosingPrimary ? 0.46 : showHelp ? 0.317 : tab === 'new' ? 0.553 + PATTERN_EXTRA : tab === 'preset' ? 0.401 : 0.221) + footerHeight;
+  const editorHeight = (onChooseKind ? 0.17 : choosingPrimary ? 0.46 : showHelp ? 0.317 : tab === 'new' ? 0.553 + PATTERN_EXTRA : tab === 'preset' ? 0.401 : 0.221) + footerHeight;
   const top = editorHeight / 2;
   const panel = usePanelPlacement(editing ? palm : null, editorHeight, editing && besideDraft ? {
     group: besideDraft.group,
@@ -162,6 +168,22 @@ export function XrEditPanel({
   const isSelectedAlive = !selectedSim || selectedSim.alive;
   const isSpeedEditable = !!selected && index > 0 && isSelectedAlive;
   if (editing ? !editorOpen : !showPlayback) return null;
+  if (onChooseKind) return <group ref={panel} name="xr-editor-panel">
+    <Background height={editorHeight} centerY={0} />
+    <PanelText position={[0, 0.043]} width={0.33} height={0.031} lines={['天体の種類を選ぶ']} align="center" />
+    {(['star', 'planet'] as const).map((kind, index) => (
+      <PanelButton key={kind} position={[index ? 0.082 : -0.082, -0.003]} width={0.153}
+        label={kind === 'star' ? '恒星' : '惑星'} disabled={kind === 'star' ? !canChooseStar : !canChoosePlanet}
+        onPress={() => {
+          setShowHelp(false);
+          setTab(kind === 'star' ? 'preset' : null);
+          onChooseKind(kind);
+        }} />
+    ))}
+    <PanelButton position={[-0.125, -0.052]} width={0.066} height={0.03} label="↶" disabled={!canUndo} onPress={onUndo} />
+    <PanelButton position={[-0.045, -0.052]} width={0.052} height={0.03} label="ホームに戻る" icon="home"
+      disabled={!onHome} onPress={() => onHome?.()} />
+  </group>;
 
   return (
     <>
@@ -276,7 +298,7 @@ export function XrEditPanel({
             : <>
             {onResumeDraft ? <PanelButton position={[0, top - 0.037]} width={0.205} label="作成中の天体に戻る" fontSize={0.012} onPress={onResumeDraft} />
               : !showHelp && tab === 'preset' && <PanelText position={[0, top - 0.037]} width={0.215} height={0.034} align="center"
-                fontSize={0.012} wrap lines={[editedBody?.kind === 'planet' ? editedBody.name : '惑星を選んでください']} />}
+                fontSize={0.012} wrap lines={[editedBody?.name ?? '天体を選んでください']} />}
             <group name="天体のタブ">
               <mesh position={[0, top - 0.109, 0.002]}>
                 <planeGeometry args={[0.326, 0.004]} />
@@ -288,9 +310,9 @@ export function XrEditPanel({
                 active={tab === 'preset' && !showHelp} onPress={() => selectTab('preset')} />
             </group>
 
-            {!showHelp && tab === 'preset' && planetPresets.map(({ body }, i) => (
+            {!showHelp && tab === 'preset' && (editedBody?.kind === 'star' ? starPresets : planetPresets).map(({ body }, i) => (
               <PanelButton key={body.id} position={[i % 2 ? 0.082 : -0.082, top - 0.142 - Math.floor(i / 2) * 0.044]}
-                width={0.158} height={0.038} label={body.name} disabled={editedBody?.kind !== 'planet'}
+                width={0.158} height={0.038} label={body.name} disabled={!editedBody}
                 onPress={() => change({ name: body.name, color: body.color, radius: body.radius,
                   mass: body.mass, pattern: body.pattern, model: body.model })} />
             ))}

@@ -109,6 +109,13 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
   }
 
   if (screen.stage === 'bang') return <BigBang onComplete={finishBigBang} />;
+  if (screen.stage === 'safety') return (
+    <main className="launch-screen" aria-labelledby="usage-notice-title">
+      <h1 id="usage-notice-title">利用上の注意</h1>
+      <UsageNotice />
+      <button type="button" className="primary usage-notice-confirm" onClick={confirmSafety}>確認しました</button>
+    </main>
+  );
   if (screen.stage === 'ready' && immersive) return <App initialUniverse={xrUniverse} xrWorkflow onPcHome={() => setScreen({ stage: 'mode' })} />;
   if (screen.stage === 'workspace') {
     const { recordId, startAt, universe } = screen;
@@ -124,7 +131,7 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
 
   function home() {
     show(null);
-    setScreen({ stage: screen.stage === 'safety' || screen.stage === 'ready' ? 'title' : 'mode' });
+    setScreen({ stage: screen.stage === 'ready' ? 'title' : 'mode' });
   }
 
   return (
@@ -136,11 +143,6 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
           <button type="button" aria-label="操作説明" onClick={() => show('help')}>？</button>
         </>}
       </header>
-
-      {screen.stage === 'safety' && <section className="pc-flow-panel">
-        <UsageNotice />
-        <button type="button" className="primary usage-notice-confirm" onClick={confirmSafety}>確認しました</button>
-      </section>}
 
       {screen.stage === 'ready' && <section className="pc-flow-panel">
         {browserMode === 'pseudo-ar' ? <>

@@ -164,3 +164,92 @@
   color: inherit;
   font-size: clamp(1.5rem, 5vw, 3rem);
 }
+.launch-screen {
+  box-sizing: border-box;
+  min-height: 100svh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: clamp(1rem, 4vw, 2rem);
+  padding: clamp(1rem, 5vw, 4rem);
+  background: #102542;
+  color: #fff;
+}
+
+.ar-start-question {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: auto;
+}
+
+.launch-screen h1 {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(1.9rem, 7vw, 4rem);
+}
+
+.launch-screen .usage-notice {
+  max-width: 38em;
+  font-size: clamp(1.2rem, 4vw, 2.2rem);
+}
+
+.launch-screen button {
+  min-width: 7rem;
+  font-size: clamp(1.15rem, 3vw, 1.65rem);
+}
+
+.pc-editor-tabs {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.pc-body-panel {
+  background: #102542;
+  border: 1px solid #334b61;
+}
+
+.pc-editor-tabs button {
+  flex: 1;
+}
+
+.pc-editor-tabs button,
+.pc-session-actions button,
+.launch-screen button {
+  background: #86caff;
+  color: #071324;
+  border: 1px solid #a9d9ff;
+  border-radius: 3px;
+  clip-path: polygon(0.45rem 0, 100% 0, 100% calc(100% - 0.45rem), calc(100% - 0.45rem) 100%, 0 100%, 0 0.45rem);
+}
+
+.pc-editor-tabs button[aria-pressed='true'],
+.pc-session-actions button.primary,
+.launch-screen button.primary {
+  background: #164a94;
+  color: #fff;
+}
+
+.pc-editor-tabs button:focus-visible,
+.pc-session-actions button:focus-visible,
+.launch-screen button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+
+.pc-speed-control {
+  display: grid;
+  gap: 0.25rem;
+  width: min(100%, 20rem);
+}
+
+.pc-speed-control input {
+  width: 100%;
+  accent-color: #86caff;
+}
+
+.pc-speed-control > span {
+  display: flex;
+  justify-content: space-between;
+  padding-inline: 0.4rem;
+}

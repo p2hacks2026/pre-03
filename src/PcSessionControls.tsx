@@ -135,15 +135,15 @@ export function PcSessionControls({
     <>
       <nav className="pc-flow-actions pc-session-actions" aria-label="画面の移動">
         <button type="button" className="pc-home-button" aria-label="ホームに戻る" onClick={() => requestLeave('home')} />
-        <button type="button" aria-label="操作説明" onClick={() => show({ kind: 'help' })}>？</button>
+        <button type="button" onClick={() => show({ kind: 'help' })}>操作説明</button>
         {stage === 'edit' && <button type="button" className="primary" onClick={onPlay}>完成</button>}
         {stage === 'play' && <>
           {!hideRewind && <button type="button" onClick={() => show({ kind: 'rewind' })}>編集に戻る</button>}
-          <button type="button" className="primary" onClick={saveUniverse}>保存</button>
           {savedId && <button type="button" onClick={() => requestLeave('library')}>保存一覧</button>}
         </>}
+        {stage !== 'place' && <button type="button" onClick={saveUniverse}>保存</button>}
       </nav>
-      {stage === 'play' && savedNotice && universe === savedUniverse && <p role="status">「{universe.name}」を保存しました。</p>}
+      {savedNotice && universe === savedUniverse && <p role="status">「{universe.name}」を保存しました。</p>}
       {renderDialog()}
     </>
   );
