@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MAX_UNIVERSE_NAME_LENGTH } from '../../config';
+import { validateUniverseName } from '../../universeName';
 import { XrFlowPanel } from './XrFlowPanel';
 
 export type BrowserNameRequest = { title: string; initialName: string; onConfirm: (name: string) => string | void; onCancel: () => void };
@@ -51,12 +52,12 @@ export function XrNamePanel({ session, request, onBrowserInput, side }: {
   function confirm() {
     const currentName = input.current?.value ?? name;
     setName(currentName);
-    const value = currentName.trim();
-    if (!value || Array.from(value).length > MAX_UNIVERSE_NAME_LENGTH) {
-      setError(`名前は1〜${MAX_UNIVERSE_NAME_LENGTH}文字で入力してください。`);
+    const result = validateUniverseName(currentName);
+    if ('error' in result) {
+      setError(result.error);
       return;
     }
-    setError(request.onConfirm(value) ?? '');
+    setError(request.onConfirm(result.name) ?? '');
   }
 
   return <XrFlowPanel title={request.title} side={side} lines={[
