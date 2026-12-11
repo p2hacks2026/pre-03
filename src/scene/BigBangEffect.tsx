@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
-import { AdditiveBlending, DynamicDrawUsage, type BufferAttribute, type Mesh, type MeshBasicMaterial, type ShaderMaterial } from 'three';
+import { AdditiveBlending, DoubleSide, DynamicDrawUsage, type BufferAttribute, type Mesh, type MeshBasicMaterial, type ShaderMaterial } from 'three';
 
 const convergenceSeconds = 2.1;
 const flashSeconds = 0.15;
@@ -9,21 +9,33 @@ const expansionStart = convergenceSeconds + flashSeconds;
 const duration = expansionStart + expansionSeconds;
 
 const rayCount = 640;
+const sections = [0, 0.4, 1] as const;
+const verticesPerRay = sections.length * 2;
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 const rays = Array.from({ length: rayCount }, (_, index) => {
   const angle = index * goldenAngle;
   const prominent = index % 5 === 0;
   return {
-    x: Math.cos(angle),
-    y: Math.sin(angle),
+    angle,
     z: 0.28 * Math.sin(index * 1.73),
     distance: 0.6 + 0.75 * (0.5 + 0.5 * Math.sin(index * 3.13)),
     delay: 0.58 * (0.5 + 0.5 * Math.cos(index * 2.73)),
     length: (prominent ? 0.17 : 0.04) + 0.15 * (0.5 + 0.5 * Math.sin(index * 4.3)),
     brightness: (prominent ? 0.62 : 0.19) + 0.32 * (0.5 + 0.5 * Math.cos(index * 1.29)),
     speed: 1.4 + 1.5 * (0.5 + 0.5 * Math.cos(index * 4.17)),
+    tipWidth: (prominent ? 0.0025 : 0.00045) + (prominent ? 0.003 : 0.0015) * (0.5 + 0.5 * Math.cos(index * 2.09)),
+    bend: 0.4 * Math.sin(index * 2.38),
+    phase: index * 1.91,
   };
 });
+const ribbonIndices = new Uint16Array(rayCount * (sections.length - 1) * 6);
+for (let ray = 0; ray < rayCount; ray++) {
+  for (let section = 0; section < sections.length - 1; section++) {
+    const vertex = ray * verticesPerRay + section * 2;
+    ribbonIndices.set([vertex, vertex + 1, vertex + 2, vertex + 1, vertex + 3, vertex + 2],
+      (ray * (sections.length - 1) + section) * 6);
+  }
+}
 
 const glowVertex = `
   varying vec2 vUv;
@@ -44,8 +56,8 @@ const glowFragment = `
 `;
 
 export function BigBangEffect({ radius, onComplete }: { radius: number; onComplete: () => void }) {
-  const positions = useMemo(() => new Float32Array(rays.length * 6), []);
-  const colors = useMemo(() => new Float32Array(rays.length * 6), []);
+  const positions = useMemo(() => new Float32Array(rayCount * verticesPerRay * 3), []);
+  const colors = useMemo(() => new Float32Array(rayCount * verticesPerRay * 3), []);
   const glow = useMemo(() => ({ brightness: { value: 0 } }), []);
   const glowMaterial = useRef<ShaderMaterial>(null);
   const wave = useRef<Mesh>(null);
@@ -96,15 +108,24 @@ export function BigBangEffect({ radius, onComplete }: { radius: number; onComple
       const light = ray.brightness * (expanding
         ? (1 - spread) ** 0.8
         : Math.min(1, Math.max(0, (time - ray.delay) / 0.16)) * (1 - gather) ** 0.1);
-      const offset = index * 6;
-      positions[offset] = ray.x * head;
-      positions[offset + 1] = ray.y * head;
-      positions[offset + 2] = ray.z * head;
-      positions[offset + 3] = ray.x * tail;
-      positions[offset + 4] = ray.y * tail;
-      positions[offset + 5] = ray.z * tail;
-      colors.fill(light, offset, offset + 3);
-      colors.fill(light * 0.12, offset + 3, offset + 6);
+      const pulse = 0.83 + 0.17 * Math.sin(time * 8 + ray.phase);
+      // 板状の軌跡を先端から尾に向けて細くし、半径ごとに向きをずらして曲げる。
+      for (let section = 0; section < sections.length; section++) {
+        const along = sections[section];
+        const distance = head + (tail - head) * along;
+        const angle = ray.angle + ray.bend * distance * Math.sin(distance * 4 + ray.phase + time * 2);
+        const x = Math.cos(angle);
+        const y = Math.sin(angle);
+        const halfWidth = ray.tipWidth * pulse * (1 - 0.96 * along) * Math.min(1, distance * 12);
+        const offset = (index * verticesPerRay + section * 2) * 3;
+        positions[offset] = x * distance - y * halfWidth;
+        positions[offset + 1] = y * distance + x * halfWidth;
+        positions[offset + 2] = ray.z * distance;
+        positions[offset + 3] = x * distance + y * halfWidth;
+        positions[offset + 4] = y * distance - x * halfWidth;
+        positions[offset + 5] = ray.z * distance;
+        colors.fill(light * (1 - 0.94 * along), offset, offset + 6);
+      }
     });
 
     positionAttribute.current.needsUpdate = true;
@@ -113,13 +134,15 @@ export function BigBangEffect({ radius, onComplete }: { radius: number; onComple
 
   return (
     <group scale={radius}>
-      <lineSegments frustumCulled={false}>
+      <mesh frustumCulled={false}>
         <bufferGeometry>
+          <bufferAttribute attach="index" args={[ribbonIndices, 1]} />
           <bufferAttribute ref={positionAttribute} attach="attributes-position" args={[positions, 3]} usage={DynamicDrawUsage} />
           <bufferAttribute ref={colorAttribute} attach="attributes-color" args={[colors, 3]} usage={DynamicDrawUsage} />
         </bufferGeometry>
-        <lineBasicMaterial vertexColors transparent blending={AdditiveBlending} depthWrite={false} toneMapped={false} />
-      </lineSegments>
+        <meshBasicMaterial vertexColors side={DoubleSide} transparent forceSinglePass blending={AdditiveBlending}
+          depthWrite={false} toneMapped={false} />
+      </mesh>
       <mesh>
         <planeGeometry args={[0.46, 0.46]} />
         <shaderMaterial ref={glowMaterial} vertexShader={glowVertex} fragmentShader={glowFragment} uniforms={glow}
