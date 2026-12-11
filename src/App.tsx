@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Camera } from 'three';
 import { BodyEditor } from './BodyEditor';
 import { MAX_BODIES, MAX_STARS } from './config';
+import { BODY_MODELS } from './bodyModels';
 import { initSimulation, type SimulationState } from './physics/simulation';
 import { sampleUniverse } from './sample';
 import type { BodyKind, CelestialBody, PlaybackState, Universe, Vec3 } from './types';
@@ -152,7 +153,7 @@ export function App({ initialUniverse, onStarOriginChange }: AppProps) {
   const addBody = (kind: BodyKind, model?: CelestialBody['model']) => {
     const number = nextBodyNumber.current++;
     const template = kind === 'star' ? primaryStar : planetTemplate;
-    const name = model === 'moon' ? '月' : kind === 'star' ? '恒星' : '惑星';
+    const name = model ? BODY_MODELS[model].name : kind === 'star' ? '恒星' : '惑星';
 
     updateBodies((current) => {
       if (current.length >= MAX_BODIES) return current;

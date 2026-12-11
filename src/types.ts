@@ -1,3 +1,5 @@
+import type { BodyModelId } from './bodyModels';
+
 // 共通ルールの型。README の「共通ルール」と同じ内容。
 // 変えるときは Issue に書き、全員に知らせてから変える。
 
@@ -14,7 +16,7 @@ export type PlaybackState = 'editing' | 'playing' | 'paused';
 export type CelestialBody = {
   id: string;
   kind: BodyKind;
-  model?: 'moon';
+  model?: BodyModelId;
   name: string;
   /** 色。例: '#ffcc33' */
   color: string;
