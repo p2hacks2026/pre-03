@@ -11,6 +11,9 @@ type Pattern = Exclude<BodyPattern, 'none'>;
 const SOURCES: Record<Pattern, string> = {
   stripe: 'textures/stripe.jpg',
   spot: 'textures/spot.jpg',
+  cloud: 'textures/cloud.jpg',
+  swirl: 'textures/swirl.jpg',
+  land: 'textures/land.jpg',
 };
 
 /** 濃い所の明るさ（天体の色に掛ける割合） */

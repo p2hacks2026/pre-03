@@ -2,11 +2,11 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import { EARTH_MASS, toMeters } from '../../config';
-import { MASS_RANGE, PATTERN_LABEL, SPEED_RATIO_RANGE, updateBody } from '../../core/bodyEdits';
+import { BODY_PATTERNS, MASS_RANGE, PATTERN_LABEL, SPEED_RATIO_RANGE, updateBody } from '../../core/bodyEdits';
 import type { RoomPoint } from '../../input/hands';
 import { planetPresets } from '../../presets';
 import type { SimulationState } from '../../physics/simulation';
-import type { BodyPattern, CelestialBody, Universe } from '../../types';
+import type { CelestialBody, Universe } from '../../types';
 import { PanelButton, PanelText } from './PanelParts';
 import { PanelBackdrop } from './PanelAppearance';
 import { XrColorWheel } from './XrColorWheel';
@@ -39,7 +39,6 @@ type Props = {
   onReturnToEdit?: () => void;
 };
 
-const PATTERNS: BodyPattern[] = ['none', 'stripe', 'spot'];
 const SPEED_STEP = 0.1;
 
 export function XrEditPanel({
@@ -71,7 +70,7 @@ export function XrEditPanel({
   }, [palm, editing]);
   const [hintIndex, setHintIndex] = useState(0);
   const marker = useRef<THREE.Mesh>(null);
-  const editorHeight = showHelp ? 0.317 : tab === 'new' ? 0.553 : tab === 'preset' ? 0.401 : 0.221;
+  const editorHeight = showHelp ? 0.317 : tab === 'new' ? 0.593 : tab === 'preset' ? 0.401 : 0.221;
   const top = editorHeight / 2;
   const panel = usePanelPlacement(editing ? palm : null, editorHeight);
 
@@ -269,10 +268,11 @@ export function XrEditPanel({
                   onChange={(color) => change({ color })} />
               </group>
               <PanelText position={[-0.15, top - 0.337]} width={0.034} height={0.032} align="center" lines={['柄']} />
-              {PATTERNS.map((pattern, i) => <PanelButton key={pattern} position={[-0.08 + i * 0.096, top - 0.337]}
+              {/* 柄は3つずつ2段に並べる */}
+              {BODY_PATTERNS.map((pattern, i) => <PanelButton key={pattern} position={[-0.08 + (i % 3) * 0.096, top - 0.337 - Math.floor(i / 3) * 0.04]}
                 width={0.085} height={0.034} label={PATTERN_LABEL[pattern]} disabled={!editedBody}
                 active={editedBody?.pattern === pattern} onPress={() => change({ pattern })} />)}
-              {selected && <group position={[0, top - 0.425, 0]}>
+              {selected && <group position={[0, top - 0.465, 0]}>
                 <MassSlider key={selected.id} body={selected} disabled={!editedBody} onChange={(mass) => change({ mass })} />
               </group>}
             </>}

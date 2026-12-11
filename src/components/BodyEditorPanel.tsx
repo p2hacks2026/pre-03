@@ -6,6 +6,7 @@ import {
   canAddBody,
   DISTANCE_RANGE,
   MASS_RANGE,
+  BODY_PATTERNS,
   PATTERN_LABEL,
   RADIUS_RANGE,
   removeBody,
@@ -446,9 +447,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
               disabled={disabled}
               onChange={(e) => setCustomPattern(e.target.value as BodyPattern)}
             >
-              <option value="none">{PATTERN_LABEL.none}</option>
-              <option value="stripe">{PATTERN_LABEL.stripe}</option>
-              <option value="spot">{PATTERN_LABEL.spot}</option>
+              {BODY_PATTERNS.map((pattern) => <option key={pattern} value={pattern}>{PATTERN_LABEL[pattern]}</option>)}
             </select>
           </label>
 
@@ -715,9 +714,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                         handleUpdateBody(body.id, { pattern: e.target.value as BodyPattern })
                       }
                     >
-                      <option value="none">{PATTERN_LABEL.none}</option>
-                      <option value="stripe">{PATTERN_LABEL.stripe}</option>
-                      <option value="spot">{PATTERN_LABEL.spot}</option>
+                      {BODY_PATTERNS.map((pattern) => <option key={pattern} value={pattern}>{PATTERN_LABEL[pattern]}</option>)}
                     </select>
                   </label>
 
