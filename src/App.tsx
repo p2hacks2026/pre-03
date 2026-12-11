@@ -67,6 +67,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const [browserName, setBrowserName] = useState<BrowserNameRequest | null>(null);
   const [browserNameError, setBrowserNameError] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
+  const [browserNameSaving, setBrowserNameSaving] = useState(false);
   const { bodies } = universe;
 
   // 再生の状態。止まっている間は、天体を主星から一列に並べる（initSimulation は distance だけ x 軸に置く。lineLayout と同じ並び）。
@@ -377,9 +378,30 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   }
 
   function cancelBrowserName() {
+    if (browserNameSaving) return;
     browserName?.onCancel();
     setBrowserNameError('');
     setBrowserName(null);
+  }
+
+  function confirmBrowserName(name: string) {
+    if (!browserName || browserNameSaving) return;
+    const finish = (error: string | void) => {
+      setBrowserNameSaving(false);
+      setBrowserNameError(error ?? '');
+      if (!error) setBrowserName(null);
+    };
+    const result = browserName.onConfirm(name);
+    if (result instanceof Promise) {
+      setBrowserNameError('');
+      setBrowserNameSaving(true);
+      void result.then(finish);
+    } else finish(result);
+  }
+
+  function applySavedUniverse(saved: Universe) {
+    setUniverse((current) => current.bodies === saved.bodies ? saved :
+      { ...current, id: saved.id, name: saved.name, createdAt: saved.createdAt });
   }
 
   return (
@@ -514,7 +536,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                 if (next) setUniverse(next);
                 setXrPreview(Boolean(next));
               }}
-              onLoad={loadXrWorkspace} onSaved={setUniverse} onLeave={leaveXrWorkspace}
+              onLoad={loadXrWorkspace} onSaved={applySavedUniverse} onLeave={leaveXrWorkspace}
               onAddPreset={(preset) => {
                 if (!canAddBody(editUniverse.bodies, preset.body.kind)) return;
                 const body = createPresetBody(preset);
@@ -538,7 +560,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       )}
       {pcSession && (
         <div hidden={!inPcFlow}>
-          <PcSessionControls session={pcSession} stage={pcStage} universe={universe} onRestoreSaved={setUniverse}
+          <PcSessionControls session={pcSession} stage={pcStage} universe={universe} onRestoreSaved={applySavedUniverse}
             onName={(name) => setUniverse((current) => ({ ...current, name }))} onPlay={() => setPcStage('play')}
             onEdit={() => {
               changePlaying(false);
@@ -548,13 +570,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
         </div>
       )}
       {browserName && <PcDialog title={browserName.title} onClose={cancelBrowserName}>
+        {browserNameSaving && <p role="status">宇宙を保存しています…</p>}
         {browserNameError && <p role="alert">{browserNameError}</p>}
-        <GalaxyNameForm initialName={browserName.initialName} action="決定"
-          onConfirm={(name) => {
-            const error = browserName.onConfirm(name);
-            setBrowserNameError(error ?? '');
-            if (!error) setBrowserName(null);
-          }}
+        <GalaxyNameForm initialName={browserName.initialName} action="決定" busy={browserNameSaving}
+          onConfirm={confirmBrowserName}
           onCancel={cancelBrowserName} />
       </PcDialog>}
     </main>

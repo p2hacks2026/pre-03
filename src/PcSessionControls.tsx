@@ -3,7 +3,7 @@ import { GalaxyNameForm } from './GalaxyNameForm';
 import { PcDialog } from './PcDialog';
 import type { Universe } from './types';
 import { UsageHelp } from './UsageNotice';
-import { universeRepository } from './universeRepository';
+import { useUniverseSave } from './useUniverseSave';
 
 export type PcStage = 'place' | 'edit' | 'play';
 
@@ -40,13 +40,14 @@ export function PcSessionControls({ session, stage, universe, onName, onPlay, on
   const [savedId, setSavedId] = useState(session.savedId);
   const [savedUniverse, setSavedUniverse] = useState(session.startAt === 'place' ? null : universe);
   const [error, setError] = useState('');
+  const { saving, save } = useUniverseSave();
 
   function show(next: Dialog | null) {
     setError('');
     setDialog(next);
   }
 
-  const close = () => show(null);
+  const close = () => { if (!saving) show(null); };
 
   function leave(destination: 'back' | 'home') {
     if (destination === 'home') session.onHome();
@@ -58,28 +59,21 @@ export function PcSessionControls({ session, stage, universe, onName, onPlay, on
     else leave(destination);
   }
 
-  function save(name: string, overwrite = false) {
-    const settings = { name, bodies: universe.bodies };
-    try {
-      let id = savedId;
-      if (overwrite && id) universeRepository.update(id, settings);
-      else id = universeRepository.create(settings).id;
-      const next = { ...universe, id, name };
-      setSavedId(id);
+  function saveSettings(name: string, overwrite = false) {
+    setError('');
+    void save(universe, name, overwrite ? savedId : undefined, (next) => {
+      setSavedId(next.id);
       setSavedUniverse(next);
       onRestoreSaved(next);
       show({ kind: 'saved' });
-    } catch (cause) {
-      setError(cause instanceof DOMException ? 'このブラウザに保存できませんでした。設定や空き容量を確認してください。' :
-        cause instanceof Error ? cause.message : '宇宙を保存できませんでした。');
-    }
+    }).then((failure) => { if (failure) setError(failure); });
   }
 
   function saveUniverse() {
     if (savedId) show({ kind: 'save' });
     else {
       show({ kind: 'new-save' });
-      save(universe.name);
+      saveSettings(universe.name);
     }
   }
 
@@ -93,6 +87,7 @@ export function PcSessionControls({ session, stage, universe, onName, onPlay, on
   function renderDialog() {
     if (!dialog) return null;
     const errorMessage = error && <p role="alert">{error}</p>;
+    const saveStatus = saving && <p role="status">宇宙を保存しています…</p>;
     switch (dialog.kind) {
       case 'help': return <UsageHelp onClose={close}><p>{helpText[stage]}</p></UsageHelp>;
       case 'name': return <PcDialog title="宇宙に名前をつける" onClose={close}>
@@ -105,18 +100,20 @@ export function PcSessionControls({ session, stage, universe, onName, onPlay, on
         <p>保存していない変更は失われます。</p>{confirm('変更を破棄', () => leave(dialog.destination))}
       </PcDialog>;
       case 'save': return <PcDialog title="保存方法を選ぶ" onClose={close}>
-        {errorMessage}
+        {saveStatus || errorMessage}
         <div className="pc-flow-actions">
-          <button type="button" onClick={close}>キャンセル</button>
-          <button type="button" onClick={() => show({ kind: 'save-copy' })}>別名保存</button>
-          <button type="button" className="primary" onClick={() => save(universe.name, true)}>上書き保存</button>
+          <button type="button" disabled={saving} onClick={close}>キャンセル</button>
+          <button type="button" disabled={saving} onClick={() => show({ kind: 'save-copy' })}>別名保存</button>
+          <button type="button" disabled={saving} className="primary" onClick={() => saveSettings(universe.name, true)}>上書き保存</button>
         </div>
       </PcDialog>;
       case 'new-save': return <PcDialog title="宇宙を保存" onClose={close}>
-        {errorMessage}{confirm('再試行', () => save(universe.name))}
+        {saveStatus || errorMessage}
+        {!saving && confirm('再試行', () => saveSettings(universe.name))}
       </PcDialog>;
       case 'save-copy': return <PcDialog title="別名で保存" onClose={close}>
-        {errorMessage}<GalaxyNameForm initialName={universe.name} action="保存" onCancel={close} onConfirm={save} />
+        {saveStatus || errorMessage}
+        <GalaxyNameForm initialName={universe.name} action="保存" busy={saving} onCancel={close} onConfirm={saveSettings} />
       </PcDialog>;
       case 'saved': return <PcDialog title="保存しました" onClose={close}>
         <p>「{universe.name}」をこのブラウザに保存しました。</p>

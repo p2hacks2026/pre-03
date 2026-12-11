@@ -6,6 +6,7 @@ import { sampleUniverse } from '../../sample';
 import type { Universe } from '../../types';
 import { usageNoticeLines } from '../../UsageNotice';
 import { createDraftUniverse, type SavedUniverse, universeRepository } from '../../universeRepository';
+import { useUniverseSave } from '../../useUniverseSave';
 import { XrBangLight, XrFlowPanel, type XrPanelAction } from './XrFlowPanel';
 import { type BrowserNameRequest, XrNamePanel } from './XrNamePanel';
 
@@ -59,6 +60,7 @@ export function XrUniverseFlow(props: Props) {
   const [sourceId, setSourceId] = useState<string>();
   const [savedId, setSavedId] = useState<string>();
   const [baseline, setBaseline] = useState<Universe | null>(null);
+  const { saving, save } = useUniverseSave();
 
   useEffect(() => {
     if (stage !== 'bang' || !session) return;
@@ -142,18 +144,18 @@ export function XrUniverseFlow(props: Props) {
     show(null);
   }
 
-  function save(name: string, overwrite = false) {
-    try {
-      const settings = { name, bodies: universe.bodies };
-      let id = savedId;
-      if (overwrite && id) universeRepository.update(id, settings);
-      else id = universeRepository.create(settings).id;
-      const next = { ...universe, id, name };
-      setSavedId(id);
+  function saveSettings(name: string, overwrite = false) {
+    setError('');
+    return save(universe, name, overwrite ? savedId : undefined, (next) => {
+      setSavedId(next.id);
       setBaseline(next);
       props.onSaved(next);
       show('saved');
-    } catch (cause) { return message(cause, '宇宙を保存できませんでした。'); }
+    });
+  }
+
+  function saveWithNotice(overwrite = false) {
+    void saveSettings(universe.name, overwrite).then((failure) => { if (failure) setError(failure); });
   }
 
   function saveUniverse() {
@@ -161,7 +163,7 @@ export function XrUniverseFlow(props: Props) {
     else if (sourceId === sampleUniverse.id) show('copy');
     else {
       show('new-save');
-      setError(save(universe.name) ?? '');
+      saveWithNotice();
     }
   }
 
@@ -192,11 +194,14 @@ export function XrUniverseFlow(props: Props) {
     const request: BrowserNameRequest = {
       title: naming ? '宇宙に名前をつける' : dialog === 'rename' ? '宇宙の名前を変更' : '別名で保存',
       initialName: !naming && dialog === 'rename' ? detail.name : universe.name,
-      onConfirm: naming ? complete : dialog === 'rename' ? rename : (name) => save(name),
+      onConfirm: naming ? complete : dialog === 'rename' ? rename : (name) => saveSettings(name),
       onCancel: naming ? props.onCancelName : cancel.run,
     };
-    return <XrNamePanel key={naming ? 'name' : dialog} session={session} request={request} onBrowserInput={props.onBrowserInput} side={side} />;
+    return <XrNamePanel key={naming ? 'name' : dialog} session={session} request={request} onBrowserInput={props.onBrowserInput}
+      side={side} saving={saving} />;
   }
+
+  if (saving) return panel('宇宙を保存しています…', []);
 
   switch (dialog) {
     case 'help': return panel('操作説明と利用上の注意', [{ label: '閉じる', run: cancel.run }], [
@@ -213,8 +218,8 @@ export function XrUniverseFlow(props: Props) {
         show(null);
       } },
     ], preset ? [preset.feature] : [], preset ? [preset.body] : []);
-    case 'save': return panel('保存方法を選ぶ', [cancel, { label: '上書き保存', run: () => setError(save(universe.name, true) ?? '') }, { label: '別名保存', run: () => show('copy') }], notices);
-    case 'new-save': return panel('宇宙を保存', [cancel, { label: '再試行', run: () => setError(save(universe.name) ?? '') }], notices);
+    case 'save': return panel('保存方法を選ぶ', [cancel, { label: '上書き保存', run: () => saveWithNotice(true) }, { label: '別名保存', run: () => show('copy') }], notices);
+    case 'new-save': return panel('宇宙を保存', [cancel, { label: '再試行', run: () => saveWithNotice() }], notices);
     case 'saved': return panel('保存しました', [
       { label: '閉じる', run: cancel.run }, { label: '保存一覧', run: () => { props.onLeave(); library(); } },
       { label: 'モード選択', run: () => leaveWorkspace('home') },

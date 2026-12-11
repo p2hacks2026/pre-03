@@ -51,7 +51,13 @@ function read(): SavedUniverse[] {
 
 function write(universes: SavedUniverse[]) {
   if (!universes.every(isUniverse)) throw new Error('宇宙の設定を確認してください。');
-  localStorage.setItem(storageKey, JSON.stringify({ version: 1, universes }));
+  const snapshots = universes.map(({ id, name, createdAt, updatedAt, bodies }) => ({
+    id, name, createdAt, updatedAt,
+    bodies: bodies.map(({ id, kind, name, color, radius, mass, pattern, distance, speedRatio }) => ({
+      id, kind, name, color, radius, mass, pattern, distance, speedRatio,
+    })),
+  }));
+  localStorage.setItem(storageKey, JSON.stringify({ version: 1, universes: snapshots }));
 }
 
 function change(id: string, update: (record: SavedUniverse) => SavedUniverse | null) {
@@ -81,7 +87,9 @@ export const universeRepository = {
     return record;
   },
   update(id: string, settings: UniverseSettings) {
-    change(id, (record) => ({ ...record, ...settings, updatedAt: new Date().toISOString() }));
+    const updated = change(id, (record) => ({ ...record, ...settings, updatedAt: new Date().toISOString() }));
+    if (!updated) throw new Error('宇宙を更新できませんでした。');
+    return updated;
   },
   rename(id: string, name: string) {
     return change(id, (record) => ({ ...record, name, updatedAt: new Date().toISOString() }));
