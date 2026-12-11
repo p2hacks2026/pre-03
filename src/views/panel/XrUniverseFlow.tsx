@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BIG_BANG_DURATION_MS, TIME_SCALES } from '../../config';
 import { canAddBody } from '../../core/bodyEdits';
 import { bodyPresets, createPresetBody, type BodyPreset } from '../../presets';
@@ -25,7 +25,7 @@ type Props = {
   onEdit: () => void;
   onAddPreset: (preset: BodyPreset) => void;
   onPlayingChange: (playing: boolean) => void;
-  onTimeScaleChange: (scale: TimeScale) => void;
+  onTimeScaleChange: (timeScale: TimeScale) => void;
   onSaved: (universe: Universe) => void;
   onLeave: () => void;
   onExitAr: () => void;
@@ -59,9 +59,12 @@ export function XrUniverseFlow(props: Props) {
   const [sourceId, setSourceId] = useState<string>();
   const [savedId, setSavedId] = useState<string>();
   const [baseline, setBaseline] = useState<Universe | null>(null);
+  const handledRewindTrigger = useRef(rewindTrigger);
 
   useEffect(() => {
-    if (rewindTrigger > 0 && stage === 'workspace') {
+    if (rewindTrigger === handledRewindTrigger.current) return;
+    handledRewindTrigger.current = rewindTrigger;
+    if (stage === 'workspace') {
       setError('');
       setDialog('rewind');
     }
