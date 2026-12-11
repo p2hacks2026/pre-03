@@ -28,6 +28,8 @@ type Props = {
   onFinishEditing: () => void;
   onCancelName: () => void;
   onEdit: () => void;
+  /** 「編集に戻りますか？」を取り消したとき（手のひらで開こうとした場所を忘れる。③） */
+  onRewindCancel?: () => void;
   onAddPreset: (preset: BodyPreset) => void;
   onPlayingChange: (playing: boolean) => void;
   onTimeScaleChange: (timeScale: TimeScale) => void;
@@ -226,7 +228,7 @@ export function XrUniverseFlow(props: Props) {
       side ? '指でボタンを押すと天体を編集できます。' : '「つくる」で新規作成、「みる」で保存一覧へ。',
       ...usageNoticeLines,
     ]);
-    case 'rewind': return panel('編集に戻りますか？', [cancel, { label: '編集に戻る', run: () => { props.onEdit(); show(null); } }], ['再生を止め、天体を初期配置に戻します。']);
+    case 'rewind': return panel('編集に戻りますか？', [{ ...cancel, run: () => { props.onRewindCancel?.(); show(null); } }, { label: '編集に戻る', run: () => { props.onEdit(); show(null); } }], ['再生を止め、天体を初期配置に戻します。']);
     case 'preset': return panel('既存の天体を追加', [
       ...bodyPresets.map((option) => ({ label: option.body.name, run: () => setPreset(option),
         active: option === preset, disabled: !canAddBody(props.editableBodies, option.body.kind) })),

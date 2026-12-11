@@ -18,8 +18,10 @@ export const FingerTouchContext = createContext<Hands | null>(null);
 
 /** 指先がボタンの面からこの距離（m）より手前に入ったら、押したとみなす（少し奥まで入っても押したまま） */
 const TOUCH_PRESS_DEPTH = 0.01;
-/** 押したあと、指先が面からこの距離（m）より離れたら、次に押せるようにする */
+/** 指先がボタンの正面で、面からこの距離（m）より手前に離れたら、次に押せるようにする。面の奥にこの距離より入ったら、押せないようにする */
 const TOUCH_RELEASE_DEPTH = 0.03;
+/** 次に押せるようにする「正面」の広さ。ボタンの縁から、この幅（m）だけ外まで（斜めから近づいても押せるように） */
+const TOUCH_ARM_MARGIN = 0.02;
 /** 指先が面のすぐ前（この距離 m 以内）にあれば、近づいている印にボタンを明るくする */
 const TOUCH_HOVER_DEPTH = 0.05;
 /** ボタンの縁から、この幅（m）だけ外でも当たりにする（指先の位置の揺れのぶん） */
@@ -121,8 +123,11 @@ export function PanelButton({
   const [hover, setHover] = useState(false);
   const hands = useContext(FingerTouchContext);
   const plane = useRef<THREE.Mesh>(null);
-  /** 指先で押している途中か（左右それぞれ）。押してから離すまで、もう一度は押さない */
-  const touching = useRef<Record<Handedness, boolean>>({ left: false, right: false });
+  /**
+   * 指先で押せる状態か（左右それぞれ）。ボタンの正面で面から離れているのを見たときだけ押せるようにし、押したら、また正面で離れるまで押さない。
+   * 正面の外（横）に出た・面の奥に入った・手を見失ったときも押せなくする（横や裏から入ったり、裏で手が見え直したりしたとき押さないように）
+   */
+  const armed = useRef<Record<Handedness, boolean>>({ left: false, right: false });
   // 前のフレームで見えていたか（出たばかりかを知るため）
   const shown = useRef(false);
   const fingerHover = useRef(false);
@@ -140,12 +145,14 @@ export function PanelButton({
     align: 'center',
   });
 
-  const pressNow = () => {
-    if (disabled) return;
+  /** 押す。待ち時間の中などで受け付けなかったら false */
+  const pressNow = (): boolean => {
+    if (disabled) return false;
     const now = performance.now();
-    if (now - lastPressAt.current < PRESS_COOLDOWN_MS) return;
+    if (now - lastPressAt.current < PRESS_COOLDOWN_MS) return false;
     lastPressAt.current = now;
     onPress();
+    return true;
   };
 
   const press = (e: ThreeEvent<MouseEvent>) => {
@@ -160,27 +167,30 @@ export function PanelButton({
       shown.current = false;
       return;
     }
-    // 出たばかりのボタンは、指先がいったん離れてから押せる（手の上にパネルが出たとき、そのまま押してしまわないように）
+    // 出たばかりのボタンは、指先がいったん正面で離れてから押せる（手の上にパネルが出たとき、そのまま押してしまわないように）
     if (!shown.current) {
       shown.current = true;
-      touching.current.left = true;
-      touching.current.right = true;
+      armed.current.left = false;
+      armed.current.right = false;
     }
     mesh.updateWorldMatrix(true, false);
     let near = false;
     for (const side of SIDES) {
       const tip = hands[side].visible ? hands[side].indexTip : null;
       if (!tip) {
-        touching.current[side] = false;
+        armed.current[side] = false;
         continue;
       }
       const p = mesh.worldToLocal(local.current.set(tip.x, tip.y, tip.z));
       const inside = Math.abs(p.x) <= width / 2 + TOUCH_MARGIN && Math.abs(p.y) <= height / 2 + TOUCH_MARGIN;
-      if (!inside || p.z > TOUCH_RELEASE_DEPTH || p.z < -TOUCH_RELEASE_DEPTH) {
-        touching.current[side] = false;
-      } else if (!touching.current[side] && p.z < TOUCH_PRESS_DEPTH) {
-        touching.current[side] = true;
-        pressNow();
+      const inFront = Math.abs(p.x) <= width / 2 + TOUCH_ARM_MARGIN && Math.abs(p.y) <= height / 2 + TOUCH_ARM_MARGIN;
+      if (!inFront || p.z < -TOUCH_RELEASE_DEPTH) {
+        armed.current[side] = false;
+      } else if (p.z > TOUCH_RELEASE_DEPTH) {
+        armed.current[side] = true;
+      } else if (armed.current[side] && inside && p.z < TOUCH_PRESS_DEPTH && pressNow()) {
+        // 受け付けなかったとき（待ち時間の中）は押せるままにして、待ち時間が過ぎたら押す
+        armed.current[side] = false;
       }
       if (inside && p.z < TOUCH_HOVER_DEPTH && p.z > -TOUCH_RELEASE_DEPTH) near = true;
       // 指先が面より奥に入っていたら、見えている手を面まで戻すように知らせる（PushStopHand）

@@ -111,6 +111,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
 
   /** ヒント欄の「編集に戻る」ボタン：既存の確認ダイアログがあればそれを開く */
   const requestReturnFromHint = () => {
+    pendingPalm.current = null;
     if (inPcFlow) {
       setPcRewindTrigger((n) => n + 1);
       return;
@@ -179,6 +180,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   /** 下書きを宇宙（一列の、決めた距離の場所）に入れる。distance を渡すと、その距離に入れる（手で置いたとき） */
   const commitDraft = (distance?: number) => {
     if (!draft) return;
+    beforeDraft.current = null;
     const body = distance === undefined ? draft.body : { ...draft.body, distance };
     const bodies = [...universe.bodies, body];
     setUniverse({ ...universe, bodies });
@@ -194,13 +196,18 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
 
   // 手で置いた（左手でつまんだ）とき：その距離で宇宙に入れて、そのまま編集を終えて再生する
   // （changeEditing(false) は中で下書きをもう一度入れてしまうので使わない）
-  // 宇宙にまだ名前がなければ、パネルの「完成」と同じく、名前を入力してから再生する（requestXrCompletion）
+  // 宇宙にまだ名前がなければ、パネルの「完成」と同じく、名前を入力してから再生する（requestXrCompletion）。
+  // 名前が決まるまでは宇宙に入れず、置こうとした距離だけ下書きに覚えておく（名前を確定したら、完成の処理で一度だけ入る。
+  // 取り消したら、下書きはそのまま浮かんでいるので、持ち直して置き直せる）
   const placeDraftByHand = (distance: number) => {
-    commitDraft(distance);
+    if (!draft) return;
     if (!universe.name) {
+      setDraft({ ...draft, body: { ...draft.body, distance } });
+      setDraftInHand(false);
       requestXrCompletion();
       return;
     }
+    commitDraft(distance);
     setEditing(false);
     setPlaying(true);
   };
@@ -215,10 +222,31 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       setPanelSide(null);
     }
   }, [editing]);
+  // 再生画面（一時停止中も）から手のひらで開くときは、パネルの「編集に戻る」と同じ確認を通す（再生の結果が消えるので）。
+  // 確認で「編集に戻る」を選んだときだけ、ここに覚えておいた手の上にパネルを出す。取り消したら何も変えない
+  const pendingPalm = useRef<{ position: Vector3; side: Handedness } | null>(null);
+  const applyPendingPalm = () => {
+    const palm = pendingPalm.current;
+    pendingPalm.current = null;
+    if (!palm) return;
+    setPanelAnchor(palm.position);
+    setPanelSide(palm.side);
+  };
   const openEditingAt = (position: Vector3, side: Handedness) => {
-    setPanelAnchor(position);
-    setPanelSide(side);
-    if (!editing) changeEditing(true);
+    if (editing) {
+      setPanelAnchor(position);
+      setPanelSide(side);
+      return;
+    }
+    if (inXrFlow) {
+      setXrRewindTrigger((n) => n + 1);
+      pendingPalm.current = { position, side };
+      return;
+    }
+    // 確認の画面がない（Quest の流れの外）ときは、すぐ編集に戻る
+    returnToEdit();
+    pendingPalm.current = { position, side };
+    applyPendingPalm();
   };
 
   const changeEditing = (next: boolean) => {
@@ -242,11 +270,31 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
 
   // 両手で天体を作ったら、下書きとして目の前に浮かべ、その天体を選んで編集を始める。
   // 前の下書きが残っていたら、先に宇宙に入れる
-  // 天体を作る前に再生していたか（作った天体を消して編集を抜けるとき、その状態に戻す）
-  const playingBeforeDraft = useRef(false);
+  // 天体を作る前の状態（作った天体だけを消したとき、ここに戻す）。
+  // 宇宙の天体（bodies）が作る前と同じなら、再生の位置・経過時間・倍率・ヒントまで戻して続きから再生する。
+  // 下書きの間にほかの天体も変えていたら、その変更は残し、倍率と再生・編集の状態だけ戻して初期配置から始める
+  const beforeDraft = useRef<{
+    editing: boolean;
+    playing: boolean;
+    timeScale: TimeScale;
+    hints: string[];
+    bodies: CelestialBody[] | null;
+    sim: SimulationState;
+  } | null>(null);
   const createDraft = (body: CelestialBody, from: Vec3, position: Vec3) => {
     commitDraft();
-    playingBeforeDraft.current = playing;
+    beforeDraft.current = {
+      editing,
+      playing,
+      timeScale,
+      hints,
+      // 前の下書きを入れたときは天体が変わるので、再生の続きには戻さない
+      bodies: draft ? null : universe.bodies,
+      sim: structuredClone(simRef.current),
+    };
+    // パネルは下書きの隣に出す（手のひらで出した場所は使わない）
+    setPanelAnchor(null);
+    setPanelSide(null);
     setDraft({ body, from, position });
     setSelectedId(body.id);
     setEditing(true);
@@ -265,12 +313,24 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       if (body) {
         setDraft({ ...draft, body });
       } else {
-        // 一覧から消えた（光線で切った・パネルの「取り消し」）：下書きを取り消し、編集を抜けて、作る前の状態に戻す。
+        // 一覧から消えた（光線で切った・パネルの「取り消し」）：下書きを取り消し、作る前の状態に戻す（beforeDraft）。
         // changeEditing(false) は中で下書きを宇宙に入れてしまうので使わない
+        const before = beforeDraft.current;
+        beforeDraft.current = null;
+        const rest = next.filter((b) => b.id !== draft.body.id);
+        const unchanged = before !== null && before.bodies === universe.bodies &&
+          rest.length === universe.bodies.length && rest.every((b, i) => b === universe.bodies[i]);
         setDraft(null);
         setDraftInHand(false);
-        setEditing(false);
-        setPlaying(playingBeforeDraft.current);
+        setEditing(before?.editing ?? false);
+        setPlaying(before?.playing ?? false);
+        if (before) setTimeScale(before.timeScale);
+        if (unchanged) {
+          // 宇宙の天体は変えない（変えると初期配置に並べ直されるので）。再生の続きから
+          simRef.current = before.sim;
+          setHints(before.hints);
+          return;
+        }
       }
     }
     setUniverse((u) => ({ ...u, bodies: next.filter((b) => b.id !== draft?.body.id) }));
@@ -793,7 +853,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     simRef={simRef}
                     handLock={handLock}
                     onCreate={createDraft}
-                    enabled={!editing}
+                    // 編集中でも作れる（新しい宇宙は編集から始まるので）。作りかけの天体があるときと、名前の入力中は作らない
+                    enabled={!draft && !xrNaming}
                   />
                   <FrameToResize
                     universe={editUniverse}
@@ -858,7 +919,12 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                 setSelectedId(body.id);
               }}
               onComplete={completeXrUniverse} onFinishEditing={requestXrCompletion} onCancelName={() => setXrNaming(false)}
-              onEdit={() => changeEditing(true)} onPlayingChange={changePlaying}
+              onEdit={() => {
+                changeEditing(true);
+                applyPendingPalm();
+              }}
+              onRewindCancel={() => { pendingPalm.current = null; }}
+              onPlayingChange={changePlaying}
               onTimeScaleChange={setTimeScale} onExitAr={() => void endAr()}
               onBrowserInput={useBrowserName} />}
           </XR>

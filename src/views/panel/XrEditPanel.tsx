@@ -121,14 +121,18 @@ export function XrEditPanel({
     }
   });
 
-  /** 下書きがあれば左隣に、自分の方へ向けて置く（下書きが変わったときだけ決め直す。押している間に動かないように） */
+  /**
+   * 手のひらで開いたら（anchor）その手の上に、そうでなく下書きがあれば左隣に、自分の方へ向けて置く
+   * （置き場所が変わったときだけ決め直す。押している間に動かないように）。
+   * 下書きの編集中でも、手のひらで開き直したら手の上に出す（光線を出せる手 panelSide も App で一緒に変わる）
+   */
   const placePanel = () => {
     const g = panel.current;
     if (!g || !g.parent) return;
-    const key = draft ? `${draft.id}:${draft.position.join(',')}` : anchor ? `anchor:${anchor.toArray().join(',')}` : null;
+    const key = anchor ? `anchor:${anchor.toArray().join(',')}` : draft ? `${draft.id}:${draft.position.join(',')}` : null;
     if (key === placedFor.current) return;
     placedFor.current = key;
-    if (!draft && anchor) {
+    if (anchor) {
       // 手の上：下の縁が手のひらから PANEL_ABOVE_HAND_GAP 上。出たときの場所に止めて、自分の方へ向ける（手を動かしても変えない）
       const eye = g.parent.worldToLocal(camera.getWorldPosition(new THREE.Vector3()));
       const above = anchor.clone();
