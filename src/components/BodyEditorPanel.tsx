@@ -29,7 +29,6 @@ type BodyTemplate = Pick<CelestialBody, 'kind' | 'name' | 'color' | 'radius' | '
 type PresetDefinition = BodyTemplate & {
   id: string;
   label: string;
-  description: string;
 };
 
 /** 既存の天体プリセット一覧（特徴説明付き） */
@@ -43,7 +42,6 @@ const PRESET_BODIES: PresetDefinition[] = [
     radius: 0.15,
     mass: 1,
     pattern: 'none',
-    description: '標準的な恒星です。強い重力で周囲の惑星を従えます（2個目の恒星として連星を作ることもできます）。',
   },
   {
     id: 'preset-earth', model: 'earth',
@@ -54,7 +52,6 @@ const PRESET_BODIES: PresetDefinition[] = [
     radius: 0.05,
     mass: EARTH_MASS,
     pattern: 'none',
-    description: '私たちが住む標準的な岩石惑星です。バランスの良い軌道を描きます。',
   },
   {
     id: 'preset-mars', model: 'mars',
@@ -65,7 +62,6 @@ const PRESET_BODIES: PresetDefinition[] = [
     radius: 0.04,
     mass: 0.107 * EARTH_MASS,
     pattern: 'none',
-    description: '地球の約10分の1の重さの小さな赤い惑星です。他の大きな惑星の影響を受けやすい性質があります。',
   },
   {
     id: 'preset-jupiter', model: 'jupiter',
@@ -76,13 +72,11 @@ const PRESET_BODIES: PresetDefinition[] = [
     radius: 0.1,
     mass: 317.8 * EARTH_MASS,
     pattern: 'stripe',
-    description: '地球の約318倍の重さを持つ巨大なガス惑星です。しま模様が特徴で、近くの小惑星の軌道を大きく曲げます。',
   },
   // 上で並べた太陽・火星・木星は、2回出さない
-  ...bodyPresets.filter(({ body }) => body.model !== undefined && !['sun', 'mars', 'jupiter'].includes(body.model)).map(({ body, feature }) => ({
+  ...bodyPresets.filter(({ body }) => body.model !== undefined && !['sun', 'mars', 'jupiter'].includes(body.model)).map(({ body }) => ({
     ...body,
     label: body.name,
-    description: feature,
   })),
 ];
 
@@ -121,6 +115,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
   const [creationTab, setCreationTab] = useState<'preset' | 'custom'>('preset');
   // プリセット選択プレビュー用の状態
   const [selectedPreset, setSelectedPreset] = useState<PresetDefinition | null>(null);
+  const selectedFeature = selectedPreset && bodyPresets.find(({ body }) => body.model === selectedPreset.model)?.feature;
 
   // オリジナル天体作成フォームの状態（main の共通範囲に合わせる）
   const [customKind, setCustomKind] = useState<BodyKind>('planet');
@@ -318,7 +313,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                 （{selectedPreset.kind === 'star' ? '恒星' : '惑星'}）
               </span>
             </div>
-            <p className="preset-feature">{selectedPreset.description}</p>
+            {selectedFeature && <p className="preset-feature">{selectedFeature}</p>}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', fontSize: '0.82rem', color: '#94a3b8' }}>
               <span>大きさ（半径）: {selectedPreset.radius}</span>
               <span>
