@@ -20,6 +20,8 @@ type Props = {
   universe: Universe;
   onEdit: () => void;
   onRestoreSaved: (universe: Universe) => void;
+  saveRequested?: boolean;
+  onSaveRequestHandled?: () => void;
   /** ヒント枠側に「編集に戻る」を移している間はナビ側のボタンを隠す */
   hideRewind?: boolean;
   /** 外部（ヒント枠など）から確認ダイアログを開くためのトリガー値 */
@@ -42,6 +44,8 @@ export function PcSessionControls({
   universe,
   onEdit,
   onRestoreSaved,
+  saveRequested = false,
+  onSaveRequestHandled,
   hideRewind = false,
   rewindTrigger = 0,
 }: Props) {
@@ -60,6 +64,14 @@ export function PcSessionControls({
       setDialog({ kind: 'rewind' });
     }
   }, [rewindTrigger]);
+
+  useEffect(() => {
+    if (!saveRequested || stage === 'place') return;
+    setError('');
+    setSavedNotice(false);
+    setDialog(savedId ? { kind: 'save' } : { kind: 'new-save' });
+    onSaveRequestHandled?.();
+  }, [saveRequested, stage, savedId, onSaveRequestHandled]);
 
   function show(next: Dialog | null) {
     setError('');
@@ -119,15 +131,15 @@ export function PcSessionControls({
       </PcDialog>;
       case 'save': return <PcDialog title="保存方法を選ぶ" onClose={close}>
         {saveStatus || errorMessage}
-        <div className="pc-flow-actions">
-          <button type="button" disabled={saving} onClick={close}>キャンセル</button>
+        <div className="pc-save-options">
           <button type="button" disabled={saving} onClick={() => saveSettings()}>新規保存</button>
           <button type="button" disabled={saving} className="primary" onClick={() => saveSettings(true)}>上書き保存</button>
+          <button type="button" className="pc-save-cancel" disabled={saving} onClick={close}>キャンセル</button>
         </div>
       </PcDialog>;
       case 'new-save': return <PcDialog title="宇宙を保存" onClose={close}>
         {saveStatus || errorMessage}
-        {!saving && confirm('再試行', () => saveSettings())}
+        {!saving && confirm(error ? '再試行' : '保存', () => saveSettings())}
       </PcDialog>;
     }
   }

@@ -1,8 +1,9 @@
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import type { Handedness, Hands } from '../../input/hands';
 import { reportFingerPush } from '../PushStopHand';
+import { HolographicButtonFrame, HOLOGRAPHIC_CORNER_RATIO } from './HolographicButtonFrame';
 import { readableTextColor, usePanelAppearance } from './PanelAppearance';
 
 // 3Dパネルの部品（ボタンと文字）。AR・VR の中では HTML が見えないので、文字をキャンバスに描いて板に貼る。
@@ -21,6 +22,11 @@ export const FingerTouchContext = createContext<Hands | null>(null);
 const TOUCH_PRESS_DEPTH = 0.01;
 /** 指先がボタンの正面で、面からこの距離（m）より手前に離れたら、次に押せるようにする。面の奥にこの距離より入ったら、押せないようにする */
 const TOUCH_RELEASE_DEPTH = 0.03;
+/**
+ * なぞる操作（useFingerDrag）で、値を動かす指先の面からの距離（m）。面に当たった感触がないので、なぞる途中で少し浮いても動くようにする。
+ * これより手前（TOUCH_RELEASE_DEPTH まで）は、離していく途中として値を止める
+ */
+const TOUCH_DRAG_DEPTH = 0.02;
 /** 次に押せるようにする「正面」の広さ。ボタンの縁から、この幅（m）だけ外まで（斜めから近づいても押せるように） */
 const TOUCH_ARM_MARGIN = 0.02;
 /** 指先が面のすぐ前（この距離 m 以内）にあれば、近づいている印にボタンを明るくする */
@@ -39,8 +45,6 @@ type TextStyle = {
   fontSize: number;
   align: 'left' | 'center';
   wrap?: boolean;
-  cutCorners?: boolean;
-  selected?: boolean;
   icon?: 'home';
 };
 
@@ -75,33 +79,7 @@ function useTextTexture(lines: string[], width: number, height: number, style: T
     canvas.height = Math.round(height * PIXELS_PER_METER);
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = style.background;
-    if (style.cutCorners) {
-      const w = canvas.width;
-      const h = canvas.height;
-      const cut = Math.round(Math.min(w, h) * 0.16);
-      ctx.beginPath();
-      ctx.moveTo(cut, 0);
-      ctx.lineTo(w - cut, 0);
-      ctx.lineTo(w, cut);
-      ctx.lineTo(w, h - cut);
-      ctx.lineTo(w - cut, h);
-      ctx.lineTo(cut, h);
-      ctx.lineTo(0, h - cut);
-      ctx.lineTo(0, cut);
-      ctx.closePath();
-      ctx.fill();
-      if (style.selected) {
-        ctx.save();
-        ctx.clip();
-        ctx.lineWidth = 20;
-        ctx.strokeStyle = '#101b2d';
-        ctx.stroke();
-        ctx.lineWidth = 8;
-        ctx.strokeStyle = '#ffffff';
-        ctx.stroke();
-        ctx.restore();
-      }
-    } else ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = style.color;
     const fontPx = style.fontSize * PIXELS_PER_METER;
     ctx.font = `${fontPx}px sans-serif`;
@@ -139,7 +117,7 @@ function useTextTexture(lines: string[], width: number, height: number, style: T
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, width, height, style.background, style.color, style.fontSize, style.align, style.wrap, style.cutCorners, style.selected, style.icon]);
+  }, [key, width, height, style.background, style.color, style.fontSize, style.align, style.wrap, style.icon]);
   useEffect(() => () => texture.dispose(), [texture]);
   return texture;
 }
@@ -151,9 +129,7 @@ type ButtonProps = {
   label: string;
   icon?: 'home';
   fontSize?: number;
-  /** ボタンの色。色を選ぶボタンは、その色にする */
-  color?: string;
-  textColor?: string;
+  destructive?: boolean;
   /** 今選ばれている（枠を付ける） */
   active?: boolean;
   disabled?: boolean;
@@ -168,8 +144,7 @@ export function PanelButton({
   label,
   icon,
   fontSize = height * 0.5,
-  color = '#86caff',
-  textColor,
+  destructive = false,
   active = false,
   disabled = false,
   onPress,
@@ -192,15 +167,15 @@ export function PanelButton({
   // （押して画面が切り替わったとき、同じ場所に出た別のボタンまで続けて押されないように）
   const lastPressAt = useRef(performance.now());
   const [pressed, setPressed] = useState(false);
-  const { light } = usePanelAppearance();
-  const background = disabled ? (light ? '#829ab1' : '#334b61') : pressed ? '#167aa9' : hover ? lighten(color) : color;
+  const { light, text } = usePanelAppearance();
+  const glowColor = disabled ? '#829ab1' : destructive ? '#f995a2' : active ? '#fff1a6' : '#65eaff';
+  const glowIntensity = disabled ? 0.32 : pressed || active ? 1 : hover ? 0.9 : 0.72;
+  const cornerCut = Math.min(height * HOLOGRAPHIC_CORNER_RATIO, width / 2);
   const texture = useTextTexture([label], width, height, {
-    background,
-    color: textColor ?? readableTextColor(background),
+    background: '#00000000',
+    color: disabled ? (light ? '#3b4f67' : '#91a9c4') : text,
     fontSize,
     align: 'center',
-    cutCorners: true,
-    selected: active,
     icon,
   });
 
@@ -283,8 +258,9 @@ export function PanelButton({
         onPointerLeave={() => { setHover(false); setPressed(false); }}
       >
         <planeGeometry args={[width, height]} />
-        <meshBasicMaterial map={texture} transparent alphaTest={0.01} />
+        <meshBasicMaterial map={texture} transparent alphaTest={0.01} toneMapped={false} />
       </mesh>
+      <HolographicButtonFrame width={width} height={height} cornerCut={cornerCut} color={glowColor} intensity={glowIntensity} />
     </group>
   );
 }
@@ -313,12 +289,100 @@ export function PanelText({ position, width, height, lines, fontSize = 0.016, al
 }
 
 /** 自分と親がすべて表示されているか（隠れているパネルのボタンは、指で触れても押さない） */
+/** 指でなぞる操作に渡す、面の上の位置（面の中心が原点。x が右、y が上、m） */
+export type FingerDragHandlers = {
+  onStart?: (point: THREE.Vector3) => void;
+  onMove?: (point: THREE.Vector3) => void;
+  /** 指を離した（面から手前に戻した）とき。手を見失った・面が隠れた・範囲の外へ大きく出たときは onCancel */
+  onEnd?: (point: THREE.Vector3) => void;
+  onCancel?: () => void;
+};
+
+/**
+ * 人差し指の先で面に触れて、なぞる操作（スライダー・色の輪）。ボタン（PanelButton）と同じく、
+ * 正面で面から離れているのを見てから、面に触れたら始め（onStart）、触れたまま動かすと onMove、面から手前に離すと onEnd。
+ * mesh は平らな面（planeGeometry・circleGeometry）で、width・height はその範囲（m）。round なら丸い面（色の輪）として、丸の中に触れたときだけ始める。
+ * 値を動かすのは、指先が面の近く（面から TOUCH_DRAG_DEPTH まで）にある間だけ。離していく途中で指が横にずれても、値は変わらない
+ */
+export function useFingerDrag(mesh: RefObject<THREE.Object3D | null>, width: number, height: number,
+  handlers: FingerDragHandlers, enabled = true, round = false) {
+  const hands = useContext(FingerTouchContext);
+  const latest = useRef(handlers);
+  latest.current = handlers;
+  const armed = useRef<Record<Handedness, boolean>>({ left: false, right: false });
+  const active = useRef<Handedness | null>(null);
+  const last = useRef(new THREE.Vector3());
+  const local = useRef(new THREE.Vector3());
+  const surface = useRef(new THREE.Vector3());
+  const tipWorld = useRef(new THREE.Vector3());
+
+  useFrame(() => {
+    const target = mesh.current;
+    if (!hands || !target || !enabled || !shownInWorld(target)) {
+      armed.current.left = armed.current.right = false;
+      if (active.current) {
+        active.current = null;
+        latest.current.onCancel?.();
+      }
+      return;
+    }
+    target.updateWorldMatrix(true, false);
+    const read = (side: Handedness) => {
+      const tip = hands[side].visible ? hands[side].indexTip : null;
+      return tip ? { tip, p: target.worldToLocal(local.current.set(tip.x, tip.y, tip.z)) } : null;
+    };
+    // なぞっている途中：面から手前に離したら終わり。範囲から大きく外れた・手を見失ったら取り消す
+    if (active.current) {
+      const side = active.current;
+      const seen = read(side);
+      const out = !seen || Math.abs(seen.p.x) > width / 2 + TOUCH_ARM_MARGIN * 2 || Math.abs(seen.p.y) > height / 2 + TOUCH_ARM_MARGIN * 2
+        || seen.p.z < -TOUCH_RELEASE_DEPTH * 2;
+      if (out) {
+        active.current = null;
+        armed.current[side] = false;
+        latest.current.onCancel?.();
+      } else if (seen.p.z > TOUCH_RELEASE_DEPTH) {
+        active.current = null;
+        armed.current[side] = true;
+        latest.current.onEnd?.(last.current.clone());
+      } else if (seen.p.z <= TOUCH_DRAG_DEPTH) {
+        // 面の近くにある間だけ動かす（離していく途中は、最後の値のまま）
+        last.current.set(THREE.MathUtils.clamp(seen.p.x, -width / 2, width / 2), THREE.MathUtils.clamp(seen.p.y, -height / 2, height / 2), 0);
+        latest.current.onMove?.(last.current.clone());
+        if (seen.p.z < 0) {
+          target.localToWorld(surface.current.set(seen.p.x, seen.p.y, 0));
+          reportFingerPush(side, surface.current.sub(tipWorld.current.set(seen.tip.x, seen.tip.y, seen.tip.z)));
+        }
+      }
+      return;
+    }
+    for (const side of SIDES) {
+      const seen = read(side);
+      if (!seen) {
+        armed.current[side] = false;
+        continue;
+      }
+      const { p } = seen;
+      const inside = round
+        ? Math.hypot(p.x / (width / 2), p.y / (height / 2)) <= 1 + TOUCH_MARGIN / (width / 2)
+        : Math.abs(p.x) <= width / 2 + TOUCH_MARGIN && Math.abs(p.y) <= height / 2 + TOUCH_MARGIN;
+      const inFront = Math.abs(p.x) <= width / 2 + TOUCH_ARM_MARGIN && Math.abs(p.y) <= height / 2 + TOUCH_ARM_MARGIN;
+      if (!inFront || p.z < -TOUCH_RELEASE_DEPTH) {
+        armed.current[side] = false;
+      } else if (p.z > TOUCH_RELEASE_DEPTH) {
+        armed.current[side] = true;
+      } else if (armed.current[side] && inside && p.z < TOUCH_PRESS_DEPTH) {
+        armed.current[side] = false;
+        active.current = side;
+        last.current.set(THREE.MathUtils.clamp(p.x, -width / 2, width / 2), THREE.MathUtils.clamp(p.y, -height / 2, height / 2), 0);
+        latest.current.onStart?.(last.current.clone());
+        return;
+      }
+    }
+  });
+}
+
 function shownInWorld(object: THREE.Object3D): boolean {
   for (let o: THREE.Object3D | null = object; o; o = o.parent) if (!o.visible) return false;
   return true;
-}
-
-/** 色を少し明るくする（指を近づけたとき） */
-function lighten(color: string): string {
-  return '#' + new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.25).getHexString();
 }

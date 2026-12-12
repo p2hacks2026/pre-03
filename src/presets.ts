@@ -1,6 +1,6 @@
 import { BODY_MODELS, type BodyModelId } from './bodyModels';
 import { EARTH_MASS } from './config';
-import { addBody } from './core/bodyEdits';
+import { canAddBody, findSafeDistance, updateBody } from './core/bodyEdits';
 import { sampleUniverse } from './sample';
 import type { CelestialBody } from './types';
 
@@ -25,7 +25,7 @@ function modelPreset(
 const mercury = modelPreset('mercury', { color: '#a29c91', radius: 0.024, mass: 0.1 * EARTH_MASS, pattern: 'none' }, '太陽にいちばん近い、クレーターだらけの小さな惑星です。');
 const venus = modelPreset('venus', { color: '#e5bd77', radius: 0.047, mass: 0.815 * EARTH_MASS, pattern: 'none' }, '厚い雲に覆われた、地球とほぼ同じ大きさの惑星です。');
 const earthToJupiter = [
-  { body: earth, feature: '表面の多くが海に覆われた青い岩石惑星です。' },
+  modelPreset('earth', earth, '表面の多くが海に覆われた青い岩石惑星です。'),
   modelPreset('mars', mars, '表面の酸化鉄で赤く見える岩石惑星です。'),
   modelPreset('jupiter', jupiter, '太陽系で最も大きな惑星。雲の縞模様が特徴です。'),
 ];
@@ -73,7 +73,9 @@ export function createPresetBody(preset: BodyPreset): CelestialBody {
 }
 
 export function appendPresetBody(bodies: CelestialBody[], presetBody: CelestialBody): CelestialBody[] {
-  const updated = addBody(bodies, presetBody.kind, presetBody.id);
-  const slot = updated[bodies.length];
-  return slot ? [...bodies, { ...presetBody, distance: slot.distance }] : bodies;
+  if (!canAddBody(bodies, presetBody.kind)) return bodies;
+  const distance = findSafeDistance(bodies, presetBody.radius);
+  if (distance === null) return bodies;
+  const nextBody: CelestialBody = { ...presetBody, distance };
+  return updateBody([...bodies, nextBody], nextBody.id, nextBody);
 }

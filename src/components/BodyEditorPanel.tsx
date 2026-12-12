@@ -1,16 +1,19 @@
 import { useState } from 'react';
-import { EARTH_MASS } from '../config';
+import { bodySize, EARTH_MASS } from '../config';
 import {
   BODY_COLORS,
   BODY_LIMIT,
   canAddBody,
   DISTANCE_RANGE,
   MASS_RANGE,
+  BODY_PATTERNS,
   PATTERN_LABEL,
   RADIUS_RANGE,
+  minDistanceFrom,
   removeBody,
   updateBody,
 } from '../core/bodyEdits';
+import { hasBodyModel, MODEL_PATTERN_NOTE } from '../bodyModels';
 import { sampleUniverse } from '../sample';
 import { bodyPresets } from '../presets';
 import type { BodyKind, BodyPattern, CelestialBody } from '../types';
@@ -43,7 +46,7 @@ const PRESET_BODIES: PresetDefinition[] = [
     description: '標準的な恒星です。強い重力で周囲の惑星を従えます（2個目の恒星として連星を作ることもできます）。',
   },
   {
-    id: 'preset-earth',
+    id: 'preset-earth', model: 'earth',
     label: '🌍 地球',
     kind: 'planet',
     name: '地球',
@@ -95,7 +98,7 @@ function findAvailableDistance(bodies: CelestialBody[], newRadius: number): numb
 
   // 主星（距離 0）も同じ式で判定する。外すと主星のすぐ近くに置かれ、再生した瞬間にぶつかる（#78）
   const isOccupied = (d: number) =>
-    bodies.some((b) => Math.abs(b.distance - d) < b.radius + newRadius + 0.05);
+    bodies.some((b) => Math.abs(b.distance - d) < bodySize(b.radius) + bodySize(newRadius) + 0.05);
 
   const farthest = Math.max(0, ...bodies.map((b) => b.distance));
   const candidateOuter = Number((farthest + DEFAULT_STEP).toFixed(1));
@@ -216,7 +219,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
       style={{
         marginTop: '16px',
         padding: '16px',
-        borderRadius: '12px',
         color: '#f0f4ff',
         display: 'grid',
         gap: '16px',
@@ -267,13 +269,17 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
       <div className="pc-editor-tabs" role="group" aria-label="天体の種類">
         {(['star', 'planet'] as const).map((kind) => (
           <button type="button" key={kind} aria-pressed={customKind === kind} disabled={disabled}
-            onClick={() => { setCustomKind(kind); setSelectedPreset(null); }}>
+            onClick={() => {
+              setCustomKind(kind);
+              setSelectedPreset(null);
+              setCustomRadius((radius) => Math.min(radius, RADIUS_RANGE[kind].max));
+            }}>
             {kind === 'star' ? '恒星' : '惑星'}
           </button>
         ))}
       </div>
       {creationTab === 'preset' && <div style={{ display: 'grid', gap: '10px' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+        <div className="pc-action-grid">
           {PRESET_BODIES.filter((preset) => preset.kind === customKind).map((preset) => {
             const isSelected = selectedPreset?.id === preset.id;
             const blockReason = getAddBlockReason(preset.kind, preset.radius);
@@ -281,17 +287,9 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
               <button
                 key={preset.id}
                 type="button"
+                aria-pressed={isSelected}
                 title={blockReason ?? `${preset.name}の特徴を見る`}
                 onClick={() => setSelectedPreset(isSelected ? null : preset)}
-                style={{
-                  padding: '6px 12px',
-                  borderRadius: '8px',
-                  border: isSelected ? '2px solid #60a5fa' : '1px solid #354a75',
-                  background: isSelected ? '#1e3a6e' : '#223357',
-                  color: '#ffffff',
-                  cursor: 'pointer',
-                  opacity: blockReason ? 0.65 : 1,
-                }}
               >
                 {preset.label}
               </button>
@@ -352,10 +350,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                   }}
                   style={{
                     padding: '6px 14px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    background: '#3b82f6',
-                    color: '#fff',
                     fontWeight: 'bold',
                     cursor: 'pointer',
                   }}
@@ -367,10 +361,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                   onClick={() => setSelectedPreset(null)}
                   style={{
                     padding: '6px 12px',
-                    borderRadius: '6px',
-                    border: '1px solid #475569',
-                    background: 'transparent',
-                    color: '#cbd5e1',
                     cursor: 'pointer',
                   }}
                 >
@@ -434,9 +424,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
               disabled={disabled}
               onChange={(e) => setCustomPattern(e.target.value as BodyPattern)}
             >
-              <option value="none">{PATTERN_LABEL.none}</option>
-              <option value="stripe">{PATTERN_LABEL.stripe}</option>
-              <option value="spot">{PATTERN_LABEL.spot}</option>
+              {BODY_PATTERNS.map((pattern) => <option key={pattern} value={pattern}>{PATTERN_LABEL[pattern]}</option>)}
             </select>
           </label>
 
@@ -444,8 +432,8 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
             <span>大きさ（半径）: {customRadius.toFixed(2)}</span>
             <input
               type="range"
-              min={RADIUS_RANGE.min}
-              max={RADIUS_RANGE.max}
+              min={RADIUS_RANGE[customKind].min}
+              max={RADIUS_RANGE[customKind].max}
               step={0.01}
               value={customRadius}
               disabled={disabled}
@@ -558,10 +546,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                     style={{
                       padding: '4px 10px',
                       fontSize: '0.8rem',
-                      borderRadius: '6px',
-                      border: '1px solid #3b82f6',
-                      background: isEditing ? '#1e3a6e' : '#172544',
-                      color: '#bfdbfe',
                       cursor: disabled ? 'not-allowed' : 'pointer',
                     }}
                   >
@@ -576,10 +560,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                       style={{
                         padding: '4px 8px',
                         fontSize: '0.8rem',
-                        borderRadius: '6px',
-                        border: '1px solid #6b303a',
-                        background: '#3b1c22',
-                        color: '#ffb3be',
                         cursor: disabled ? 'not-allowed' : 'pointer',
                       }}
                     >
@@ -613,10 +593,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                       onClick={() => handleConfirmRemove(body.id)}
                       style={{
                         padding: '4px 10px',
-                        borderRadius: '4px',
-                        border: 'none',
-                        background: '#e11d48',
-                        color: '#fff',
                         fontWeight: 'bold',
                         cursor: 'pointer',
                       }}
@@ -628,10 +604,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                       onClick={() => setConfirmDeleteId(null)}
                       style={{
                         padding: '4px 10px',
-                        borderRadius: '4px',
-                        border: '1px solid #94a3b8',
-                        background: 'transparent',
-                        color: '#f8fafc',
                         cursor: 'pointer',
                       }}
                     >
@@ -698,23 +670,23 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                     <span>模様:</span>
                     <select
                       value={body.pattern}
-                      disabled={disabled}
+                      disabled={disabled || hasBodyModel(body)}
+                      title={hasBodyModel(body) ? MODEL_PATTERN_NOTE : undefined}
                       onChange={(e) =>
                         handleUpdateBody(body.id, { pattern: e.target.value as BodyPattern })
                       }
                     >
-                      <option value="none">{PATTERN_LABEL.none}</option>
-                      <option value="stripe">{PATTERN_LABEL.stripe}</option>
-                      <option value="spot">{PATTERN_LABEL.spot}</option>
+                      {BODY_PATTERNS.map((pattern) => <option key={pattern} value={pattern}>{PATTERN_LABEL[pattern]}</option>)}
                     </select>
+                    {hasBodyModel(body) && <span style={{ fontSize: '0.75em', color: '#94a3b8' }}>（{MODEL_PATTERN_NOTE}）</span>}
                   </label>
 
                   <label style={{ display: 'grid', gap: '2px' }}>
                     <span>大きさ（半径）: {body.radius.toFixed(2)}</span>
                     <input
                       type="range"
-                      min={RADIUS_RANGE.min}
-                      max={RADIUS_RANGE.max}
+                      min={RADIUS_RANGE[body.kind].min}
+                      max={RADIUS_RANGE[body.kind].max}
                       step={0.01}
                       value={body.radius}
                       disabled={disabled}
@@ -753,24 +725,29 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                   )}
                 </div>
               )}
-
-              {/* 距離のバー（bodyEdits.ts の DISTANCE_RANGE と完全一致） */}
-              {!isPrimary && (
-                <label style={{ display: 'grid', gap: '2px', fontSize: '0.85rem' }}>
-                  <span>主星からの距離: {body.distance.toFixed(1)}（地球 = 1）</span>
-                  <input
-                    type="range"
-                    min={DISTANCE_RANGE.min}
-                    max={DISTANCE_RANGE.max}
-                    step={0.1}
-                    value={body.distance}
-                    disabled={disabled}
-                    onChange={(e) =>
-                      handleUpdateBody(body.id, { distance: Number(Number(e.target.value).toFixed(1)) })
-                    }
-                  />
-                </label>
-              )}
+              {/* 距離のバー（実際の安全距離を下限にし、表示と刻み幅を一致させる） */}
+              {!isPrimary && (() => {
+                const safeMinDistance = Math.min(
+                  DISTANCE_RANGE.max,
+                  Math.max(DISTANCE_RANGE.min, Number((bodySize(bodies[0].radius) + bodySize(body.radius) + 0.05).toFixed(2)))
+                );
+                return (
+                  <label style={{ display: 'grid', gap: '2px', fontSize: '0.85rem' }}>
+                    <span>主星からの距離: {body.distance.toFixed(2)}（地球 = 1）</span>
+                    <input
+                      type="range"
+                      min={safeMinDistance}
+                      max={DISTANCE_RANGE.max}
+                      step={0.01}
+                      value={body.distance}
+                      disabled={disabled}
+                      onChange={(e) =>
+                        handleUpdateBody(body.id, { distance: Number(Number(e.target.value).toFixed(2)) })
+                      }
+                    />
+                  </label>
+                );
+              })()}
             </div>
           );
         })}

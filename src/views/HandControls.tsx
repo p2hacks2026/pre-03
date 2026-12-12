@@ -13,6 +13,7 @@ type Props = {
   playing: boolean;
   preview?: boolean;
   enabled?: boolean;
+  palmMenuOpen?: boolean;
   onPlayingChange: (playing: boolean) => void;
   /** ほかの手の操作（両手で作る #67・つまんで動かす #43・L字で大きさを変える）が使っている間は、パー・グーで再生・一時停止しない */
   handLock: RefObject<HandLockOwner | null>;
@@ -29,11 +30,13 @@ const HANDS_UNSEEN_HINT_SECONDS = 3;
 /** 板は2行しか入らないので、案内を出すときは2行とも置き換える */
 const HANDS_UNSEEN_HINT = ['手が見えません', 'コントローラーを置き、手を胸の前へ'];
 
-export function HandControls({ hands, playing, preview = false, enabled = true, onPlayingChange, handLock }: Props) {
+export function HandControls({ hands, playing, preview = false, enabled = true, palmMenuOpen = false, onPlayingChange, handLock }: Props) {
   const lastGesture = useRef<Record<Handedness, HandGesture>>({ left: 'none', right: 'none' });
   const label = useMemo(() => createLabel(), []);
   const labelTimer = useRef(0);
   const unseenSeconds = useRef(0);
+  /** 板にいま、手が見えないときの案内を描いているか */
+  const showingHint = useRef(false);
   const playingRef = useRef(playing);
   playingRef.current = playing;
 
@@ -61,20 +64,25 @@ export function HandControls({ hands, playing, preview = false, enabled = true, 
     // 形が変わった瞬間だけ反応する（パーにし続けても何度も呼ばない）
     for (const side of SIDES) {
       const hand = hands[side];
-      const gesture = preview && hand.gesture === 'open' && palmFacesUp(hand, side) ? 'none' : hand.gesture;
+      // 上向きのパーは手のひらメニューに使う。編集中も再生画面でも、メニューを開くだけで再生しない。
+      const gesture = hand.gesture === 'open' && palmFacesUp(hand, side) ? 'none' : hand.gesture;
       if (gesture === lastGesture.current[side]) continue;
       lastGesture.current[side] = gesture;
       if (!enabled || handLock.current) continue;
-      if (gesture === 'open' && !playingRef.current) onPlayingChange(true);
+      if (gesture === 'open' && !playingRef.current && !palmMenuOpen) onPlayingChange(true);
       if (gesture === 'fist' && playingRef.current) onPlayingChange(false);
     }
 
-    label.mesh.visible = enabled;
+    // 再生画面（編集中でないとき）は、主星の上の説明を出さない（宇宙を見るじゃまにならないように）。編集中の試し再生では出す。
+    // ただし、手が見えないときの案内は再生画面でも出す（出さないと、手で操作できない理由がわからないため）
+    const unseen = unseenSeconds.current > HANDS_UNSEEN_HINT_SECONDS;
+    label.mesh.visible = enabled && (preview || (unseen && showingHint.current));
     if (!enabled) return;
     labelTimer.current += delta;
     if (labelTimer.current >= LABEL_INTERVAL) {
       labelTimer.current = 0;
-      label.draw(unseenSeconds.current > HANDS_UNSEEN_HINT_SECONDS ? HANDS_UNSEEN_HINT : [
+      showingHint.current = unseen;
+      label.draw(unseen ? HANDS_UNSEEN_HINT : [
         playingRef.current
           ? `▶ ${preview ? '試し再生中' : '再生中'}（グーで一時停止）`
           : preview ? '❚❚ 編集中（パーで試し再生）' : '❚❚ 一時停止中（パーで再生）',

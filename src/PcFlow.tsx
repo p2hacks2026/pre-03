@@ -18,7 +18,7 @@ type Screen =
   | { stage: 'workspace'; universe: Universe; startAt: PcStage; recordId?: string };
 
 const titles = {
-  safety: '利用上の注意', ready: '準備', mode: 'My宇宙', primary: '主星を選ぶ', library: '保存した宇宙',
+  safety: '利用上の注意', ready: '媒体を選択してください', mode: 'My宇宙', primary: '主星を選ぶ', library: '保存した宇宙',
 };
 
 function preview(universe: Pick<Universe, 'bodies'>) {
@@ -136,28 +136,29 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
   }
 
   return (
-    <main className="pc-space-backdrop">
-      <header className="app-bar">
-        <h1>{screen.stage === 'detail' ? screen.record.name : titles[screen.stage]}</h1>
-        {screen.stage !== 'mode' && <>
-          <button type="button" className="pc-home-button" aria-label="ホームに戻る" onClick={home} />
-          <button type="button" aria-label="操作説明" onClick={() => show('help')}>？</button>
-        </>}
-      </header>
+    <main className="pc-space-backdrop pc-navigation">
+      {screen.stage !== 'mode' && screen.stage !== 'detail' && <header className="app-bar">
+        <h1>{titles[screen.stage]}</h1>
+        <button type="button" className="pc-home-button" aria-label="ホームに戻る" onClick={home} />
+        <button type="button" aria-label="操作説明" onClick={() => show('help')}>？</button>
+      </header>}
 
       {screen.stage === 'ready' && <section className="pc-flow-panel">
         {browserMode === 'pseudo-ar' ? <>
-          <h2>スマホで操作する</h2><p>画面中央の照準で恒星を配置します。スマホの向きを変えて見回せます。</p>
+          <h2>スマホ</h2><p>画面中央の照準で恒星を配置します。スマホを動かすか、センサーが使えないときは画面をドラッグして見回せます。</p>
         </> : <>
-          <h2>PCで操作する</h2><p>クリックで配置し、ドラッグで見回します。スクロールで拡大・縮小できます。</p>
+          <h2>PC</h2><p>クリックで配置し、ドラッグで見回します。スクロールで拡大・縮小できます。</p>
         </>}
         <button type="button" className="primary" onClick={() => setScreen({ stage: 'mode' })}>はじめる</button>
       </section>}
 
-      {screen.stage === 'mode' && <div className="pc-flow-actions">
-        <button type="button" className="primary" onClick={beginCreate}>つくる</button>
-        <button type="button" onClick={() => goLibrary()}>みる</button>
-      </div>}
+      {screen.stage === 'mode' && <section className="pc-flow-panel pc-mode-panel">
+        <h1>{titles.mode}</h1>
+        <div className="pc-flow-actions pc-action-grid">
+          <button type="button" onClick={beginCreate}>つくる</button>
+          <button type="button" onClick={() => goLibrary()}>みる</button>
+        </div>
+      </section>}
 
       {screen.stage === 'primary' && <BodyPresetPicker primary canAdd={(kind) => kind === 'star'} onConfirm={pickPrimary} onCancel={home} />}
 
@@ -172,16 +173,18 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
       </section>}
 
       {screen.stage === 'detail' && <section className="pc-flow-panel">
+        <h1>{screen.record.name}</h1>
         {preview(screen.record)}
         <p>天体 {screen.record.bodies.length} 個・主星 {screen.record.bodies[0]?.name}</p>
-        <div className="pc-flow-actions">
+        <div className="pc-flow-actions pc-action-grid">
           <button type="button" className="primary" onClick={() => openRecord('play')}>みる</button>
           <button type="button" onClick={() => openRecord('edit')}>{screen.record.id === sampleUniverse.id ? 'コピーして編集' : '編集'}</button>
-          <button type="button" onClick={() => goLibrary()}>保存一覧</button>
           {screen.record.id !== sampleUniverse.id && <>
-            <button type="button" onClick={() => show('rename')}>名前変更</button>
-            <button type="button" onClick={() => show('delete')}>削除</button>
+            <button type="button" onClick={() => show('rename')}>名前を変更</button>
+            <button type="button" onClick={() => show('delete')}>宇宙を削除</button>
           </>}
+          <button type="button" onClick={() => goLibrary()}>保存一覧へ</button>
+          <button type="button" className="pc-home-button" aria-label="ホームに戻る" onClick={home} />
         </div>
       </section>}
 
@@ -193,11 +196,13 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
         {dialogError && <p role="alert">{dialogError}</p>}
         <GalaxyNameForm initialName={screen.record.name} action="変更" busy={updatingRecord} onConfirm={rename} onCancel={() => show(null)} />
       </PcDialog>}
-      {screen.stage === 'detail' && dialog === 'delete' && <PcDialog title="宇宙を削除しますか？" onClose={() => { if (!updatingRecord) show(null); }}>
+      {screen.stage === 'detail' && dialog === 'delete' && <PcDialog title="本当に削除しますか？" onClose={() => { if (!updatingRecord) show(null); }}>
         <p>「{screen.record.name}」を保存一覧から削除します。</p>
         {dialogError && <p role="alert">{dialogError}</p>}
-        <div className="pc-flow-actions"><button type="button" disabled={updatingRecord} onClick={() => show(null)}>キャンセル</button>
-          <button type="button" disabled={updatingRecord} onClick={() => void remove()}>削除</button></div>
+        <div className="pc-flow-actions">
+          <button type="button" disabled={updatingRecord} onClick={() => show(null)}>いいえ</button>
+          <button type="button" className="pc-delete-confirm" disabled={updatingRecord} onClick={() => void remove()}>はい</button>
+        </div>
       </PcDialog>}
     </main>
   );

@@ -15,6 +15,8 @@ export const BODY_MODELS = {
   sun: { name: '太陽', kind: 'star', sourceRadius: 1 },
   mercury: { name: '水星', kind: 'planet', sourceRadius: 1 },
   venus: { name: '金星', kind: 'planet', sourceRadius: 1 },
+  // 地表が半径1（雲はその少し外側）で書き出してある
+  earth: { name: '地球', kind: 'planet', sourceRadius: 1 },
   mars: { name: '火星', kind: 'planet', sourceRadius: 1 },
   jupiter: { name: '木星', kind: 'planet', sourceRadius: 1 },
   ceres: { name: 'ケレス', kind: 'planet', sourceRadius: 1 },
@@ -28,3 +30,11 @@ export type BodyModelId = keyof typeof BODY_MODELS;
 export function isBodyModelId(value: unknown): value is BodyModelId {
   return typeof value === 'string' && Object.hasOwn(BODY_MODELS, value);
 }
+
+/** 3Dモデルで見せる天体か。モデルは模様が描き込まれているので、柄（#14）は貼らない */
+export function hasBodyModel(body: { model?: string }): boolean {
+  return isBodyModelId(body.model);
+}
+
+/** 3Dモデルの天体で柄を選べないときに見せる理由 */
+export const MODEL_PATTERN_NOTE = '3Dモデルの天体は柄を変えられません';

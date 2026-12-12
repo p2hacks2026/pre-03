@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import * as THREE from 'three';
-import { toMeters } from '../config';
+import { bodySize, toMeters } from '../config';
 import type { SimulationState } from '../physics/simulation';
 import type { CelestialBody, Vec3 } from '../types';
 import { draftViewRadius } from './DraftBody';
@@ -28,5 +28,5 @@ export function bodyCenterInRoom(
 
 /** 天体の見えている半径（m） */
 export function bodyViewRadius(body: CelestialBody, isDraft: boolean): number {
-  return isDraft ? draftViewRadius(body.radius) : toMeters(body.radius);
+  return isDraft ? draftViewRadius(body.radius, body.kind) : toMeters(bodySize(body.radius));
 }

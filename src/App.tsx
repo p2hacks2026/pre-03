@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { Camera, Group } from 'three';
 import { BodyEditorPanel } from './components/BodyEditorPanel';
 import { BODY_MODELS, type BodyModelId } from './bodyModels';
-import { TIME_SCALES } from './config';
+import { bodySize, TIME_SCALES } from './config';
 import { canAddBody, DISTANCE_RANGE, SPEED_RATIO_RANGE, updateBody } from './core/bodyEdits';
 import { hintFor } from './core/hints';
 import { GalaxyNameForm } from './GalaxyNameForm';
@@ -26,12 +26,15 @@ import { DraftBody, type BodyEditPlacement } from './views/DraftBody';
 import { FrameToResize } from './views/FrameToResize';
 import { HandControls } from './views/HandControls';
 import { ModeSwitcher } from './views/ModeSwitcher';
-import { ModeView, XR_DEFAULT_HEIGHT } from './views/ModeViews';
+import { type HorizontalOffset, ModeView, XR_DEFAULT_HEIGHT } from './views/ModeViews';
 import { OffscreenAlert } from './views/OffscreenAlert';
 import { PinchToMove } from './views/PinchToMove';
 import { PlaceDraftGesture } from './views/PlaceDraftGesture';
 import { PokeToSelect } from './views/PokeToSelect';
-import { getArStarPosition, needsOrientationPermission, requestOrientation, useCameraFeed } from './views/pseudoAr';
+import { getArStarPosition, needsOrientationPermission, requestOrientation } from './views/pseudoAr';
+import { PseudoArCameraBackground } from './views/PseudoArView';
+import { AlienFollower, alienModelPath } from './scene/AlienFollower';
+import { usePersonTracking } from './views/personTracking';
 import { UniverseScene } from './views/UniverseScene';
 import { FingerTouchContext } from './views/panel/PanelParts';
 import { XrEditPanel } from './views/panel/XrEditPanel';
@@ -39,8 +42,10 @@ import { PalmToEdit } from './views/PalmToEdit';
 import { PanelAppearanceProvider } from './views/panel/PanelAppearance';
 import type { BrowserNameRequest } from './views/panel/XrNamePanel';
 import { XrUniverseFlow } from './views/panel/XrUniverseFlow';
+import { XrFlowPanel } from './views/panel/XrFlowPanel';
 import { detectDevice, modeSupportOf, onXrDeviceChange, pickInitialMode, type DeviceInfo, type ModeSupport, type ViewMode } from './views/viewMode';
 import { exitXr, xrStore } from './views/xrStore';
+import { resolveNonOverlappingDistance } from './views/placeOnOrbit';
 
 // 宇宙の編集画面（銀河の名前とビッグバン #66 のあと）。
 // 恒星の配置（#63）・天体の編集（#64 + #68）と、モードの切り替え（#6）をまとめる。
@@ -95,6 +100,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const [inactiveBodyIds, setInactiveBodyIds] = useState<string[]>([]);
   const offscreenAlertRef = useRef<HTMLAnchorElement>(null);
   const [pcRewindTrigger, setPcRewindTrigger] = useState(0);
+  const [pcSaveRequested, setPcSaveRequested] = useState(false);
   const [xrRewindTrigger, setXrRewindTrigger] = useState(0);
 
   const handleSimEvents = (newEvents: SimEvent[]) => {
@@ -121,7 +127,6 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
 
   /** ヒント欄の「編集に戻る」ボタン：既存の確認ダイアログがあればそれを開く */
   const requestReturnFromHint = () => {
-    pendingPalm.current = null;
     if (inPcFlow) {
       setPcRewindTrigger((n) => n + 1);
       return;
@@ -173,11 +178,6 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setUniverse((u) => ({ ...u, bodies: updated }));
   };
 
-  const changeXrSpeedRatio = (id: string, nextRatio: number) => {
-    if (!simRef.current.bodies.some((body) => body.id === id && body.alive)) return;
-    changeSpeedRatio(id, nextRatio);
-  };
-
   // 編集の間（3Dパネル #56）は再生を止めて、天体を一列に並べる。編集で何か変えたら、並べ直す
   const [editing, setEditing] = useState(false);
   // 3Dパネル・再生中速度調整で選んでいる天体
@@ -190,16 +190,23 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   // from：できた場所（両手の間）。position：編集しやすい場所（目の前の少し先）
   const [draft, setDraft] = useState<(BodyEditPlacement & { body: CelestialBody; choosingKind?: boolean }) | null>(null);
   const draftGroup = useRef<Group>(null);
-  const editorGroup = useRef<Group>(null);
+  const placedPreviewGroup = useRef<Group>(null);
   const [placedPreview, setPlacedPreview] = useState<(BodyEditPlacement & { id: string }) | null>(null);
-  const [xrEditorPalm, setXrEditorPalm] = useState<RoomPoint | null>(null);
-  const [xrEditorRequest, setXrEditorRequest] = useState<{ action: 'home' | 'save' | 'hints' }>();
+  const [xrActionsPalm, setXrActionsPalm] = useState<RoomPoint | null>(null);
+  const [legacyHomeConfirm, setLegacyHomeConfirm] = useState(false);
+  const [xrFinishRequested, setXrFinishRequested] = useState(false);
   const snapshot = { bodies, draft, selectedId, placedPreview };
   const latestEdit = useRef(snapshot);
   latestEdit.current = snapshot;
   const editHistory = useRef<Array<typeof snapshot>>([]);
   const [canUndoEdit, setCanUndoEdit] = useState(false);
   const recordedGesture = useRef<HandLockOwner | null>(null);
+
+  function clearXrEditHistory() {
+    editHistory.current = [];
+    recordedGesture.current = null;
+    setCanUndoEdit(false);
+  }
 
   function recordXrEdit() {
     if (mode !== 'xr') return;
@@ -236,10 +243,13 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
 
   function selectBodyForEdit(id: string, placement?: BodyEditPlacement) {
     if (latestEdit.current.draft?.choosingKind) return;
+    if (!editing) returnToEdit();
+    else if (editPlaybackPlaying) setEditPlayback('ready');
+    closePalmActions();
     setSelectedId(id);
     if (placement) {
       setPlacedPreview((previous) => {
-        if (previous?.id === id) return previous;
+        if (previous?.id === id && editorPanelOpen) return previous;
         displayedPreviewPosition.current = [...placement.from];
         return { ...placement, id };
       });
@@ -257,9 +267,23 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       setSelectedId(null);
       return;
     }
-    const body = keepSecondaryStarClear(current.bodies, {
-      ...current.draft.body, distance: distance ?? current.draft.body.distance,
+    const targetDistance = distance ?? current.draft.body.distance;
+    const baseBody = keepSecondaryStarClear(current.bodies, {
+      ...current.draft.body,
+      distance: targetDistance,
     });
+    // 主星（bodies.length === 0）以外の保存時は、確定した半径で既存天体すべてとの空き位置を再確認・補正する
+    const primary = current.bodies[0];
+    const resolvedDistance = !primary
+      ? baseBody.distance
+      : resolveNonOverlappingDistance(
+          baseBody.distance,
+          Math.max(DISTANCE_RANGE.min, bodySize(primary.radius) + bodySize(baseBody.radius) + 0.05),
+          baseBody.radius,
+          current.bodies.slice(1).map((b) => ({ distance: b.distance, radius: b.radius })),
+        );
+    if (resolvedDistance === null) return;
+    const body = { ...baseBody, distance: resolvedDistance };
     const nextBodies = [...current.bodies, body];
     latestEdit.current = { ...current, bodies: nextBodies, draft: null };
     setUniverse((u) => ({ ...u, bodies: nextBodies }));
@@ -271,19 +295,17 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   function keepSecondaryStarClear(bodies: CelestialBody[], body: CelestialBody) {
     const primary = bodies[0];
     if (!primary || body.kind !== 'star') return body;
-    const clearance = primary.radius + body.radius + 0.02;
-    // 通常の初速は主星の質量だけで計算する。恒星同士では近星点が手前に来る分も空ける。
-    const minimumDistance = body.speedRatio === 1
-      ? Math.min(DISTANCE_RANGE.max, clearance * (1 + 2 * body.mass / primary.mass))
-      : clearance;
+    // 合計質量で円軌道速度を計算するため、配置マーカーと同じく実際の半径と bodySize の合計＋余裕を最小距離とする
+    const minimumDistance = Math.min(DISTANCE_RANGE.max, bodySize(primary.radius) + bodySize(body.radius) + 0.05);
     return body.distance < minimumDistance ? { ...body, distance: minimumDistance } : body;
   }
+
   // まっさらな宇宙で、最初に作った天体（主星）を編集している間（3Dパネルに主星の候補を出す。手で置く操作は使わない）
   const choosingPrimary = draft !== null && universe.bodies.length === 0;
   /** 主星を決める：宇宙の中心に入れ、パネルを閉じる（編集は続ける。次に両手を合わせると惑星ができる） */
   const confirmPrimary = () => {
     commitDraft(0);
-    setXrEditorPalm(null);
+    closePalmActions();
     setPlacedPreview(null);
   };
   // 下書きを両手で握って、手の中に移している間は true（浮かべている下書きを隠す。PlaceDraftGesture）
@@ -293,8 +315,6 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   useEffect(() => {
     if (placedPreview) displayedPreviewPosition.current = [...placedPreview.from];
   }, [placedPreview]);
-  const foregroundTarget = foreground && !(activeDraft && draftInHand)
-    ? { id: foreground.body.id, position: activeDraft ? foreground.position : displayedPreviewPosition } : null;
   // 浮かべている下書きを見せる大きさの倍率（両手で握るとき、手の幅に合わせて小さくなる）
   const draftScale = useRef(1);
 
@@ -305,31 +325,39 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     changeEditing(false);
   };
 
+  // #137 配置済みの天体の編集を決める。色・柄などの変更は、変えたときにもう宇宙のデータに入っているので、
+  // 手元に浮かべた天体とパネルを閉じて、一列の天体に戻す（編集は続ける）
+  const confirmPlacedEdit = () => {
+    latestEdit.current = { ...latestEdit.current, placedPreview: null, selectedId: null };
+    setPlacedPreview(null);
+    setSelectedId(null);
+    setDraftInHand(false);
+  };
+  // 配置済みの天体を、新しい天体と同じように両手で握って運び、つまんで置いたとき：その距離に移して決め、編集を終えて再生する
+  const placePlacedByHand = (id: string, distance: number) => {
+    const body = latestEdit.current.bodies.find((item) => item.id === id);
+    if (!body) return;
+    // 2つ目の恒星は、新しく置くときと同じく主星から離す（keepSecondaryStarClear）
+    changeDistance(id, keepSecondaryStarClear(latestEdit.current.bodies, { ...body, distance }).distance);
+    confirmPlacedEdit();
+    changeEditing(false);
+  };
+
   // パネルを出した手（手のひらを上に向けた手）。光線で切る操作（CutToDelete）は、もう片方の手だけで使う
   const [panelSide, setPanelSide] = useState<Handedness | null>(null);
-  useEffect(() => {
-    if (!editing) setPanelSide(null);
-  }, [editing]);
-  // 再生画面（一時停止中も）から手のひらで開くときは、パネルの「編集に戻る」と同じ確認を通す（再生の結果が消えるので）。
-  // 確認で「編集に戻る」を選んだときだけ、ここに覚えておいた手の上にパネルを出す。取り消したら何も変えない
-  const pendingPalm = useRef<{ palm: RoomPoint; side: Handedness } | null>(null);
-  const applyPendingPalm = () => {
-    const pending = pendingPalm.current;
-    pendingPalm.current = null;
-    if (!pending) return;
-    setXrEditorPalm(pending.palm);
-    setPanelSide(pending.side);
-  };
-  const openEditingAt = (palm: RoomPoint, side: Handedness) => {
-    if (editing) {
-      setXrEditorPalm(palm);
+  function closePalmActions() {
+    setXrActionsPalm(null);
+    setPanelSide(null);
+    setLegacyHomeConfirm(false);
+  }
+
+  function togglePalmActions(palm: RoomPoint, side: Handedness) {
+    if (xrActionsPalm) closePalmActions();
+    else {
+      setXrActionsPalm(palm);
       setPanelSide(side);
-      return;
     }
-    pendingPalm.current = { palm, side };
-    returnToEdit();
-    applyPendingPalm();
-  };
+  }
 
   // 天体を作る前の状態（作った天体だけを消したとき、ここに戻す。restoreBeforeDraft）
   const beforeDraft = useRef<{
@@ -354,7 +382,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setEditing(before.editing);
     setPlaying(before.playing);
     setTimeScale(before.timeScale);
-    if (!before.editing) setXrEditorPalm(null);
+    if (!before.editing) {
+      closePalmActions();
+      setPlacedPreview(null);
+    }
     const kept = before.bodies;
     if (!kept || restBodies.length !== kept.length || !restBodies.every((b, i) => b === kept[i])) return false;
     simRef.current = before.sim;
@@ -367,12 +398,26 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setEditPlayback('ready');
     if (!next) {
       commitDraft();
-      setXrEditorPalm(null);
+      closePalmActions();
       setPlacedPreview(null);
     } else setTimeScale(1);
     setEditing(next);
     setPlaying(!next);
   };
+  // Quest の「編集を終える」：作成中の天体は宇宙に入れない（置いた位置で他の天体とぶつかることがあるため）。
+  // 作成中の天体があれば、消してよいか先に確かめる
+  function finishEditing() {
+    if (latestEdit.current.draft) setXrFinishRequested(true);
+    else changeEditing(false);
+  }
+  function discardDraftAndFinish() {
+    beforeDraft.current = null;
+    latestEdit.current = { ...latestEdit.current, draft: null, selectedId: null };
+    setDraft(null);
+    setDraftInHand(false);
+    setSelectedId(null);
+    changeEditing(false);
+  }
   // 上の「再生」ボタン（PC・スマホ）で再生を始めたら、編集は終わり（一時停止→再開時はヒントを維持する）
   const changePlaying = (next: boolean) => {
     if (next) {
@@ -411,8 +456,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     const nextDraft = { body, from, position, choosingKind: latestEdit.current.bodies.length > 0 };
     latestEdit.current = { ...latestEdit.current, draft: nextDraft, selectedId: body.id, placedPreview: null };
     setDraft(nextDraft);
-    setXrEditorPalm(null);
-    setPanelSide(null);
+    closePalmActions();
     setPlacedPreview(null);
     setSelectedId(body.id);
     setEditing(true);
@@ -433,6 +477,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
 
   // Quest で宇宙を置く高さ（m）。主星をつまんで上下に動かすと変わる。モードを切り替えても残す
   const universeHeight = useRef(XR_DEFAULT_HEIGHT);
+  /** Quest で宇宙をはじめの場所から水平にずらす量（m）。主星をつまんで左右に動かす */
+  const universeSide = useRef<HorizontalOffset>({ x: 0, z: 0 });
 
   // 3Dパネルでの変更。下書きへの変更は下書きに、それ以外は宇宙に振り分ける
   const changeBodies = (change: (bodies: CelestialBody[]) => CelestialBody[]) => {
@@ -459,6 +505,11 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   // ---- モード ----
   const [support, setSupport] = useState<ModeSupport>({ pc: true, 'pseudo-ar': false, xr: false });
   const [mode, setMode] = useState<ViewMode>(xrWorkflow ? 'xr' : browserMode);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [alienEnabled, setAlienEnabled] = useState(false);
+  const [alienModelFailed, setAlienModelFailed] = useState(false);
+  const alienActive = mode === 'pseudo-ar' && alienEnabled;
+  const { anchor: personAnchor, status: personTrackingStatus } = usePersonTracking(videoRef, alienActive);
   const [device, setDevice] = useState<DeviceInfo | null>(null);
   const [xrError, setXrError] = useState<string | null>(null);
   const [failedModels, setFailedModels] = useState<BodyModelId[]>([]);
@@ -478,12 +529,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
 
   // ---- 恒星の配置（PC・スマホ）----
   const [starPosition, setStarPosition] = useState<Vec3 | null>(pcSession && pcSession.startAt !== 'place' ? [0, 0, 0] : null);
-  const [cameraError, setCameraError] = useState('');
   const [orientationEnabled, setOrientationEnabled] = useState(false);
+  const [recenterRequest, setRecenterRequest] = useState(0);
   const [orientationError, setOrientationError] = useState('');
   const sceneCamera = useRef<Camera | null>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  useCameraFeed(videoRef, mode === 'pseudo-ar', setCameraError);
 
   // 最初に端末を調べて、モードを自動で決める
   useEffect(() => {
@@ -541,7 +590,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     }
   };
 
-  const changeMode = async (next: ViewMode) => {
+  const changeMode = async (next: ViewMode, openPcSave = false) => {
     if (xrPending.current || mode === next) return;
     // ARの終了に失敗したら、モードも下書きもそのまま
     if (mode === 'xr' && getXrSession() && !(await endAr())) return;
@@ -552,10 +601,21 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     // 下書きは Quest の中でしか見えないので、Quest のモードから出るときに宇宙に入れる
     if (mode === 'xr' && next !== 'xr') {
       commitDraft();
-      if (xrWorkflow && xrWorkspaceOpen && latestEdit.current.bodies.length) {
+      if (browserSession && latestEdit.current.bodies.length) {
         setStarPosition((position) => position ?? [0, 0, 0]);
         setPcStage(editing ? 'edit' : 'play');
+        if (editing) setPlaying(false);
+        if (next === 'pc' && openPcSave) setPcSaveRequested(true);
       }
+      setEditPlayback('ready');
+      setEditing(false);
+      // PC で編集したあとに、古い AR の履歴で天体の設定を巻き戻さない。
+      clearXrEditHistory();
+      closePalmActions();
+      setPlacedPreview(null);
+    }
+    if (next === 'xr' && browserSession) {
+      setEditing(pcStage !== 'play');
     }
     if (next === 'pseudo-ar' && mode !== 'pseudo-ar') enableOrientation();
     setXrEnded(false);
@@ -568,7 +628,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setOrientationError('');
     requestOrientation().then((ok) => {
       setOrientationEnabled(ok);
-      if (!ok) setOrientationError('端末の向きを取得できないため、正面に配置します。');
+      if (!ok) setOrientationError('端末の向きを取得できません。画面をドラッグして見回せます。');
     });
   };
 
@@ -614,6 +674,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   };
 
   const placeWithArCrosshair = () => {
+    if (!orientationEnabled && needsOrientationPermission()) enableOrientation();
     if (sceneCamera.current && !starPosition) placeStar(getArStarPosition(sceneCamera.current));
   };
 
@@ -638,11 +699,11 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const inPcFlow = Boolean(browserSession && mode !== 'xr');
   const inXrFlow = xrWorkflow && mode === 'xr';
   const showWorkspace = !inXrFlow || xrWorkspaceOpen;
-  const xrGesturesEnabled = !xrEditorRequest &&
+  const xrGesturesEnabled = !xrFinishRequested && !legacyHomeConfirm &&
     !(inXrFlow && xrDialogOpen) && !browserName && !helpOpen && !xrBusy;
-  const besideDraft = xrGesturesEnabled && draft && !draftInHand && !xrEditorPalm
-    ? { group: draftGroup, radius: draft.body.radius } : undefined;
-  const editorPanelOpen = editing && xrGesturesEnabled && Boolean(xrEditorPalm || besideDraft);
+  const editPanelAnchor = editing && xrGesturesEnabled && !xrActionsPalm && !draftInHand && foreground
+    ? { group: activeDraft ? draftGroup : placedPreviewGroup, radius: foreground.body.radius, kind: foreground.body.kind } : undefined;
+  const editorPanelOpen = Boolean(editPanelAnchor);
   const editPlaybackActive = mode === 'xr' && editing && editPlayback !== 'ready';
   const editPlaybackPlaying = editPlaybackActive && editPlayback === 'playing' && !editorPanelOpen;
   useEffect(() => {
@@ -650,8 +711,12 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   }, [editorPanelOpen]);
   const sceneSimRef = editPlaybackActive ? editPlaybackSim : simRef;
   const canEditWithHands = xrGesturesEnabled && !editPlaybackPlaying;
+  const canSelectXrBody = xrGesturesEnabled && !draftInHand;
+  const foregroundTarget = foreground && (activeDraft ? !draftInHand : editorPanelOpen)
+    ? { id: foreground.body.id, position: activeDraft ? foreground.position : displayedPreviewPosition } : null;
   const hasHints = hints.length > 0;
   const showTimeControls = placed && showWorkspace && (inPcFlow ? pcStage === 'play' : !editing);
+  const showArPlayback = mode === 'pseudo-ar' && placed && showWorkspace;
 
   // PC/スマホ再生中の個別速度調整用：選択中の天体（未選択なら2番目の天体）
   const activeSpeedBody = useMemo(() => {
@@ -661,21 +726,18 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     return bodies[1];
   }, [bodies, selectedId]);
 
-  /** 下書き・手で置く操作・手のひらで開く途中の状態を忘れる（宇宙を開き直す・離れる・保存して完成したとき） */
+  /** 宇宙を開き直す・離れる・保存したときに、作成途中の手の操作とメニューを閉じる */
   function forgetHandDraftState() {
     beforeDraft.current = null;
-    pendingPalm.current = null;
     setDraftInHand(false);
-    setPanelSide(null);
+    closePalmActions();
   }
 
   function loadXrWorkspace(next: Universe, forEditing: boolean, isSaved = false) {
     setSavedXrUniverse(isSaved ? next : undefined);
     forgetHandDraftState();
-    setXrEditorPalm(null);
-    setXrEditorRequest(undefined);
-    editHistory.current = [];
-    setCanUndoEdit(false);
+    setXrFinishRequested(false);
+    clearXrEditHistory();
     setUniverse(next);
     setDraft(null);
     setPlacedPreview(null);
@@ -687,6 +749,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     handLock.current = null;
     keepSimulationOnce.current = false;
     universeHeight.current = XR_DEFAULT_HEIGHT;
+    universeSide.current = { x: 0, z: 0 };
     setXrWorkspaceOpen(true);
   }
 
@@ -694,10 +757,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setSavedXrUniverse(undefined);
     forgetHandDraftState();
     setEditPlayback('ready');
-    setXrEditorPalm(null);
-    setXrEditorRequest(undefined);
-    editHistory.current = [];
-    setCanUndoEdit(false);
+    setXrFinishRequested(false);
+    clearXrEditHistory();
     setPlaying(false);
     setTimeScale(1);
     setDraft(null);
@@ -737,25 +798,25 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     } else finish(result);
   }
 
-  function playSavedUniverse(saved: Universe) {
+  function playSavedUniverse(saved: Universe, startPlaying = true) {
     if (xrWorkflow) setSavedXrUniverse(saved);
+    closePalmActions();
     const wasEditing = editing || (inPcFlow && pcStage === 'edit');
     if (wasEditing) {
       forgetHandDraftState();
       setDraft(null);
       setPlacedPreview(null);
-      setXrEditorPalm(null);
       setEditing(false);
       resetSimulation(saved.bodies);
     }
     setUniverse(saved);
-    setPlaying(true);
+    setPlaying(startPlaying);
     if (inPcFlow) setPcStage('play');
   }
 
   const askToStartAr = xrWorkflow && mode === 'xr' && !xrSession && !xrEnded && !xrWorkspaceOpen;
   return (
-    <main className={mode === 'pc' ? 'pc-space-backdrop' : undefined}>
+    <main className={mode !== 'xr' ? 'pc-space-backdrop pc-workspace' : undefined}>
       {askToStartAr && <section className="launch-screen ar-start-question" aria-labelledby="ar-start-question">
         <h1 id="ar-start-question">モードを選択してください</h1>
         {xrError && <p role="alert">{xrError}</p>}
@@ -788,6 +849,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               device.immersiveAr ? 'ARを利用できます。「ARをはじめる」でブラウザーの案内に従ってください。' :
               'ARの対応を確認できませんでした。Quest のブラウザーでARの開始を試せます。'}
           </p>
+          {pcSession && <p>ARでは手のひらを上に向けると「PCに戻って保存」が表示されます。ここからPC表示で続けて「保存」を押すこともできます。</p>}
           {xrError && <p className="xr-error" role="alert">{xrError}</p>}
           <div className="app-bar">
             {xrSession ? (
@@ -804,9 +866,11 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       <div className="app-bar">
         {showTimeControls && (
           <>
-            <button type="button" onClick={() => changePlaying(!playing)}>
-              {playing ? '一時停止' : '再生'}
-            </button>
+            {mode !== 'pseudo-ar' && (
+              <button type="button" onClick={() => changePlaying(!playing)}>
+                {playing ? '一時停止' : '再生'}
+              </button>
+            )}
             {inPcFlow ? <label className="pc-speed-control">
               再生速度 {timeScale}倍
               <input type="range" min={0} max={TIME_SCALES.length - 1} step={1}
@@ -841,6 +905,19 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
         {mode === 'pseudo-ar' && !orientationEnabled && (
           <button type="button" onClick={enableOrientation}>
             向きセンサーを使う
+          </button>
+        )}
+        {mode === 'pseudo-ar' && (
+          <button type="button" onClick={() => setRecenterRequest((current) => current + 1)}>
+            正面に戻す
+          </button>
+        )}
+        {mode === 'pseudo-ar' && (
+          <button type="button" aria-pressed={alienEnabled} onClick={() => {
+            setAlienModelFailed(false);
+            setAlienEnabled(!alienEnabled);
+          }}>
+            {alienEnabled ? '宇宙人の追従を止める' : '宇宙人を追従させる'}
           </button>
         )}
       </div>
@@ -914,8 +991,9 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             : playing ? '恒星を配置しました。' : '恒星を配置しました。「位置をやり直す」で置き直せます。'}
         </p>
       )}
-      {cameraError && <p role="alert">{cameraError}</p>}
       {mode === 'pseudo-ar' && orientationError && <p role="status">{orientationError}</p>}
+      {alienActive && personTrackingStatus && <p role="status">{personTrackingStatus}</p>}
+      {alienActive && alienModelFailed && <p role="alert">宇宙人のモデルを読み込めませんでした。public/{alienModelPath} を確認してください。</p>}
       <DeviceInfoView info={device} mode={mode} />
       {failedModels.filter((model) => universe.bodies.some((body) => body.model === model)).map((model) => (
         <p key={model} role="alert">
@@ -923,8 +1001,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
         </p>
       ))}
       <div className={`scene ${mode === 'pseudo-ar' ? 'ar-mode' : mode === 'pc' ? 'pc-space-scene' : ''}`} role="region" aria-label="宇宙の3D表示">
-        {mode === 'pseudo-ar' && <video ref={videoRef} className="camera-feed" autoPlay muted playsInline />}
+        {mode === 'pseudo-ar' && <PseudoArCameraBackground dimmed={device?.phoneBrowser ?? false} videoRef={videoRef} />}
         <Canvas
+          className="scene-canvas"
+          gl={{ alpha: true }}
           camera={{ fov: 55 }}
           onCreated={({ camera }) => {
             sceneCamera.current = camera;
@@ -936,10 +1016,13 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             <ModeView
               mode={mode}
               xrHeight={universeHeight}
+              xrSide={universeSide}
               origin={starPosition}
               onPlace={placeStar}
               orientationEnabled={orientationEnabled}
+              recenterRequest={recenterRequest}
             >
+              {alienActive && <AlienFollower anchor={personAnchor} onModelError={() => setAlienModelFailed(true)} />}
               {showWorkspace && (
                 <UniverseScene
                   universe={editPlaybackPlaying ? editUniverse : universe}
@@ -948,7 +1031,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                   timeScale={timeScale}
                   onEvents={editPlaybackActive ? undefined : handleSimEvents}
                   onModelError={handleModelError}
-                  onSelectBody={mode === 'xr' && editing && canEditWithHands && !draftInHand
+                  onSelectBody={mode === 'xr' && canSelectXrBody
                     ? selectBodyForEdit : undefined}
                 />
               )}
@@ -959,14 +1042,15 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                 <>
                   <HandControls hands={hands} playing={editing ? editPlaybackPlaying : playing} preview={editing}
                     onPlayingChange={changePlayingByHand} handLock={handLock}
+                    palmMenuOpen={Boolean(xrActionsPalm)}
                     enabled={xrGesturesEnabled && !editorPanelOpen} />
-                  <PalmToEdit hands={hands} handLock={handLock} enabled={xrGesturesEnabled && !xrEditorPalm}
-                    onOpen={openEditingAt}
+                  <PalmToEdit hands={hands} handLock={handLock} enabled={xrGesturesEnabled}
+                    onOpen={togglePalmActions}
                     onIdle={() => { recordedGesture.current = null; }} />
-                  {editing && foreground && !(activeDraft && draftInHand) && <DraftBody key={foreground.body.id} body={foreground.body}
+                  {/* 既存の天体のプレビューは、編集パネルが実際に出ているときだけ見せる（保存の確認などでパネルが隠れたら一緒に隠す） */}
+                  {editing && foreground && !draftInHand && (activeDraft || editorPanelOpen) && <DraftBody key={foreground.body.id} body={foreground.body}
                     from={foreground.from} position={foreground.position} visible={!editPlaybackPlaying}
-                    groupRef={activeDraft ? draftGroup : undefined} scaleRef={activeDraft ? draftScale : undefined}
-                    besideEditor={!activeDraft && editorPanelOpen ? editorGroup : undefined}
+                    groupRef={activeDraft ? draftGroup : placedPreviewGroup} scaleRef={activeDraft ? draftScale : undefined}
                     displayedPositionRef={!activeDraft ? displayedPreviewPosition : undefined}
                     hands={hands} onModelError={handleModelError} />}
                   {editing && draft && !activeDraft && !draftInHand && <DraftBody key={draft.body.id} body={draft.body}
@@ -976,10 +1060,16 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     hands={hands}
                     simRef={sceneSimRef}
                     handLock={handLock}
-                    draft={canEditWithHands && activeDraft && !choosingPrimary && !activeDraft.choosingKind ? { body: activeDraft.body, position: activeDraft.position } : null}
+                    draft={canEditWithHands && foreground && !choosingPrimary && !activeDraft?.choosingKind
+                      && (activeDraft || ((editorPanelOpen || draftInHand) && foreground.body.id !== bodies[0]?.id))
+                      ? { body: foreground.body, position: foreground.position } : null}
                     onModelError={handleModelError}
                     onHoldChange={setDraftInHand}
-                    onPlace={placeDraftByHand}
+                    onPlace={(distance) => {
+                      // 新しい天体は宇宙に入れ、配置済みの天体（#137）はその距離に移して決める
+                      if (activeDraft) placeDraftByHand(distance);
+                      else if (foreground) placePlacedByHand(foreground.body.id, distance);
+                    }}
                     draftScale={draftScale}
                   />
                   {/* 3Dパネルのボタンを、人差し指で触れて押せるようにする（PanelButton が手の状態を読む） */}
@@ -987,34 +1077,24 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                   <XrEditPanel
                     universe={editUniverse}
                     simRef={sceneSimRef}
-                    editing={editing}
-                    palm={xrGesturesEnabled ? xrEditorPalm : null}
-                    besideDraft={besideDraft}
-                    panelRef={editorGroup}
-                    playbackControls={inXrFlow ? { timeScale, onTimeScaleChange: setTimeScale,
-                      onSave: () => setXrEditorRequest({ action: 'save' }),
-                      onHints: hints.length ? () => setXrEditorRequest({ action: 'hints' }) : undefined } : undefined}
-                    showPlayback={!inXrFlow && !playing}
-                    selectedId={editing ? foreground?.body.id ?? null : selectedId}
-                    onSelect={setSelectedId}
+                    besideBody={editPanelAnchor}
+                    selectedId={foreground?.body.id ?? selectedId}
                     onResumeDraft={draft && draft.body.id !== selectedId ? () => setSelectedId(draft.body.id) : undefined}
-                    onEditingChange={changeEditing}
                     onBodiesChange={changeBodies}
                     canUndo={canUndoEdit}
                     onUndo={undoXrEdit}
-                    onHome={inXrFlow ? () => setXrEditorRequest({ action: 'home' }) : undefined}
-                    onSpeedRatioChange={changeXrSpeedRatio}
-                    hints={hints}
-                    onReturnToEdit={requestReturnFromHint}
+                    onFinishEditing={inXrFlow && placed ? finishEditing : undefined}
+                    onConfirmBody={foreground && !activeDraft ? confirmPlacedEdit : undefined}
                     onConfirmPrimary={choosingPrimary ? confirmPrimary : undefined}
                     onChooseKind={activeDraft?.choosingKind ? chooseDraftKind : undefined}
                     canChooseStar={canAddBody(bodies, 'star')}
                     canChoosePlanet={canAddBody(bodies, 'planet')}
                   />
                   </FingerTouchContext.Provider>
-                  {/* 編集中でも作れる（新しい宇宙は編集から始まるので）。作りかけの天体があるときは作らない */}
+                  {/* 編集中でも作れる（新しい宇宙は編集から始まるので）。作りかけの天体があるときと、
+                      配置済みの天体を手元に出しているとき（両手で握って置くのと重ならないように。#137）は作らない */}
                   <CreateBodyGesture universe={editUniverse} hands={hands} simRef={sceneSimRef} handLock={handLock}
-                    enabled={canEditWithHands && !draft} onCreate={createDraft} />
+                    enabled={canEditWithHands && !draft && !(foreground && (editorPanelOpen || draftInHand))} onCreate={createDraft} />
                   <FrameToResize
                     universe={editUniverse}
                     hands={hands}
@@ -1023,7 +1103,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     editing={editing}
                     enabled={canEditWithHands}
                     draft={foregroundTarget}
-                    selectedId={foreground?.body.id ?? null}
+                    selectedId={foreground?.body.id ?? selectedId}
                     onBodiesChange={changeBodies}
                   />
                   <PinchToMove
@@ -1035,6 +1115,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     onDistanceChange={changeDistance}
                     handLock={handLock}
                     universeHeight={universeHeight}
+                    universeSide={universeSide}
                   />
                   {/* 手の操作：指でつついて選ぶ・光線で切って消す（編集中）、つまんでひねって宇宙の速さを変える（再生画面）。
                       つまんで動かす（PinchToMove）より後に置き、先に手を持った操作を優先する。ダイアログを出している間などは止める */}
@@ -1043,7 +1124,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     hands={hands}
                     simRef={sceneSimRef}
                     handLock={handLock}
-                    editing={editing && canEditWithHands}
+                    editing={canSelectXrBody}
                     draft={foregroundTarget}
                     onSelect={selectBodyForEdit}
                   />
@@ -1063,23 +1144,34 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                 </>
               )}
             </ModeView>
+            <FingerTouchContext.Provider value={hands}>
+            {!inXrFlow && mode === 'xr' && pcSession && xrActionsPalm && (legacyHomeConfirm || xrGesturesEnabled) &&
+              (legacyHomeConfirm ? <XrFlowPanel key="home-confirm" title="変更を破棄しますか？"
+                lines={['保存していない変更は失われます。']} actions={[
+                  { label: 'キャンセル', disabled: Boolean(xrBusy), run: () => setLegacyHomeConfirm(false) },
+                  { label: '変更を破棄', disabled: Boolean(xrBusy), run: () => {
+                    void endAr().then((ended) => { if (ended) pcSession.onHome(); });
+                  } },
+                ]} /> : <XrFlowPanel key="palm" title="メニュー" palm={xrActionsPalm} onClose={closePalmActions} actions={[
+                { label: 'ホームに戻る', icon: 'home', run: () => setLegacyHomeConfirm(true) },
+                { label: 'PCに戻って保存', disabled: !placed || draft?.choosingKind, run: () => void changeMode('pc', true) },
+              ]} />)}
             {xrWorkflow && <XrUniverseFlow session={inXrFlow ? xrSession : undefined} universe={universe}
               editableBodies={editUniverse.bodies}
-              editing={editing} playing={playing}
-              timeScale={timeScale}
+              canSave={placed && !draft?.choosingKind}
+              palm={xrActionsPalm}
+              onClosePalm={closePalmActions}
               rewindTrigger={xrRewindTrigger}
-              editorRequest={xrEditorRequest}
-              onEditorRequestDone={() => setXrEditorRequest(undefined)}
+              finishRequested={xrFinishRequested}
+              onFinishRequestDone={() => setXrFinishRequested(false)}
               onDialogOpenChange={setXrDialogOpen}
-              hints={hints}
-              onLoad={loadXrWorkspace} savedUniverse={savedXrUniverse} onSaved={playSavedUniverse} onLeave={leaveXrWorkspace}
-              onEdit={() => {
-                changeEditing(true);
-                applyPendingPalm();
-              }}
-              onRewindCancel={() => { pendingPalm.current = null; }}
-              onTimeScaleChange={setTimeScale}
+              onFinishEditing={discardDraftAndFinish}
+              onLoad={loadXrWorkspace} savedUniverse={savedXrUniverse}
+              onSaved={(saved) => playSavedUniverse(saved, false)} onLeave={leaveXrWorkspace}
+              onPlay={() => setPlaying(true)}
+              onEdit={returnToEdit}
               onBrowserInput={openBrowserNameInput} />}
+            </FingerTouchContext.Provider>
           </XR>
           </PanelAppearanceProvider>
         </Canvas>
@@ -1100,6 +1192,18 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             <span />
           </button>
         )}
+        {showArPlayback && (
+          <button
+            type="button"
+            className="ar-playback-button primary"
+            onClick={() => {
+              if (!playing && inPcFlow && pcStage === 'edit') setPcStage('play');
+              changePlaying(!playing);
+            }}
+          >
+            {playing ? '一時停止' : inPcFlow && pcStage === 'play' ? '再開' : '再生'}
+          </button>
+        )}
       </div>
 
       {/* 主星配置後にのみ編集パネルを表示（#64の仮パネルを統合） */}
@@ -1109,6 +1213,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       {browserSession && (pcSession || inPcFlow) && (
         <div hidden={!inPcFlow}>
           <PcSessionControls session={browserSession} stage={pcStage} universe={universe} onRestoreSaved={playSavedUniverse}
+            saveRequested={inPcFlow && pcSaveRequested}
+            onSaveRequestHandled={() => setPcSaveRequested(false)}
             hideRewind={hasHints}
             rewindTrigger={pcRewindTrigger}
             onEdit={() => {
