@@ -258,7 +258,10 @@ export function XrUniverseFlow(props: Props) {
         content = panel('宇宙を保存', [cancel, { label: '再試行', run: () => saveWithNotice() }], notices);
         break;
       case 'delete':
-        content = panel('宇宙を削除しますか？', [{ ...cancel, disabled: removing }, { label: '削除', disabled: removing, run: () => void remove() }], [shortName(detail.name, 20), ...notices]);
+        content = panel('本当に削除しますか？', [
+          { label: 'いいえ', disabled: removing, run: cancel.run },
+          { label: 'はい', disabled: removing, textColor: '#820f23', run: () => void remove() },
+        ], [shortName(detail.name, 20), ...notices]);
         break;
       case 'exit-home':
         content = panel('変更を破棄しますか？', [
@@ -290,8 +293,8 @@ export function XrUniverseFlow(props: Props) {
           case 'detail':
             content = panel(shortName(detail.name, 20), [
               { label: 'みる', run: () => openRecord(false) }, { label: detail.id === sampleUniverse.id ? 'コピーして編集' : '編集', run: () => openRecord(true) },
-              ...(detail.id === sampleUniverse.id ? [] : [{ label: '名前変更', run: () => show('rename') }, { label: '削除', run: () => show('delete') }]),
-              { label: '保存一覧', run: library }, home, help,
+              ...(detail.id === sampleUniverse.id ? [] : [{ label: '名前を変更', run: () => show('rename') }, { label: '宇宙を削除', run: () => show('delete') }]),
+              { label: '保存一覧へ', run: library }, home,
             ], [`天体 ${detail.bodies.length}個・主星 ${detail.bodies[0]?.name ?? ''}`], detail.bodies);
             break;
           // 編集中や再生中はパネルを出さない（一時停止中に保存・ヒント・再生速度を操作できる）

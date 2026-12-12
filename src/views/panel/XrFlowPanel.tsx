@@ -5,7 +5,7 @@ import { PanelButton, PanelText } from './PanelParts';
 import { PanelBackdrop } from './PanelAppearance';
 import { usePanelPlacement } from './usePanelPlacement';
 
-export type XrPanelAction = { id?: string; label: string; run: () => void; disabled?: boolean; active?: boolean; icon?: 'home' };
+export type XrPanelAction = { id?: string; label: string; run: () => void; disabled?: boolean; active?: boolean; icon?: 'home'; textColor?: string };
 
 export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies, children, nameField }: {
   title: string;
@@ -51,10 +51,10 @@ export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies,
           <meshBasicMaterial color={body.color} />
         </mesh>
       ))}
-      {placedButtons.map(({ action: { id, label, run, disabled, active, icon }, column, row }) => (
+      {placedButtons.map(({ action: { id, label, run, disabled, active, icon, textColor }, column, row }) => (
         <group key={id ?? label} name={label}>
           <PanelButton position={[column ? 0.124 : -0.124, height / 2 - 0.12 - fieldHeight - textHeight - previewHeight - controlsHeight - row * 0.07]}
-            width={0.23} height={0.05} label={label} icon={icon} onPress={run} disabled={disabled} active={active} />
+            width={0.23} height={0.05} label={label} icon={icon} onPress={run} disabled={disabled} active={active} textColor={textColor} />
         </group>
       ))}
     </group>

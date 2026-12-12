@@ -90,6 +90,10 @@
   background: #080c18aa;
 }
 
+.pc-flow-dialog .pc-delete-confirm {
+  color: #ff8585;
+}
+
 .pc-flow-dialog h2,
 .pc-flow-panel h2 {
   margin: 0 0 0.75rem;
