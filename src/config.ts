@@ -9,6 +9,17 @@ export const GM_SUN = (4 * Math.PI ** 2) / ORBIT_SECONDS ** 2;
 /** 部屋の中での大きさ：距離1 が何メートルか（仮の値。⑬で調整） */
 export const METERS_PER_DISTANCE = 0.5;
 
+/**
+ * 天体の大きさの倍率。天体のデータの半径（radius）に掛けたものを、見える大きさとぶつかる大きさにする。
+ * 距離（軌道）はそのままで、天体だけを大きく見せる。描く・手で触る・衝突を判定する所は、どれも bodySize を通す
+ */
+export const BODY_SIZE_SCALE = 2;
+
+/** 天体の見える・ぶつかる半径（距離の単位） */
+export function bodySize(radius: number): number {
+  return radius * BODY_SIZE_SCALE;
+}
+
 /** 疑似ARで画面中央の照準が示す主星の距離（メートル） */
 export const PLACE_STAR_AR_DISTANCE_METERS = 2;
 
@@ -61,14 +72,32 @@ export const HAND_DROP_GRACE_SECONDS = 0.2;
 /** つまむ位置から、天体の表面までがこの距離（m）より近ければ、その天体をつかむ（#43） */
 export const GRAB_REACH_METERS = 0.1;
 
-/** 両手を合わせたと見なす、手のひらの真ん中どうしの距離（m）。ぴったり合わせなくてもよいように少し広め（#67） */
+/**
+ * 両手を合わせたと見なす、手のひらの面に垂直な向きの、手のひらの真ん中どうしの距離（m）。
+ * ぴったり合わせなくてもよいように少し広め（#67）
+ */
 export const PALMS_TOGETHER_METERS = 0.1;
 
-/** 手のひらが向かい合っていると見なす値（0〜1。手のひらの向きと、両手を結ぶ向きがどれだけそろっているか）（#67） */
-export const PALMS_FACING = 0.6;
+/**
+ * 両手を合わせたと見なす、手のひらの面に沿った向きの、手のひらの真ん中どうしのずれ（m）。
+ * 合わせ方が上下・前後に少しずれていてもよく、手のひらを下にして横に並べた手（約9cm離れる）は外れる大きさ
+ */
+export const PALMS_SIDE_OFFSET_METERS = 0.07;
+
+/**
+ * 両手のひらの面がそろっていると見なす値（0〜1。両手のひらの向きどうしの内積の大きさ。0.5 は 60度まで）（#67）。
+ * 手を合わせると両手の真ん中がほぼ重なり、その結ぶ向きはぶれるので、手のひらの向きどうしで比べる
+ */
+export const PALMS_PARALLEL = 0.5;
 
 /** 両手を合わせたまま、この秒数待つと天体が出てくる（#67） */
-export const CREATE_HOLD_SECONDS = 3;
+export const CREATE_HOLD_SECONDS = 2;
+
+/**
+ * 両手を合わせている間に、片手（両手）を見失っても、この秒数までは数えたところで止めて待つ。
+ * 手を合わせると、片手がもう片方に隠れて見失いやすい
+ */
+export const CREATE_LOST_GRACE_SECONDS = 1;
 
 /** 手を見失っても、この秒数までは取り消さない（両手を合わせると片手が隠れやすいため）（#67） */
 export const HAND_LOST_GRACE_SECONDS = 0.5;

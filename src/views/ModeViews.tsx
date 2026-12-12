@@ -103,7 +103,6 @@ function PcView({ origin, onPlace, children }: { origin: Vec3 | null; onPlace: (
 
   return (
     <>
-      <color attach="background" args={[SPACE_COLOR]} />
       <ambientLight intensity={0.5} />
       <directionalLight position={[3, 4, 5]} intensity={1.5} />
       <OrbitControls

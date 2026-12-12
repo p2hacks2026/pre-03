@@ -4,7 +4,7 @@ import type { SimBody, Vec3 } from '../types';
 // 手で置いた天体（つまんで動かす #43・両手で作る #67）を、その場所から円を描いて回らせるための計算。
 
 /** 惑星を置ける主星からの距離の範囲（距離の単位）。近すぎると飲み込まれ、遠すぎると手が届かない */
-export const MIN_ORBIT_DISTANCE = 0.3;
+export const MIN_ORBIT_DISTANCE = 0.6;
 export const MAX_ORBIT_DISTANCE = 10;
 
 export type OrbitPlacement = {

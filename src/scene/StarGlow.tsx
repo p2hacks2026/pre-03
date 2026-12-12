@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { AdditiveBlending, Color } from 'three';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { AdditiveBlending, Color, type ShaderMaterial } from 'three';
 
 const glowRadius = 2.4;
 
@@ -41,12 +41,19 @@ const fragmentShader = `
 const ignoreRaycast = () => {};
 
 export function StarGlow({ color }: { color: string }) {
-  const uniforms = useMemo(() => ({ glowColor: { value: new Color(color) } }), [color]);
+  const material = useRef<ShaderMaterial>(null);
+  const uniforms = useMemo(() => ({ glowColor: { value: new Color() } }), []);
+
+  useLayoutEffect(() => {
+    uniforms.glowColor.value.set(color);
+    if (material.current) material.current.uniformsNeedUpdate = true;
+  }, [color, uniforms]);
 
   return (
     <mesh raycast={ignoreRaycast}>
       <planeGeometry args={[glowRadius * 2, glowRadius * 2]} />
       <shaderMaterial
+        ref={material}
         vertexShader={vertexShader}
         fragmentShader={fragmentShader}
         uniforms={uniforms}
