@@ -71,7 +71,8 @@ export function HandControls({ hands, playing, preview = false, enabled = true, 
       if (gesture === 'fist' && playingRef.current) onPlayingChange(false);
     }
 
-    label.mesh.visible = enabled;
+    // 再生画面（編集中でないとき）は、主星の上の説明を出さない（宇宙を見るじゃまにならないように）。編集中の試し再生では出す
+    label.mesh.visible = enabled && preview;
     if (!enabled) return;
     labelTimer.current += delta;
     if (labelTimer.current >= LABEL_INTERVAL) {
