@@ -71,7 +71,7 @@ export function XrColorWheel({ color, disabled, onChange }: {
       if (next !== color.toLowerCase()) onChange(next);
     },
     onCancel: () => setPreview(null),
-  }, !disabled);
+  }, !disabled, true);
 
   function clearPreview() {
     dragging.current = false;
