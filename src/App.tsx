@@ -972,7 +972,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       {hasHints && mode !== 'xr' && (
         <div
           id="simulation-hints"
-          className={`sim-hint${!showWorkspace ? ' sim-hint--floating' : ''}`}
+          className={`sim-hint${(inPcFlow && pcStage === 'play') || (mode === 'pseudo-ar' && !editing) ? ' sim-hint--floating' : ''}`}
           role="status"
           aria-live="polite"
           tabIndex={-1}
