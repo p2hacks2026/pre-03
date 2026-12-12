@@ -1,4 +1,4 @@
-import { EARTH_MASS, MAX_PLANETS, MAX_STARS } from '../config';
+import { bodySize, EARTH_MASS, MAX_PLANETS, MAX_STARS } from '../config';
 import { sampleUniverse } from '../sample';
 import type { BodyKind, BodyPattern, CelestialBody } from '../types';
 
@@ -21,8 +21,8 @@ export const MASS_RANGE: Record<BodyKind, { min: number; max: number }> = {
   star: { min: 0.1, max: 10 },
 };
 
-/** 主星からの距離の範囲。最小は、最大半径の恒星同士（0.3 + 0.3 = 0.6）でも初期配置で重ならない距離 */
-export const DISTANCE_RANGE = { min: 0.65, max: 10 } as const;
+/** 主星からの距離の範囲。最小は、衝突判定と同じ bodySize で最大半径同士（0.3 + 0.3）でも重ならない距離 */
+export const DISTANCE_RANGE = { min: bodySize(RADIUS_RANGE.max) * 2 + 0.05, max: 10 } as const;
 
 /** 個別天体の速度倍率（speedRatio）の範囲（No.21 / #24） */
 export const SPEED_RATIO_RANGE = { min: 0.1, max: 3.0 } as const;
@@ -45,8 +45,8 @@ export function addBody(bodies: CelestialBody[], kind: BodyKind, id: string): Ce
     null
   );
   const farthest = farthestBody?.distance ?? 0;
-  // 直前の天体と半径が重ならない最小安全距離を確保
-  const minSafeGap = (farthestBody?.radius ?? 0) + template.radius + 0.1;
+  // 衝突判定と同じ bodySize を使い、直前の天体と重ならない最小安全距離を確保
+  const minSafeGap = (farthestBody ? bodySize(farthestBody.radius) : 0) + bodySize(template.radius) + 0.1;
   const step = Math.max(sampleUniverse.bodies[1].distance, minSafeGap);
   const body: CelestialBody = {
     ...template,
@@ -65,12 +65,17 @@ export function removeBody(bodies: CelestialBody[], id: string): CelestialBody[]
 
 /** 天体の一部を変える。範囲の外の値は、範囲の中に収める。主星の距離は 0 のまま */
 export function updateBody(bodies: CelestialBody[], id: string, patch: Partial<Omit<CelestialBody, 'id' | 'kind'>>): CelestialBody[] {
+  const primaryRadius = bodies[0]?.radius ?? RADIUS_RANGE.max;
   return bodies.map((body, index) => {
     if (body.id !== id) return body;
     const next = { ...body, ...patch };
     next.radius = clamp(next.radius, RADIUS_RANGE.min, RADIUS_RANGE.max);
     next.mass = clamp(next.mass, MASS_RANGE[body.kind].min, MASS_RANGE[body.kind].max);
-    next.distance = index === 0 ? 0 : clamp(next.distance, DISTANCE_RANGE.min, DISTANCE_RANGE.max);
+    // 恒星を追加・変更した場合も衝突判定の bodySize 合計より内側に置かれないようにする
+    const minDistance = body.kind === 'star'
+      ? Math.max(DISTANCE_RANGE.min, bodySize(primaryRadius) + bodySize(next.radius) + 0.05)
+      : DISTANCE_RANGE.min;
+    next.distance = index === 0 ? 0 : clamp(next.distance, minDistance, DISTANCE_RANGE.max);
     next.speedRatio = index === 0 ? 1 : Math.round(clamp(next.speedRatio, SPEED_RATIO_RANGE.min, SPEED_RATIO_RANGE.max) * 100) / 100;
     return next;
   });

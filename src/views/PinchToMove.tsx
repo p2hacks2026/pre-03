@@ -91,7 +91,15 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
     const dx = body.position[0] - primary.position[0];
     const dz = body.position[2] - primary.position[2];
     const source = universe.bodies.find((b) => b.id === id);
-    const placed = placeOnOrbit(primary, universe.bodies[0]?.mass ?? 1, dx, dz, source?.speedRatio ?? 1);
+    const placed = placeOnOrbit(
+      primary,
+      universe.bodies[0]?.mass ?? 1,
+      dx,
+      dz,
+      source?.speedRatio ?? 1,
+      source?.mass ?? body.mass,
+      source?.radius ?? body.radius
+    );
     body.velocity = placed.velocity;
     onDistanceChange(id, placed.distance);
     grab.current = null;
@@ -187,13 +195,16 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
         const p = toUniverse(g.side);
         if (p) {
           const primaryMass = universe.bodies[0]?.mass ?? 1;
+          const source = universe.bodies.find((b) => b.id === g.id);
+          const bodyMass = source?.mass ?? body.mass;
+          const bodyRadius = source?.radius ?? body.radius;
           const dx = p.x - primary.position[0];
           const dz = p.z - primary.position[2];
           // 編集中：主星から +x の線の上だけを動かす（手の x 座標を線に写す）
           // 再生中：主星から水平方向の距離だけを手に合わせる（惑星は y = 0 の面を回る）
           const placed = keepOnLine
-            ? placeOnOrbit(primary, primaryMass, Math.max(0, dx), 0, 1)
-            : placeOnOrbit(primary, primaryMass, dx, dz, 1);
+            ? placeOnOrbit(primary, primaryMass, Math.max(0, dx), 0, 1, bodyMass, bodyRadius)
+            : placeOnOrbit(primary, primaryMass, dx, dz, 1, bodyMass, bodyRadius);
           body.position = placed.position;
           body.velocity = [...primary.velocity];
 
@@ -238,7 +249,7 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
         if (!n) return `${SIDE_LABEL[s]}：—`;
         const cm = Math.max(0, n.gap * METERS_PER_DISTANCE * 100).toFixed(0);
         return `${SIDE_LABEL[s]}：${nameOf(n.id)}まで${cm}cm${hands[s].pinching ? '（つまむ）' : ''}`;
-      }).join('　');
+      }).join(' ');
       label.draw([first, second]);
     }
   });

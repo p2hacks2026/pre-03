@@ -71,6 +71,7 @@ export function setSpeed(
 
 /**
  * No.21 (#24): 再生中の天体に対し、指定した速度倍率（speedRatio）を現在の軌道上に即座に反映する
+ * 主星に対する相対速度の向きを保ったまま倍率を適用し、最後に主星の速度を足す
  * @param simBodies シミュレーション中の全天体
  * @param bodyId 対象天体の ID
  * @param speedRatio 新しい速度倍率
@@ -97,7 +98,35 @@ export function applyBodySpeedRatio(
 
   // 2つ目の恒星など質量が大きい天体でも安定した相対円軌道になるよう、主星＋対象天体の合計質量を使用
   const circularSpeed = calcCircularSpeed(primary.mass + target.mass, currentDistance);
-  setSpeed(target, circularSpeed * speedRatio, primary.position);
+  const safeSpeed = Math.max(0, circularSpeed * speedRatio);
+
+  // 主星から見た相対速度ベクトルを計算
+  const relVx = target.velocity[0] - primary.velocity[0];
+  const relVy = target.velocity[1] - primary.velocity[1];
+  const relVz = target.velocity[2] - primary.velocity[2];
+  const currentRelSpeed = Math.hypot(relVx, relVy, relVz);
+
+  if (currentRelSpeed > 1e-8) {
+    const scale = safeSpeed / currentRelSpeed;
+    target.velocity = [
+      primary.velocity[0] + relVx * scale,
+      primary.velocity[1] + relVy * scale,
+      primary.velocity[2] + relVz * scale,
+    ];
+    return true;
+  }
+
+  // 相対速度がほぼ0の場合は、XZ平面上の主星からの接線方向（反時計回り）へ動かす
+  const r = Math.hypot(dx, dz);
+  if (r > 1e-8) {
+    target.velocity = [
+      primary.velocity[0] + (dz / r) * safeSpeed,
+      primary.velocity[1],
+      primary.velocity[2] + (-dx / r) * safeSpeed,
+    ];
+  } else {
+    target.velocity = [primary.velocity[0], primary.velocity[1], primary.velocity[2] - safeSpeed];
+  }
   return true;
 }
 
