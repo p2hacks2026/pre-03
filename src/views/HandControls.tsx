@@ -1,11 +1,11 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
-import { GESTURE_LABEL, missHand, updateHand, type HandGesture, type Handedness, type HandLockOwner, type Hands } from '../input/hands';
+import { missHand, updateHand, type HandGesture, type Handedness, type HandLockOwner, type Hands } from '../input/hands';
 import { palmFacesUp } from './PalmToEdit';
 
 // No.42（#45）パーで再生・グーで一時停止。Quest のモード（xr）のときだけ置く。
-// 宇宙の上に、今の手の形と再生の状態を出す板を浮かべる（AR の中では HTML が見えないため）。
+// 手の形や再生の状態を出す板は、宇宙を見るじゃまになるので出さない。両手が長く見えないときの案内だけ、主星の上に出す（AR の中では HTML が見えないため）。
 
 type Props = {
   /** 左右の手の状態。ここで毎フレーム書き換え、ほかの手の操作（つまむ #43 など）も同じものを読む */
@@ -20,23 +20,17 @@ type Props = {
 };
 
 const SIDES: Handedness[] = ['left', 'right'];
-const SIDE_LABEL: Record<Handedness, string> = { left: '左手', right: '右手' };
-
-/** 表示を書き換える間隔（秒）。毎フレーム書き換えると重いので間引く */
-const LABEL_INTERVAL = 0.2;
 
 /** 両手ともこの秒数より長く見えないと、手を映すための案内を出す */
 const HANDS_UNSEEN_HINT_SECONDS = 3;
-/** 板は2行しか入らないので、案内を出すときは2行とも置き換える */
 const HANDS_UNSEEN_HINT = ['手が見えません', 'コントローラーを置き、手を胸の前へ'];
 
-export function HandControls({ hands, playing, preview = false, enabled = true, palmMenuOpen = false, onPlayingChange, handLock }: Props) {
+export function HandControls({ hands, playing, enabled = true, palmMenuOpen = false, onPlayingChange, handLock }: Props) {
   const lastGesture = useRef<Record<Handedness, HandGesture>>({ left: 'none', right: 'none' });
   const label = useMemo(() => createLabel(), []);
-  const labelTimer = useRef(0);
   const unseenSeconds = useRef(0);
-  /** 板にいま、手が見えないときの案内を描いているか */
-  const showingHint = useRef(false);
+  /** 板に案内を描いたか（描くのは最初の1回だけ） */
+  const hintDrawn = useRef(false);
   const playingRef = useRef(playing);
   playingRef.current = playing;
 
@@ -73,22 +67,13 @@ export function HandControls({ hands, playing, preview = false, enabled = true, 
       if (gesture === 'fist' && playingRef.current) onPlayingChange(false);
     }
 
-    // 再生画面（編集中でないとき）は、主星の上の説明を出さない（宇宙を見るじゃまにならないように）。編集中の試し再生では出す。
-    // ただし、手が見えないときの案内は再生画面でも出す（出さないと、手で操作できない理由がわからないため）
-    const unseen = unseenSeconds.current > HANDS_UNSEEN_HINT_SECONDS;
-    label.mesh.visible = enabled && (preview || (unseen && showingHint.current));
-    if (!enabled) return;
-    labelTimer.current += delta;
-    if (labelTimer.current >= LABEL_INTERVAL) {
-      labelTimer.current = 0;
-      showingHint.current = unseen;
-      label.draw(unseen ? HANDS_UNSEEN_HINT : [
-        playingRef.current
-          ? `▶ ${preview ? '試し再生中' : '再生中'}（グーで一時停止）`
-          : preview ? '❚❚ 編集中（パーで試し再生）' : '❚❚ 一時停止中（パーで再生）',
-        SIDES.map((s) => `${SIDE_LABEL[s]}：${hands[s].visible ? GESTURE_LABEL[hands[s].gesture] : '見えない'}`).join('　'),
-      ]);
+    // 手の形や再生の状態は出さない（編集中も再生画面も）。両手が長く見えないときだけ、手で操作できない理由を案内する
+    const unseen = enabled && unseenSeconds.current > HANDS_UNSEEN_HINT_SECONDS;
+    if (unseen && !hintDrawn.current) {
+      label.draw(HANDS_UNSEEN_HINT);
+      hintDrawn.current = true;
     }
+    label.mesh.visible = unseen;
   });
 
   return <primitive object={label.mesh} position={[0, 0.3, 0]} />;
