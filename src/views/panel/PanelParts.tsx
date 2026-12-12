@@ -306,10 +306,11 @@ export type FingerDragHandlers = {
 /**
  * 人差し指の先で面に触れて、なぞる操作（スライダー・色の輪）。ボタン（PanelButton）と同じく、
  * 正面で面から離れているのを見てから、面に触れたら始め（onStart）、触れたまま動かすと onMove、面から手前に離すと onEnd。
- * mesh は平らな面（planeGeometry・circleGeometry）で、width・height はその範囲（m）
+ * mesh は平らな面（planeGeometry・circleGeometry）で、width・height はその範囲（m）。round なら丸い面（色の輪）として、丸の中に触れたときだけ始める。
+ * 値を動かすのは、指先が面に触れている間（面から TOUCH_PRESS_DEPTH まで）だけ。離していく途中で指が横にずれても、値は変わらない
  */
 export function useFingerDrag(mesh: RefObject<THREE.Object3D | null>, width: number, height: number,
-  handlers: FingerDragHandlers, enabled = true) {
+  handlers: FingerDragHandlers, enabled = true, round = false) {
   const hands = useContext(FingerTouchContext);
   const latest = useRef(handlers);
   latest.current = handlers;
@@ -349,7 +350,8 @@ export function useFingerDrag(mesh: RefObject<THREE.Object3D | null>, width: num
         active.current = null;
         armed.current[side] = true;
         latest.current.onEnd?.(last.current.clone());
-      } else {
+      } else if (seen.p.z <= TOUCH_PRESS_DEPTH) {
+        // 触れている間だけ動かす（離していく途中は、最後に触れていた値のまま）
         last.current.set(THREE.MathUtils.clamp(seen.p.x, -width / 2, width / 2), THREE.MathUtils.clamp(seen.p.y, -height / 2, height / 2), 0);
         latest.current.onMove?.(last.current.clone());
         if (seen.p.z < 0) {
@@ -366,7 +368,9 @@ export function useFingerDrag(mesh: RefObject<THREE.Object3D | null>, width: num
         continue;
       }
       const { p } = seen;
-      const inside = Math.abs(p.x) <= width / 2 + TOUCH_MARGIN && Math.abs(p.y) <= height / 2 + TOUCH_MARGIN;
+      const inside = round
+        ? Math.hypot(p.x / (width / 2), p.y / (height / 2)) <= 1 + TOUCH_MARGIN / (width / 2)
+        : Math.abs(p.x) <= width / 2 + TOUCH_MARGIN && Math.abs(p.y) <= height / 2 + TOUCH_MARGIN;
       const inFront = Math.abs(p.x) <= width / 2 + TOUCH_ARM_MARGIN && Math.abs(p.y) <= height / 2 + TOUCH_ARM_MARGIN;
       if (!inFront || p.z < -TOUCH_RELEASE_DEPTH) {
         armed.current[side] = false;
