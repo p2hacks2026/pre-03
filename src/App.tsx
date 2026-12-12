@@ -31,7 +31,8 @@ import { OffscreenAlert } from './views/OffscreenAlert';
 import { PinchToMove } from './views/PinchToMove';
 import { PlaceDraftGesture } from './views/PlaceDraftGesture';
 import { PokeToSelect } from './views/PokeToSelect';
-import { getArStarPosition, needsOrientationPermission, requestOrientation, useCameraFeed } from './views/pseudoAr';
+import { getArStarPosition, needsOrientationPermission, requestOrientation } from './views/pseudoAr';
+import { PseudoArCameraBackground } from './views/PseudoArView';
 import { UniverseScene } from './views/UniverseScene';
 import { FingerTouchContext } from './views/panel/PanelParts';
 import { XrEditPanel } from './views/panel/XrEditPanel';
@@ -478,12 +479,9 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
 
   // ---- 恒星の配置（PC・スマホ）----
   const [starPosition, setStarPosition] = useState<Vec3 | null>(pcSession && pcSession.startAt !== 'place' ? [0, 0, 0] : null);
-  const [cameraError, setCameraError] = useState('');
   const [orientationEnabled, setOrientationEnabled] = useState(false);
   const [orientationError, setOrientationError] = useState('');
   const sceneCamera = useRef<Camera | null>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  useCameraFeed(videoRef, mode === 'pseudo-ar', setCameraError);
 
   // 最初に端末を調べて、モードを自動で決める
   useEffect(() => {
@@ -914,7 +912,6 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             : playing ? '恒星を配置しました。' : '恒星を配置しました。「位置をやり直す」で置き直せます。'}
         </p>
       )}
-      {cameraError && <p role="alert">{cameraError}</p>}
       {mode === 'pseudo-ar' && orientationError && <p role="status">{orientationError}</p>}
       <DeviceInfoView info={device} mode={mode} />
       {failedModels.filter((model) => universe.bodies.some((body) => body.model === model)).map((model) => (
@@ -923,8 +920,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
         </p>
       ))}
       <div className={`scene ${mode === 'pseudo-ar' ? 'ar-mode' : mode === 'pc' ? 'pc-space-scene' : ''}`} role="region" aria-label="宇宙の3D表示">
-        {mode === 'pseudo-ar' && <video ref={videoRef} className="camera-feed" autoPlay muted playsInline />}
+        {mode === 'pseudo-ar' && <PseudoArCameraBackground />}
         <Canvas
+          className="scene-canvas"
+          gl={{ alpha: true }}
           camera={{ fov: 55 }}
           onCreated={({ camera }) => {
             sceneCamera.current = camera;
