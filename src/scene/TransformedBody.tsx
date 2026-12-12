@@ -73,13 +73,14 @@ function BlackHoleModel() {
   const root = useMemo(() => {
     const cloned = scene.clone(true);
     cloned.traverse((object) => {
-      if (object.name === 'Distant stars') {
+      const normalizedName = object.name.replace(/_/g, ' ');
+      if (normalizedName === 'Distant stars') {
         object.visible = false;
         if (object instanceof Mesh) object.raycast = ignoreRaycast;
         return;
       }
       if (!(object instanceof Mesh)) return;
-      if (object.name === 'Event horizon') {
+      if (normalizedName === 'Event horizon') {
         object.material = horizonMaterial;
         return;
       }
