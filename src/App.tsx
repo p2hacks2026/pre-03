@@ -999,6 +999,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     panelRef={editorGroup}
                     playbackControls={inXrFlow ? { timeScale, onTimeScaleChange: setTimeScale,
                       onSave: () => setXrEditorRequest({ action: 'save' }),
+                      onFinishEditing: () => changeEditing(false),
                       onHints: hints.length ? () => setXrEditorRequest({ action: 'hints' }) : undefined } : undefined}
                     onReturnToBrowserForSave={pcSession && placed ? () => void changeMode('pc') : undefined}
                     showPlayback={!inXrFlow && !playing}
