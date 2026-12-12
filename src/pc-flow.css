@@ -94,6 +94,17 @@
   color: #ff8585;
 }
 
+.pc-save-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.pc-save-cancel {
+  grid-column: 1 / -1;
+  justify-self: center;
+}
+
 .pc-flow-dialog h2,
 .pc-flow-panel h2 {
   margin: 0 0 0.75rem;
