@@ -16,7 +16,6 @@ import {
   PALMS_PARALLEL,
   PALMS_SIDE_OFFSET_METERS,
   PALMS_TOGETHER_METERS,
-  SHOW_XR_GUIDES,
 } from '../config';
 import { RADIUS_RANGE } from '../core/bodyEdits';
 import type { HandLockOwner, Hands, RoomPoint } from '../input/hands';
@@ -24,7 +23,6 @@ import { createPresetBody, starPresets } from '../presets';
 import type { SimulationState } from '../physics/simulation';
 import type { CelestialBody, Universe, Vec3 } from '../types';
 import { bodyEditPosition } from './DraftBody';
-import { createLabel } from './HandControls';
 import { placeOnOrbit, type OrbitObstacle } from './placeOnOrbit';
 
 // No.52（#67）両手を合わせて開くと、新しい天体が出てくる。Quest のモード（xr）のときだけ置く。
@@ -42,31 +40,25 @@ type Phase = 'idle' | 'charging' | 'growing' | 'releasing';
 
 const MIN_RADIUS_METERS = 0.015;
 const MAX_RADIUS_METERS = 0.1;
-const MESSAGE_SECONDS = 2;
-const LABEL_INTERVAL = 0.1;
 
 export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled = true, onCreate }: Props) {
   const anchor = useRef<THREE.Group>(null);
   const camera = useThree((s) => s.camera);
   const ring = useMemo(() => createProgressRing(), []);
   const sphere = useRef<THREE.Mesh>(null);
-  const label = useMemo(() => createLabel(), []);
 
   const phase = useRef<Phase>('idle');
   const progress = useRef(0);
   const lostSeconds = useRef(0);
   const radiusMeters = useRef(MIN_RADIUS_METERS);
   const wasPinching = useRef(false);
-  const message = useRef<{ text: string; seconds: number } | null>(null);
-  const labelTimer = useRef(0);
   const center = useRef(new THREE.Vector3());
 
   useEffect(
     () => () => {
       ring.dispose();
-      label.dispose();
     },
-    [ring, label],
+    [ring],
   );
 
   const reset = () => {
@@ -88,10 +80,8 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
     if (!enabled && phase.current !== 'releasing') {
       reset();
       if (handLock.current === 'create') handLock.current = null;
-      message.current = null;
       ring.mesh.visible = false;
       if (sphere.current) sphere.current.visible = false;
-      label.mesh.visible = false;
       return;
     }
 
@@ -104,9 +94,8 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
       reset();
     } else if (phase.current === 'idle') {
       if (enabled && !handLock.current && a && b && palmsTogether(a, b, left.palmNormal, right.palmNormal)) {
-        if (atBodyLimit()) {
-          if (!message.current) message.current = { text: '追加できる天体が上限に達しています', seconds: MESSAGE_SECONDS };
-        } else {
+        // 天体の数が上限のときは始めない（主星の上に説明は出さない）
+        if (!atBodyLimit()) {
           phase.current = 'charging';
           progress.current = 0;
           lostSeconds.current = 0;
@@ -124,16 +113,13 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
     } else if (phase.current === 'growing') {
       if (spread === null) {
         lostSeconds.current += delta;
-        if (lostSeconds.current > HAND_LOST_GRACE_SECONDS) {
-          reset();
-          message.current = { text: '取り消しました', seconds: MESSAGE_SECONDS };
-        }
+        if (lostSeconds.current > HAND_LOST_GRACE_SECONDS) reset();
       } else {
         lostSeconds.current = 0;
         const room = (spread - CLASP_HAND_THICKNESS_METERS) / 2 - HAND_BODY_GAP_METERS;
         radiusMeters.current = clamp(room, MIN_RADIUS_METERS, MAX_RADIUS_METERS);
         if (pinchStarted && spread > CREATE_MIN_SPREAD_METERS) {
-          message.current = { text: place(), seconds: MESSAGE_SECONDS };
+          place();
           reset();
           phase.current = 'releasing';
         }
@@ -144,7 +130,7 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
     if (phase.current !== 'idle') handLock.current = 'create';
     else if (handLock.current === 'create') handLock.current = null;
 
-    ring.mesh.visible = SHOW_XR_GUIDES && phase.current === 'charging';
+    ring.mesh.visible = phase.current === 'charging';
     if (ring.mesh.visible && a && b) {
       ring.mesh.position.copy(center.current);
       ring.mesh.quaternion.setFromUnitVectors(Z_AXIS, new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z).normalize());
@@ -155,40 +141,26 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
       sphere.current.position.copy(center.current);
       sphere.current.scale.setScalar(radiusMeters.current);
     }
-
-    if (message.current) {
-      message.current.seconds -= delta;
-      if (message.current.seconds <= 0) message.current = null;
-    }
-    labelTimer.current += delta;
-    if (labelTimer.current >= LABEL_INTERVAL) {
-      labelTimer.current = 0;
-      label.mesh.visible = SHOW_XR_GUIDES && (phase.current === 'idle' || phase.current === 'releasing') && message.current !== null;
-      // 案内を出さない設定なら、文字も描かない（出さないときは描かない。見えない板の描き直しで、Quest の処理を重くしないように）
-      if (SHOW_XR_GUIDES && message.current) {
-        label.draw([message.current.text, '']);
-      }
-    }
   });
 
   const planetCount = () => universe.bodies.filter((b) => b.kind === 'planet').length;
   const atBodyLimit = () => planetCount() >= MAX_PLANETS &&
     universe.bodies.filter((body) => body.kind === 'star').length >= MAX_STARS;
 
-/** 今の場所・大きさで天体を置く。表示する文を返す */
-  const place = (): string => {
+/** 今の場所・大きさで天体を置く。置けないとき（主星がない・上限・空きがない）は何もしない */
+  const place = (): void => {
     const p = center.current;
     const from: Vec3 = [p.x, p.y, p.z];
     const view = anchor.current ? bodyEditPosition(anchor.current, camera) : from;
     if (universe.bodies.length === 0) {
       const star: CelestialBody = { ...createPresetBody(starPresets[0]), distance: 0 };
       onCreate(star, from, view);
-      return '主星ができました';
+      return;
     }
     const primary = simRef.current.bodies[0];
     const primaryBody = universe.bodies[0];
-    if (!primary || !primaryBody) return '主星がないので置けません';
-    if (atBodyLimit()) return '追加できる天体が上限に達しています';
+    if (!primary || !primaryBody) return;
+    if (atBodyLimit()) return;
 
     const obstacles: OrbitObstacle[] = [];
     for (let i = 1; i < simRef.current.bodies.length; i++) {
@@ -203,7 +175,7 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
     const dx = fromMeters(p.x) - primary.position[0];
     const dz = fromMeters(p.z) - primary.position[2];
     const placed = placeOnOrbit(primary, primaryBody.mass, dx, dz, 1, EARTH_MASS, radius, obstacles);
-    if (!placed) return '空いている場所がないため置けません';
+    if (!placed) return;
 
     const count = planetCount() + 1;
     const body: CelestialBody = {
@@ -218,7 +190,6 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
       speedRatio: 1,
     };
     onCreate(body, from, view);
-    return '恒星か惑星を選びます';
   };
 
   return (
@@ -228,7 +199,6 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
         <sphereGeometry args={[1, 32, 32]} />
         <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.4} />
       </mesh>
-      <primitive object={label.mesh} position={[0, 0.5, 0]} />
     </group>
   );
 }

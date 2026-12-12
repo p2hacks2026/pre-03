@@ -1,12 +1,11 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, type RefObject } from 'react';
+import { useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { missHand, updateHand, type HandGesture, type Handedness, type HandLockOwner, type Hands } from '../input/hands';
 import { palmFacesUp } from './PalmToEdit';
-import { SHOW_XR_GUIDES } from '../config';
 
 // No.42（#45）パーで再生・グーで一時停止。Quest のモード（xr）のときだけ置く。
-// 手の形や再生の状態を出す板は、宇宙を見るじゃまになるので出さない。両手が長く見えないときの案内だけ、主星の上に出す（AR の中では HTML が見えないため）。
+// 主星の上には、手の形や再生の状態などの説明を出さない（宇宙を見るじゃまにならないように）。
 
 type Props = {
   /** 左右の手の状態。ここで毎フレーム書き換え、ほかの手の操作（つまむ #43 など）も同じものを読む */
@@ -21,20 +20,11 @@ type Props = {
 
 const SIDES: Handedness[] = ['left', 'right'];
 
-/** 両手ともこの秒数より長く見えないと、手を映すための案内を出す */
-const HANDS_UNSEEN_HINT_SECONDS = 3;
-const HANDS_UNSEEN_HINT = ['手が見えません', 'コントローラーを置き、手を胸の前へ'];
-
 export function HandControls({ hands, playing, enabled = true, palmMenuOpen = false, onPlayingChange, handLock }: Props) {
   const lastGesture = useRef<Record<Handedness, HandGesture>>({ left: 'none', right: 'none' });
-  const label = useMemo(() => createLabel(), []);
-  const unseenSeconds = useRef(0);
-  /** 板に案内を描いたか（描くのは最初の1回だけ） */
-  const hintDrawn = useRef(false);
   const playingRef = useRef(playing);
   playingRef.current = playing;
 
-  useEffect(() => () => label.dispose(), [label]);
 
   useFrame((state, delta, frame) => {
     // 手の判定（AR・VR の中にいるときだけ手が取れる）
@@ -52,8 +42,6 @@ export function HandControls({ hands, playing, enabled = true, palmMenuOpen = fa
     // Quest が手を一瞬だけ見失ったとき（inputSources から手が消えたとき）も、少しの間は直前の状態を使う
     for (const side of SIDES) if (!seen[side]) missHand(hands[side], delta);
 
-    // 両手とも見えない時間（長く続いたら、手を映すための案内を出す）
-    unseenSeconds.current = SIDES.some((side) => hands[side].visible) ? 0 : unseenSeconds.current + delta;
 
     // 形が変わった瞬間だけ反応する（パーにし続けても何度も呼ばない）
     for (const side of SIDES) {
@@ -66,18 +54,9 @@ export function HandControls({ hands, playing, enabled = true, palmMenuOpen = fa
       if (gesture === 'open' && !playingRef.current && !palmMenuOpen) onPlayingChange(true);
       if (gesture === 'fist' && playingRef.current) onPlayingChange(false);
     }
-
-    // 手の形や再生の状態は出さない（編集中も再生画面も）。両手が長く見えないときだけ、手で操作できない理由を案内する
-    const unseen = enabled && unseenSeconds.current > HANDS_UNSEEN_HINT_SECONDS;
-    // 案内も出さない設定なら描かない（出さないときは描かない。見えない板の描き直しで、Quest の処理を重くしないように）
-    if (SHOW_XR_GUIDES && unseen && !hintDrawn.current) {
-      label.draw(HANDS_UNSEEN_HINT);
-      hintDrawn.current = true;
-    }
-    label.mesh.visible = SHOW_XR_GUIDES && unseen;
   });
 
-  return <primitive object={label.mesh} position={[0, 0.3, 0]} />;
+  return null;
 }
 
 /** 文字をキャンバスに描いて板に貼る（AR の中では HTML が見えないため） */

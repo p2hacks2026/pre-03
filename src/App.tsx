@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { Camera, Group } from 'three';
 import { BodyEditorPanel } from './components/BodyEditorPanel';
 import { BODY_MODELS, type BodyModelId } from './bodyModels';
-import { bodySize, SHOW_XR_GUIDES, TIME_SCALES } from './config';
+import { bodySize, TIME_SCALES } from './config';
 import { canAddBody, DISTANCE_RANGE, SPEED_RATIO_RANGE, updateBody } from './core/bodyEdits';
 import { hintFor } from './core/hints';
 import { GalaxyNameForm } from './GalaxyNameForm';
@@ -1035,7 +1035,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     ? selectBodyForEdit : undefined}
                 />
               )}
-              {showWorkspace && <group visible={mode !== 'xr' || (SHOW_XR_GUIDES && !(playing || editPlaybackPlaying))}>
+              {showWorkspace && <group visible={mode !== 'xr' || !(playing || editPlaybackPlaying)}>
                 <OffscreenAlert simRef={simRef} overlayRef={offscreenAlertRef} />
               </group>}
               {mode === 'xr' && showWorkspace && (
