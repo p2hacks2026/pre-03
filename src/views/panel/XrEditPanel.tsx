@@ -30,6 +30,7 @@ type Props = {
     onSave: () => void;
     onHints?: () => void;
   };
+  onReturnToBrowserForSave?: () => void;
   showPlayback: boolean;
   /** 選んでいる天体（両手で天体を作ったときは、その天体が選ばれた状態で開く） */
   selectedId: string | null;
@@ -69,6 +70,7 @@ export function XrEditPanel({
   besideDraft,
   panelRef,
   playbackControls,
+  onReturnToBrowserForSave,
   showPlayback,
   selectedId,
   onSelect: setSelectedId,
@@ -337,10 +339,14 @@ export function XrEditPanel({
               </group>}
             </>}
             {showHelp && <PanelText position={[0, top - 0.171]} width={0.34} height={0.098} fontSize={0.012} wrap
-              lines={['手のひらを上に向けて2秒で編集を開く', 'つまんで距離を調整・両手の枠で大きさを調整', '↶ で直前の編集を取り消す']} />}
+              lines={['手のひらを上に向けて2秒で編集を開く', 'つまんで距離を調整・両手の枠で大きさを調整', '↶ で直前の編集を取り消す',
+                ...(onReturnToBrowserForSave ? ['PC表示に戻ったら「保存」を押す'] : [])]} />}
             </>}
-            {!showFooter && <PanelButton position={[0, -top + 0.029]} width={0.06} height={0.042} label="ホームに戻る" icon="home"
-              disabled={!onHome} onPress={() => onHome?.()} />}
+            {!showFooter && (onReturnToBrowserForSave && !choosingPrimary
+              ? <PanelButton position={[0, -top + 0.03]} width={0.324} height={0.044} label="PCに戻って保存" color="#164a94"
+                onPress={onReturnToBrowserForSave} />
+              : <PanelButton position={[0, -top + 0.029]} width={0.06} height={0.042} label="ホームに戻る" icon="home"
+                disabled={!onHome} onPress={() => onHome?.()} />)}
             {showFooter && playbackControls && <>
               <group position={[0, -top + 0.088 + hintsRowHeight + saveRowHeight, 0]}>
                 <XrPlaybackSpeed scale={playbackControls.timeScale} onChange={playbackControls.onTimeScaleChange} trackWidth={0.27} />

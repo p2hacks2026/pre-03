@@ -552,10 +552,15 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     // 下書きは Quest の中でしか見えないので、Quest のモードから出るときに宇宙に入れる
     if (mode === 'xr' && next !== 'xr') {
       commitDraft();
-      if (xrWorkflow && xrWorkspaceOpen && latestEdit.current.bodies.length) {
+      if (browserSession && latestEdit.current.bodies.length) {
         setStarPosition((position) => position ?? [0, 0, 0]);
-        setPcStage(editing ? 'edit' : 'play');
+        setPcStage(editing || pcStage === 'place' ? 'edit' : 'play');
       }
+      setXrEditorPalm(null);
+      setPlacedPreview(null);
+    }
+    if (next === 'xr' && browserSession) {
+      setEditing(pcStage !== 'play');
     }
     if (next === 'pseudo-ar' && mode !== 'pseudo-ar') enableOrientation();
     setXrEnded(false);
@@ -788,6 +793,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               device.immersiveAr ? 'ARを利用できます。「ARをはじめる」でブラウザーの案内に従ってください。' :
               'ARの対応を確認できませんでした。Quest のブラウザーでARの開始を試せます。'}
           </p>
+          {pcSession && <p>この宇宙は「PC表示で続ける」を押してから「保存」できます。</p>}
           {xrError && <p className="xr-error" role="alert">{xrError}</p>}
           <div className="app-bar">
             {xrSession ? (
@@ -994,6 +1000,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     playbackControls={inXrFlow ? { timeScale, onTimeScaleChange: setTimeScale,
                       onSave: () => setXrEditorRequest({ action: 'save' }),
                       onHints: hints.length ? () => setXrEditorRequest({ action: 'hints' }) : undefined } : undefined}
+                    onReturnToBrowserForSave={pcSession && placed ? () => void changeMode('pc') : undefined}
                     showPlayback={!inXrFlow && !playing}
                     selectedId={editing ? foreground?.body.id ?? null : selectedId}
                     onSelect={setSelectedId}
