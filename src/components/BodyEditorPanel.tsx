@@ -758,24 +758,29 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                   )}
                 </div>
               )}
-
-              {/* 距離のバー（bodyEdits.ts の DISTANCE_RANGE と完全一致） */}
-              {!isPrimary && (
-                <label style={{ display: 'grid', gap: '2px', fontSize: '0.85rem' }}>
-                  <span>主星からの距離: {body.distance.toFixed(1)}（地球 = 1）</span>
-                  <input
-                    type="range"
-                    min={minDistanceFrom(bodies[0]?.radius ?? 0, body.radius)}
-                    max={DISTANCE_RANGE.max}
-                    step={0.1}
-                    value={body.distance}
-                    disabled={disabled}
-                    onChange={(e) =>
-                      handleUpdateBody(body.id, { distance: Number(Number(e.target.value).toFixed(1)) })
-                    }
-                  />
-                </label>
-              )}
+              {/* 距離のバー（実際の安全距離を下限にし、表示と刻み幅を一致させる） */}
+              {!isPrimary && (() => {
+                const safeMinDistance = Math.min(
+                  DISTANCE_RANGE.max,
+                  Math.max(DISTANCE_RANGE.min, Number((bodySize(bodies[0].radius) + bodySize(body.radius) + 0.05).toFixed(2)))
+                );
+                return (
+                  <label style={{ display: 'grid', gap: '2px', fontSize: '0.85rem' }}>
+                    <span>主星からの距離: {body.distance.toFixed(2)}（地球 = 1）</span>
+                    <input
+                      type="range"
+                      min={safeMinDistance}
+                      max={DISTANCE_RANGE.max}
+                      step={0.01}
+                      value={body.distance}
+                      disabled={disabled}
+                      onChange={(e) =>
+                        handleUpdateBody(body.id, { distance: Number(Number(e.target.value).toFixed(2)) })
+                      }
+                    />
+                  </label>
+                );
+              })()}
             </div>
           );
         })}
