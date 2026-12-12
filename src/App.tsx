@@ -234,10 +234,13 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const activeDraft = draft?.body.id === selectedId ? draft : null;
   const foreground = activeDraft ?? (placedPreview && placedBody ? { ...placedPreview, body: placedBody } : null);
 
+  /** 編集パネルを開いているか（手のひらで開いた・作りかけの天体の横に出ている）。既存の天体のプレビューは、このときだけ出す */
+  const editPanelShown = editing && Boolean(xrEditorPalm || draft);
+
   function selectBodyForEdit(id: string, placement?: BodyEditPlacement) {
     if (latestEdit.current.draft?.choosingKind) return;
     setSelectedId(id);
-    if (placement) {
+    if (placement && editPanelShown) {
       setPlacedPreview((previous) => {
         if (previous?.id === id) return previous;
         displayedPreviewPosition.current = [...placement.from];
@@ -293,6 +296,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   useEffect(() => {
     if (placedPreview) displayedPreviewPosition.current = [...placedPreview.from];
   }, [placedPreview]);
+  // 編集パネルを閉じたら、既存の天体のプレビューも消す
+  useEffect(() => {
+    if (!editPanelShown) setPlacedPreview(null);
+  }, [editPanelShown]);
   const foregroundTarget = foreground && !(activeDraft && draftInHand)
     ? { id: foreground.body.id, position: activeDraft ? foreground.position : displayedPreviewPosition } : null;
   // 浮かべている下書きを見せる大きさの倍率（両手で握るとき、手の幅に合わせて小さくなる）
