@@ -8,8 +8,6 @@ import type { SimBody, Universe, Vec3 } from '../types';
 import { createLabel } from './HandControls';
 import { placeOnOrbit, type OrbitObstacle } from './placeOnOrbit';
 
-// No.40（#43）つまんで距離を変える。Quest のモード（xr）のときだけ置く。
-
 type Props = {
   universe: Universe;
   enabled?: boolean;
@@ -61,7 +59,6 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
     return v.set(fromMeters(v.x), fromMeters(v.y), fromMeters(v.z));
   };
 
-  /** 自分と主星以外の天体の現在距離・半径一覧（重なり防止用） */
   const obstaclesFor = (selfId: string): OrbitObstacle[] => {
     const primary = simRef.current.bodies[0];
     const result: OrbitObstacle[] = [];
@@ -79,11 +76,11 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
     return result;
   };
 
-  /** 離したとき：その距離でちょうど円を描く速さを与え（上から見て反時計回り）、距離を書き戻す */
-  const release = (body: SimBody, primary: SimBody, id: string) => {
+  /** 離したとき：空き位置が見つかれば確定し、見つからなければ移動前の位置に戻す */
+  const release = (body: SimBody, primary: SimBody, g: Grab) => {
     const dx = body.position[0] - primary.position[0];
     const dz = body.position[2] - primary.position[2];
-    const source = universe.bodies.find((b) => b.id === id);
+    const source = universe.bodies.find((b) => b.id === g.id);
     const placed = placeOnOrbit(
       primary,
       universe.bodies[0]?.mass ?? 1,
@@ -92,11 +89,20 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
       source?.speedRatio ?? 1,
       source?.mass ?? body.mass,
       source?.radius ?? body.radius,
-      obstaclesFor(id)
+      obstaclesFor(g.id)
     );
+    if (!placed) {
+      body.position = [...g.startPosition];
+      body.velocity = [...g.startVelocity];
+      if (g.appliedDistance !== undefined && g.startDistance !== undefined) {
+        onDistanceChange(g.id, g.startDistance);
+      }
+      grab.current = null;
+      return;
+    }
     body.position = placed.position;
     body.velocity = placed.velocity;
-    onDistanceChange(id, placed.distance);
+    onDistanceChange(g.id, placed.distance);
     grab.current = null;
   };
 
@@ -176,7 +182,7 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
         if (g.lostSeconds >= LOST_GRACE_SECONDS) cancel();
       } else if (!hand.pinching) {
         if (g.lostSeconds > 0) cancel();
-        else release(body, primary, g.id);
+        else release(body, primary, g);
       } else {
         g.lostSeconds = 0;
         const p = toUniverse(g.side);
@@ -191,14 +197,16 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
           const placed = keepOnLine
             ? placeOnOrbit(primary, primaryMass, Math.max(0, dx), 0, 1, bodyMass, bodyRadius, obstacles)
             : placeOnOrbit(primary, primaryMass, dx, dz, 1, bodyMass, bodyRadius, obstacles);
-          body.position = placed.position;
-          body.velocity = [...primary.velocity];
+          if (placed) {
+            body.position = placed.position;
+            body.velocity = [...primary.velocity];
 
-          g.applySeconds += delta;
-          if (keepOnLine && g.applySeconds >= APPLY_INTERVAL && Math.abs(placed.distance - (g.appliedDistance ?? g.startDistance ?? 0)) > 0.01) {
-            g.applySeconds = 0;
-            g.appliedDistance = placed.distance;
-            onDistanceChange(g.id, placed.distance);
+            g.applySeconds += delta;
+            if (keepOnLine && g.applySeconds >= APPLY_INTERVAL && Math.abs(placed.distance - (g.appliedDistance ?? g.startDistance ?? 0)) > 0.01) {
+              g.applySeconds = 0;
+              g.appliedDistance = placed.distance;
+              onDistanceChange(g.id, placed.distance);
+            }
           }
         }
       }

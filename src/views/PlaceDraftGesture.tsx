@@ -18,7 +18,7 @@ import { indexPointing, type HandLockOwner, type Hands, type RoomPoint } from '.
 import type { SimulationState } from '../physics/simulation';
 import type { CelestialBody, Vec3 } from '../types';
 import { DRAFT_SPIN_SPEED, DraftLook, draftViewRadius } from './DraftBody';
-import { placeOnOrbit } from './placeOnOrbit';
+import { placeOnOrbit, type OrbitObstacle } from './placeOnOrbit';
 
 type Props = {
   hands: Hands;
@@ -115,8 +115,8 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
         if (phase.current === 'holding' && pointing) setPhase('pointing');
         else if (phase.current === 'pointing' && leftPinchStarted) {
           const distance = landingDistance(carriedCenter.current);
-          reset();
           if (distance !== null) {
+            reset();
             setPhase('releasing');
             onPlace(distance);
           }
@@ -175,14 +175,24 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
     return Math.min(1, Math.max(0.1, room / 2 / radius));
   };
 
-  /** 天体をその場所に置いたときの、主星からの距離（実際の半径と bodySize から求めた配置結果と一致させる） */
+  /** 既存天体との衝突・重なりをすべて回避した確定距離を返す。空きがなければ null */
   const landingDistance = (p: THREE.Vector3): number | null => {
-    const primary = simRef.current.bodies[0];
+    const bodies = simRef.current.bodies;
+    const primary = bodies[0];
     if (!primary || !draft) return null;
+
+    const obstacles: OrbitObstacle[] = [];
+    for (let i = 1; i < bodies.length; i++) {
+      const b = bodies[i];
+      if (!b.alive) continue;
+      const dist = Math.hypot(b.position[0] - primary.position[0], b.position[2] - primary.position[2]);
+      obstacles.push({ distance: dist, radius: b.radius });
+    }
+
     const dx = fromMeters(p.x) - primary.position[0];
     const dz = fromMeters(p.z) - primary.position[2];
-    const placed = placeOnOrbit(primary, primary.mass, dx, dz, draft.body.speedRatio, draft.body.mass, draft.body.radius);
-    return placed.distance;
+    const placed = placeOnOrbit(primary, primary.mass, dx, dz, draft.body.speedRatio, draft.body.mass, draft.body.radius, obstacles);
+    return placed ? placed.distance : null;
   };
 
   return (

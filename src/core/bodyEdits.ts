@@ -34,43 +34,65 @@ export function canAddBody(bodies: CelestialBody[], kind: BodyKind): boolean {
   return bodies.filter((b) => b.kind === kind).length < BODY_LIMIT[kind];
 }
 
-/** 既存天体と bodySize 基準で重ならない空き距離を探す。見つからなければ null */
+/** 既存天体と bodySize 基準で重ならない空き距離を厳密に探す。見つからなければ null */
 export function findSafeDistance(bodies: CelestialBody[], newRadius: number): number | null {
   if (bodies.length === 0) return 0;
 
-  const isOccupied = (d: number) =>
-    bodies.some((b) => Math.abs(b.distance - d) < bodySize(b.radius) + bodySize(newRadius) + 0.05);
+  const intervals = bodies.map((b) => {
+    const margin = bodySize(b.radius) + bodySize(newRadius) + 0.05;
+    return { start: b.distance - margin, end: b.distance + margin };
+  });
 
+  const isFree = (d: number) => {
+    if (d < DISTANCE_RANGE.min - 1e-9 || d > DISTANCE_RANGE.max + 1e-9) return false;
+    return !intervals.some((iv) => d > iv.start + 1e-6 && d < iv.end - 1e-6);
+  };
+
+  // まず最外周の外側（farthest + 地球距離）が空いていれば優先する
   const farthest = Math.max(0, ...bodies.map((b) => b.distance));
   const candidateOuter = Number((farthest + sampleUniverse.bodies[1].distance).toFixed(2));
-  if (candidateOuter <= DISTANCE_RANGE.max && !isOccupied(candidateOuter)) {
+  if (isFree(candidateOuter)) {
     return candidateOuter;
   }
 
-  for (let d = DISTANCE_RANGE.min; d <= DISTANCE_RANGE.max + 1e-9; d += 0.05) {
-    const rounded = Number(d.toFixed(2));
-    if (!isOccupied(rounded)) {
-      return rounded;
+  // 内側から順に、各禁止区間の境界（ちょうど安全な距離）を候補にして最小の空き距離を返す
+  const candidates: number[] = [DISTANCE_RANGE.min, DISTANCE_RANGE.max];
+  for (const iv of intervals) {
+    candidates.push(iv.start, iv.end, iv.start - 1e-3, iv.end + 1e-3);
+  }
+  candidates.sort((a, b) => a - b);
+
+  for (const raw of candidates) {
+    const c = clamp(raw, DISTANCE_RANGE.min, DISTANCE_RANGE.max);
+    if (isFree(c)) {
+      const rounded = Number(c.toFixed(2));
+      return isFree(rounded) ? rounded : Number(c.toFixed(4));
     }
   }
   return null;
 }
 
-/** 天体を1つ足す。上限に達していたり空き場所がなければ、そのまま返す */
-export function addBody(bodies: CelestialBody[], kind: BodyKind, id: string): CelestialBody[] {
+/** 天体を1つ足す（プリセット等のテンプレートを指定した場合はその半径・パラメータで空き位置を探す） */
+export function addBody(
+  bodies: CelestialBody[],
+  kind: BodyKind,
+  id: string,
+  override?: Partial<Omit<CelestialBody, 'id' | 'kind'>>
+): CelestialBody[] {
   if (!canAddBody(bodies, kind)) return bodies;
   const template = kind === 'star' ? sampleUniverse.bodies[0] : sampleUniverse.bodies[1];
-  const distance = findSafeDistance(bodies, template.radius);
+  const merged = { ...template, ...override };
+  const distance = override?.distance ?? findSafeDistance(bodies, merged.radius);
   if (distance === null) return bodies;
 
   const count = bodies.filter((b) => b.kind === kind).length + 1;
   const body: CelestialBody = {
-    ...template,
+    ...merged,
     id,
-    name: `${kind === 'star' ? '恒星' : '惑星'}${count}`,
+    name: override?.name ?? `${kind === 'star' ? '恒星' : '惑星'}${count}`,
     distance,
   };
-  return [...bodies, body];
+  return updateBody([...bodies, body], id, body);
 }
 
 /** 天体を消す。主星（先頭）は消せない */

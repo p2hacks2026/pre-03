@@ -24,7 +24,7 @@ import type { SimulationState } from '../physics/simulation';
 import type { CelestialBody, Universe, Vec3 } from '../types';
 import { bodyEditPosition } from './DraftBody';
 import { createLabel } from './HandControls';
-import { placeOnOrbit } from './placeOnOrbit';
+import { placeOnOrbit, type OrbitObstacle } from './placeOnOrbit';
 
 // No.52（#67）両手を合わせて開くと、新しい天体が出てくる。Quest のモード（xr）のときだけ置く。
 
@@ -173,7 +173,7 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
   const atBodyLimit = () => planetCount() >= MAX_PLANETS &&
     universe.bodies.filter((body) => body.kind === 'star').length >= MAX_STARS;
 
-  /** 今の場所・大きさで天体を置く。表示する文を返す */
+/** 今の場所・大きさで天体を置く。表示する文を返す */
   const place = (): string => {
     const p = center.current;
     const from: Vec3 = [p.x, p.y, p.z];
@@ -188,10 +188,20 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
     if (!primary || !primaryBody) return '主星がないので置けません';
     if (atBodyLimit()) return '追加できる天体が上限に達しています';
 
+    const obstacles: OrbitObstacle[] = [];
+    for (let i = 1; i < simRef.current.bodies.length; i++) {
+      const b = simRef.current.bodies[i];
+      if (!b.alive) continue;
+      const dist = Math.hypot(b.position[0] - primary.position[0], b.position[2] - primary.position[2]);
+      obstacles.push({ distance: dist, radius: b.radius });
+    }
+
     const radius = Math.max(RADIUS_RANGE.min, fromMeters(radiusMeters.current) / BODY_SIZE_SCALE);
     const dx = fromMeters(p.x) - primary.position[0];
     const dz = fromMeters(p.z) - primary.position[2];
-    const placed = placeOnOrbit(primary, primaryBody.mass, dx, dz, 1, EARTH_MASS, radius);
+    const placed = placeOnOrbit(primary, primaryBody.mass, dx, dz, 1, EARTH_MASS, radius, obstacles);
+    if (!placed) return '空いている場所がないため置けません';
+
     const count = planetCount() + 1;
     const body: CelestialBody = {
       id: `body-${Date.now()}`,
