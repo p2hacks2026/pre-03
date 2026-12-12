@@ -2,7 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import type { HorizontalOffset } from './ModeViews';
-import { bodySize, fromMeters, GRAB_REACH_METERS, METERS_PER_DISTANCE, toMeters, XR_HEIGHT_RANGE_METERS, XR_SIDE_RANGE_METERS } from '../config';
+import { bodySize, fromMeters, GRAB_REACH_METERS, toMeters, XR_HEIGHT_RANGE_METERS, XR_SIDE_RANGE_METERS } from '../config';
 import type { Handedness, HandLockOwner, Hands } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
 import type { SimBody, Universe, Vec3 } from '../types';
@@ -54,7 +54,6 @@ type Grab = {
 type Nearest = { id: string; gap: number };
 
 const SIDES: Handedness[] = ['right', 'left'];
-const SIDE_LABEL: Record<Handedness, string> = { left: '左手', right: '右手' };
 const LOST_GRACE_SECONDS = 0.5;
 const APPLY_INTERVAL = 0.1;
 const LABEL_INTERVAL = 0.2;
@@ -151,7 +150,6 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
       return;
     }
     if (!anyPinch) waitForRelease.current = false;
-    label.mesh.visible = true;
     const reach = fromMeters(GRAB_REACH_METERS);
 
     const nearest: Record<Handedness, Nearest | null> = { left: null, right: null };
@@ -257,25 +255,24 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
     const hoverId = grabbed ? null : (SIDES.map((s) => nearest[s]).find((n) => n && n.gap < reach)?.id ?? null);
     placeMarker(hoverMarker.current, universe, bodies, hoverId);
 
+    // 主星の上の板は、天体をつかんでいる間だけ出す（ふだんの案内や、手から天体までの距離は、宇宙を見るじゃまになるので出さない）
+    label.mesh.visible = !!grabbed;
+    if (!grabbed) {
+      labelTimer.current = LABEL_INTERVAL; // 次につかんだら、すぐ描く
+      return;
+    }
     labelTimer.current += delta;
     if (labelTimer.current >= LABEL_INTERVAL) {
       labelTimer.current = 0;
       const nameOf = (id: string) => universe.bodies.find((b) => b.id === id)?.name ?? id;
-      const first = !grabbed
-        ? '惑星をつまむと距離、主星をつまむと宇宙の場所が変わります'
-        : grabbed.id === primary?.id
+      label.draw([
+        grabbed.id === primary?.id
           ? `上下・左右に動かすと宇宙が動きます（床から${Math.round(universeHeight.current * 100)}cm）`
           : grabbed.lostSeconds > 0
             ? `手を見失いました。すぐ戻らないと${nameOf(grabbed.id)}は元の位置に戻ります`
-            : `${nameOf(grabbed.id)}をつかんでいます（${keepOnLine ? '離すと距離が決まります' : '離すと回り始めます'}）`;
-      const second = SIDES.map((s) => {
-        const n = nearest[s];
-        if (!hands[s].visible) return `${SIDE_LABEL[s]}：見えない`;
-        if (!n) return `${SIDE_LABEL[s]}：—`;
-        const cm = Math.max(0, n.gap * METERS_PER_DISTANCE * 100).toFixed(0);
-        return `${SIDE_LABEL[s]}：${nameOf(n.id)}まで${cm}cm${hands[s].pinching ? '（つまむ）' : ''}`;
-      }).join(' ');
-      label.draw([first, second]);
+            : `${nameOf(grabbed.id)}をつかんでいます（${keepOnLine ? '離すと距離が決まります' : '離すと回り始めます'}）`,
+        '',
+      ]);
     }
   });
 
