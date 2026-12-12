@@ -24,10 +24,24 @@ export function XrNamePanel({ session, request, onBrowserInput }: {
   const switchingToBrowser = useRef(false);
   const supported = (session as XRSession & { isSystemKeyboardSupported?: boolean }).isSystemKeyboardSupported === true;
   const initialName = request.initialName;
+  // 【#93 調査用・一時的】キーボード入力がどこまで届いているかをパネルに出す
+  const debug = useRef({ input: 0, comp: 0, change: 0, blur: 0, focus: 0, vis: '', len: -1, active: false, opened: 0, keyEvents: 0 });
+  const [debugText, setDebugText] = useState('');
+  const debugTimer = useRef(0);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     const value = input.current?.value;
     if (value !== undefined && value !== name) setName(value);
+    debugTimer.current += delta;
+    if (debugTimer.current > 0.3) {
+      debugTimer.current = 0;
+      const d = debug.current;
+      d.vis = session.visibilityState;
+      d.len = value === undefined ? -1 : Array.from(value).length;
+      d.active = !!input.current && document.activeElement === input.current;
+      const t = `dbg v=${d.vis} f=${d.active ? 1 : 0} len=${d.len} in=${d.input} cp=${d.comp} ch=${d.change} bl=${d.blur} fo=${d.focus} op=${d.opened} key=${d.keyEvents} ae=${document.activeElement?.tagName ?? '-'}`;
+      if (t !== debugText) setDebugText(t);
+    }
   });
 
   useEffect(() => {
@@ -43,6 +57,14 @@ export function XrNamePanel({ session, request, onBrowserInput }: {
     const syncName = () => setName(field.value);
     const inputEvents = ['input', 'change', 'compositionend', 'blur'];
     for (const event of inputEvents) field.addEventListener(event, syncName);
+    const count = (key: 'input' | 'comp' | 'change' | 'blur' | 'focus') => () => { debug.current[key]++; };
+    field.addEventListener('input', count('input'));
+    field.addEventListener('compositionupdate', count('comp'));
+    field.addEventListener('change', count('change'));
+    field.addEventListener('blur', count('blur'));
+    field.addEventListener('focus', count('focus'));
+    const countKey = () => { debug.current.keyEvents++; };
+    document.addEventListener('keydown', countKey, true);
     document.body.append(field);
     input.current = field;
 
@@ -57,6 +79,7 @@ export function XrNamePanel({ session, request, onBrowserInput }: {
     return () => {
       session.removeEventListener('visibilitychange', syncAfterKeyboard);
       for (const event of inputEvents) field.removeEventListener(event, syncName);
+      document.removeEventListener('keydown', countKey, true);
       field.remove();
       input.current = null;
     };
@@ -75,6 +98,7 @@ export function XrNamePanel({ session, request, onBrowserInput }: {
   function openKeyboard() {
     const field = input.current;
     if (switchingToBrowser.current || session.visibilityState !== 'visible') return;
+    debug.current.opened++;
     if (field) {
       // キーボードが開かずフォーカスだけ残った場合も、押し直せるようにする。
       if (document.activeElement === field) field.blur();
@@ -111,6 +135,7 @@ export function XrNamePanel({ session, request, onBrowserInput }: {
     value: preview.trim() ? preview : 'ここを押して名前を入力',
     onPress: renaming ? undefined : supported ? openKeyboard : () => void openBrowserInput(),
   }} lines={[
+    debugText,
     renaming ? '宇宙の名前を変更しています…' : error ||
       (supported ? 'キーボードが開かない場合は「ブラウザで入力」を押してください。' : 'ブラウザの入力画面が開きます。'),
   ]} actions={[
