@@ -97,6 +97,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const [inactiveBodyIds, setInactiveBodyIds] = useState<string[]>([]);
   const offscreenAlertRef = useRef<HTMLAnchorElement>(null);
   const [pcRewindTrigger, setPcRewindTrigger] = useState(0);
+  const [pcSaveRequested, setPcSaveRequested] = useState(false);
   const [xrRewindTrigger, setXrRewindTrigger] = useState(0);
 
   const handleSimEvents = (newEvents: SimEvent[]) => {
@@ -546,7 +547,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     }
   };
 
-  const changeMode = async (next: ViewMode) => {
+  const changeMode = async (next: ViewMode, openPcSave = false) => {
     if (xrPending.current || mode === next) return;
     // ARの終了に失敗したら、モードも下書きもそのまま
     if (mode === 'xr' && getXrSession() && !(await endAr())) return;
@@ -559,8 +560,12 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       commitDraft();
       if (browserSession && latestEdit.current.bodies.length) {
         setStarPosition((position) => position ?? [0, 0, 0]);
-        setPcStage(editing || pcStage === 'place' ? 'edit' : 'play');
+        setPcStage(editing ? 'edit' : 'play');
+        if (editing) setPlaying(false);
+        if (next === 'pc' && openPcSave) setPcSaveRequested(true);
       }
+      setEditPlayback('ready');
+      setEditing(false);
       closePalmActions();
       setPlacedPreview(null);
     }
@@ -801,7 +806,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               device.immersiveAr ? 'ARを利用できます。「ARをはじめる」でブラウザーの案内に従ってください。' :
               'ARの対応を確認できませんでした。Quest のブラウザーでARの開始を試せます。'}
           </p>
-          {pcSession && <p>この宇宙は「PC表示で続ける」を押してから「保存」できます。</p>}
+          {pcSession && <p>ARでは手のひらを上に向けると「PCに戻って保存」が表示されます。ここからPC表示で続けて「保存」を押すこともできます。</p>}
           {xrError && <p className="xr-error" role="alert">{xrError}</p>}
           <div className="app-bar">
             {xrSession ? (
@@ -1087,7 +1092,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                   } },
                 ]} /> : <XrFlowPanel key="palm" title="メニューパネル" palm={xrActionsPalm} onClose={closePalmActions} actions={[
                 { label: 'ホームに戻る', icon: 'home', run: () => setLegacyHomeConfirm(true) },
-                { label: 'PCに戻って保存', disabled: !placed, run: () => void changeMode('pc') },
+                { label: 'PCに戻って保存', disabled: !placed || draft?.choosingKind, run: () => void changeMode('pc', true) },
               ]} />)}
             {xrWorkflow && <XrUniverseFlow session={inXrFlow ? xrSession : undefined} universe={universe}
               editableBodies={editUniverse.bodies}
@@ -1146,6 +1151,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       {browserSession && (pcSession || inPcFlow) && (
         <div hidden={!inPcFlow}>
           <PcSessionControls session={browserSession} stage={pcStage} universe={universe} onRestoreSaved={playSavedUniverse}
+            saveRequested={inPcFlow && pcSaveRequested}
+            onSaveRequestHandled={() => setPcSaveRequested(false)}
             hideRewind={hasHints}
             rewindTrigger={pcRewindTrigger}
             onEdit={() => {

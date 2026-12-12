@@ -20,6 +20,8 @@ type Props = {
   universe: Universe;
   onEdit: () => void;
   onRestoreSaved: (universe: Universe) => void;
+  saveRequested?: boolean;
+  onSaveRequestHandled?: () => void;
   /** ヒント枠側に「編集に戻る」を移している間はナビ側のボタンを隠す */
   hideRewind?: boolean;
   /** 外部（ヒント枠など）から確認ダイアログを開くためのトリガー値 */
@@ -42,6 +44,8 @@ export function PcSessionControls({
   universe,
   onEdit,
   onRestoreSaved,
+  saveRequested = false,
+  onSaveRequestHandled,
   hideRewind = false,
   rewindTrigger = 0,
 }: Props) {
@@ -60,6 +64,14 @@ export function PcSessionControls({
       setDialog({ kind: 'rewind' });
     }
   }, [rewindTrigger]);
+
+  useEffect(() => {
+    if (!saveRequested || stage === 'place') return;
+    setError('');
+    setSavedNotice(false);
+    setDialog(savedId ? { kind: 'save' } : { kind: 'new-save' });
+    onSaveRequestHandled?.();
+  }, [saveRequested, stage, savedId, onSaveRequestHandled]);
 
   function show(next: Dialog | null) {
     setError('');
@@ -127,7 +139,7 @@ export function PcSessionControls({
       </PcDialog>;
       case 'new-save': return <PcDialog title="宇宙を保存" onClose={close}>
         {saveStatus || errorMessage}
-        {!saving && confirm('再試行', () => saveSettings())}
+        {!saving && confirm(error ? '再試行' : '保存', () => saveSettings())}
       </PcDialog>;
     }
   }
