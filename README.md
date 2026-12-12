@@ -76,6 +76,8 @@
 
 ## スクリーンショット
 https://photos.app.goo.gl/zgrLBpRHFejKcS188
+<img width="2424" height="1080" alt="Screenshot_20261212-233144" src="https://github.com/user-attachments/assets/1935d3a3-fb8d-444c-9aa1-549304df6e41" />
+<img width="2424" height="1080" alt="Screenshot_20261212-233201" src="https://github.com/user-attachments/assets/22bc7b3a-74e9-4cb0-9a04-c427a94f5a93" />
 
 
 （発表前に追加）
