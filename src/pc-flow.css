@@ -26,14 +26,17 @@
 }
 
 .preset-detail {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
   margin-block: 1.5rem 1rem;
   padding: 0.75rem;
   border-radius: 0.5rem;
   background: transparent;
   text-shadow: 0 1px 2px #000, 0 0 5px #000;
+}
+
+.preset-detail-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 .preset-detail h3 {
@@ -43,12 +46,13 @@
 
 .preset-feature {
   margin: 0;
-  font-size: clamp(1.2rem, 4vw, 1.4rem);
+  font-size: clamp(1rem, 5vw, 1.4rem);
   line-height: 1.7;
   color: #fff;
   text-align: center;
   text-wrap: balance;
   line-break: strict;
+  white-space: pre-line;
 }
 
 .preset-preview-detail {
