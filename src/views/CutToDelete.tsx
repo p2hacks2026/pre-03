@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { CUT_CHARGE_SECONDS, CUT_LASER_LENGTH_METERS, FRAME_FLICKER_SECONDS } from '../config';
 import { removeBody } from '../core/bodyEdits';
@@ -36,11 +36,85 @@ type Phase = 'idle' | 'charging' | 'laser';
 
 const SIDES: Handedness[] = ['left', 'right'];
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
+/** 光線の色（外側の光）。芯は白に近く光らせる */
+const BEAM_COLOR = '#ff3d5e';
+/** 切ったときの閃光が広がって消えるまでの秒数 */
+const FLASH_SECONDS = 0.35;
+
+/**
+ * 光って見える材質。面がこちらを向いているほど濃く、ふちほど薄くする（円柱なら真ん中が明るい線、球なら丸い光）。
+ * 足し合わせて描くので、AR の部屋の映像の上でも光って見える
+ */
+function glowMaterial(color: string, { power, intensity, flow = false, tipFade = false }: {
+  /** ふちへ向かって薄くなる速さ。大きいほど細く鋭い光 */
+  power: number;
+  /** 明るさ（1 より大きいと白に近づく） */
+  intensity: number;
+  /** 光が先端へ流れるように揺らす（光線用） */
+  flow?: boolean;
+  /** 先端へ向かって消えていく（光線用） */
+  tipFade?: boolean;
+}) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(color) },
+      uIntensity: { value: intensity },
+      uOpacity: { value: 1 },
+      uTime: { value: 0 },
+    },
+    vertexShader: `
+      varying vec3 vNormal;
+      varying vec3 vView;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vView = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uIntensity;
+      uniform float uOpacity;
+      uniform float uTime;
+      varying vec3 vNormal;
+      varying vec3 vView;
+      varying vec2 vUv;
+      void main() {
+        float facing = abs(dot(normalize(vNormal), normalize(vView)));
+        float a = pow(facing, ${power.toFixed(2)});
+        ${flow ? 'a *= 0.8 + 0.2 * sin(vUv.y * 120.0 - uTime * 30.0) + 0.08 * sin(uTime * 53.0);' : ''}
+        ${tipFade ? 'a *= smoothstep(1.0, 0.6, vUv.y) * smoothstep(0.0, 0.02, vUv.y);' : ''}
+        gl_FragColor = vec4(uColor * uIntensity, clamp(a * uOpacity, 0.0, 1.0));
+      }`,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+}
 
 export function CutToDelete({ universe, hands, simRef, handLock, editing, draft, selectedId, onSelect, onBodiesChange, panelSide }: Props) {
   const anchor = useRef<THREE.Group>(null);
-  const beam = useRef<THREE.Mesh>(null);
-  const charge = useRef<THREE.Mesh>(null);
+  const beam = useRef<THREE.Group>(null);
+  const charge = useRef<THREE.Group>(null);
+  const muzzle = useRef<THREE.Mesh>(null);
+  const impact = useRef<THREE.Mesh>(null);
+  const flash = useRef<THREE.Mesh>(null);
+  /** 光線が天体に当たっている所（宇宙の置き場所の中の位置）。当たっていなければ null */
+  const impactAt = useRef<THREE.Vector3 | null>(null);
+  /** 切ったときの閃光：場所・天体の半径・経過秒数 */
+  const flashState = useRef<{ at: THREE.Vector3; radius: number; seconds: number } | null>(null);
+  const materials = useMemo(() => ({
+    beamCore: glowMaterial('#ffd6dd', { power: 0.6, intensity: 2.2, flow: true, tipFade: true }),
+    beamGlow: glowMaterial(BEAM_COLOR, { power: 2.2, intensity: 1.1, flow: true, tipFade: true }),
+    orbCore: glowMaterial('#fff0f2', { power: 0.5, intensity: 2 }),
+    orbGlow: glowMaterial(BEAM_COLOR, { power: 2.5, intensity: 1.2 }),
+    spark: glowMaterial('#ffb3c0', { power: 1.6, intensity: 1.8 }),
+    flash: glowMaterial(BEAM_COLOR, { power: 1.2, intensity: 1.5 }),
+  }), []);
+  useEffect(() => () => Object.values(materials).forEach((material) => material.dispose()), [materials]);
 
   const phase = useRef<Phase>('idle');
   const side = useRef<Handedness | null>(null);
@@ -120,6 +194,7 @@ export function CutToDelete({ universe, hands, simRef, handLock, editing, draft,
         root.worldToLocal(end.current.set(t.x + d.x * CUT_LASER_LENGTH_METERS, t.y + d.y * CUT_LASER_LENGTH_METERS, t.z + d.z * CUT_LASER_LENGTH_METERS));
         const segment = new THREE.Line3(start.current, end.current);
         const closest = new THREE.Vector3();
+        impactAt.current = null;
         /** 光線が球（key で見分ける）を横切ったか調べ、横切ったら id の天体を消す。center がなければ見えていない */
         const check = (key: string, id: string, center: THREE.Vector3 | null, radius: number) => {
           if (!center) {
@@ -129,13 +204,22 @@ export function CutToDelete({ universe, hands, simRef, handLock, editing, draft,
           segment.closestPointToPoint(center, true, closest);
           const offset = closest.clone().sub(center); // 球の真ん中から光線への向き
           const hit = offset.length() < radius;
+          // 当たっている所に火花を出す：光線が天体の表面に入る点（光線の始まりに近い側）
+          if (hit) {
+            const depth = Math.sqrt(Math.max(0, radius * radius - offset.lengthSq()));
+            const dir = end.current.clone().sub(start.current).normalize();
+            impactAt.current = closest.clone().addScaledVector(dir, -depth);
+          }
           const entered = inside.current.get(key);
           if (hit && !entered) {
             inside.current.set(key, offset);
           } else if (!hit && entered) {
             inside.current.delete(key);
             // 入ったときと反対側へ抜けた：切った
-            if (entered.dot(offset) < 0) remove(id);
+            if (entered.dot(offset) < 0) {
+              flashState.current = { at: center.clone(), radius, seconds: 0 };
+              remove(id);
+            }
           }
         };
         // 主星のほかの天体（一列の中の本物と、パネルの横の見本 SelectedPreview）
@@ -151,37 +235,82 @@ export function CutToDelete({ universe, hands, simRef, handLock, editing, draft,
       }
     }
 
-    // 見た目：ためている間は指先の玉が大きくなり、光線が出たら指先から伸びる線
+    // 見た目：ためている間は指先に光の玉がふくらみ、光線が出たら指先から伸びる。天体に当たると火花、切ると閃光
+    if (phase.current !== 'laser') impactAt.current = null;
+    const time = performance.now() / 1000;
+    for (const material of Object.values(materials)) material.uniforms.uTime.value = time;
     const hand = side.current ? hands[side.current] : null;
+    const tip = hand?.indexTip && root
+      ? (root.updateWorldMatrix(true, false), root.worldToLocal(new THREE.Vector3(hand.indexTip.x, hand.indexTip.y, hand.indexTip.z)))
+      : null;
     if (charge.current) {
-      charge.current.visible = phase.current === 'charging' && !!hand?.indexTip;
-      if (charge.current.visible && hand?.indexTip && root) {
-        root.updateWorldMatrix(true, false);
-        charge.current.position.copy(root.worldToLocal(new THREE.Vector3(hand.indexTip.x, hand.indexTip.y, hand.indexTip.z)));
-        charge.current.scale.setScalar(0.004 + 0.008 * Math.min(1, seconds.current / CUT_CHARGE_SECONDS));
+      charge.current.visible = phase.current === 'charging' && !!tip;
+      if (charge.current.visible && tip) {
+        const amount = Math.min(1, seconds.current / CUT_CHARGE_SECONDS);
+        charge.current.position.copy(tip);
+        // ためるほど大きく、速く脈打つ
+        const pulse = 1 + 0.12 * Math.sin(time * (8 + 16 * amount));
+        charge.current.scale.setScalar((0.004 + 0.008 * amount) * pulse);
+        materials.orbGlow.uniforms.uOpacity.value = 0.4 + 0.6 * amount;
       }
     }
+    const laserShown = phase.current === 'laser' && flickerSeconds.current === 0;
     if (beam.current) {
-      beam.current.visible = phase.current === 'laser' && flickerSeconds.current === 0;
-      if (beam.current.visible) {
+      beam.current.visible = laserShown;
+      if (laserShown) {
         const dir = end.current.clone().sub(start.current);
         beam.current.position.copy(start.current).addScaledVector(dir, 0.5);
         beam.current.quaternion.setFromUnitVectors(Y_AXIS, dir.clone().normalize());
         beam.current.scale.set(1, dir.length(), 1);
       }
     }
+    if (muzzle.current) {
+      muzzle.current.visible = laserShown;
+      if (laserShown) {
+        muzzle.current.position.copy(start.current);
+        muzzle.current.scale.setScalar(0.011 * (1 + 0.15 * Math.sin(time * 40)));
+      }
+    }
+    if (impact.current) {
+      const at = laserShown ? impactAt.current : null;
+      impact.current.visible = !!at;
+      if (at) {
+        impact.current.position.copy(at);
+        impact.current.scale.setScalar(0.012 * (0.8 + 0.4 * Math.random()));
+      }
+    }
+    if (flash.current) {
+      const f = flashState.current;
+      if (f) f.seconds += delta;
+      const active = !!f && f.seconds < FLASH_SECONDS;
+      flash.current.visible = active;
+      if (active && f) {
+        const progress = f.seconds / FLASH_SECONDS;
+        flash.current.position.copy(f.at);
+        flash.current.scale.setScalar(Math.max(f.radius, 0.02) * (1 + 1.5 * progress));
+        materials.flash.uniforms.uOpacity.value = 1 - progress;
+      } else if (f) {
+        flashState.current = null;
+      }
+    }
   });
 
   return (
     <group ref={anchor}>
-      <mesh ref={charge} visible={false}>
-        <sphereGeometry args={[1, 16, 12]} />
-        <meshBasicMaterial color="#ff5a5a" transparent opacity={0.8} />
-      </mesh>
-      <mesh ref={beam} visible={false}>
-        <cylinderGeometry args={[0.003, 0.003, 1, 8]} />
-        <meshBasicMaterial color="#ff5a5a" transparent opacity={0.85} />
-      </mesh>
+      {/* ためている間の光の玉（白い芯と、まわりのにじんだ光） */}
+      <group ref={charge} visible={false}>
+        <mesh material={materials.orbCore}><sphereGeometry args={[0.55, 16, 12]} /></mesh>
+        <mesh material={materials.orbGlow}><sphereGeometry args={[1.6, 20, 14]} /></mesh>
+      </group>
+      {/* 光線：白い芯と、外側のにじんだ光（長さ 1 の円柱を、指先から先端まで伸ばす） */}
+      <group ref={beam} visible={false}>
+        <mesh material={materials.beamCore}><cylinderGeometry args={[0.0015, 0.0015, 1, 10, 1, true]} /></mesh>
+        <mesh material={materials.beamGlow}><cylinderGeometry args={[0.009, 0.009, 1, 16, 1, true]} /></mesh>
+      </group>
+      {/* 指先の光・天体に当たっている所の火花・切ったときの閃光 */}
+      <mesh ref={muzzle} visible={false} material={materials.orbGlow}><sphereGeometry args={[1, 16, 12]} /></mesh>
+      <mesh ref={impact} visible={false} material={materials.spark}><sphereGeometry args={[1, 12, 8]} /></mesh>
+      <mesh ref={flash} visible={false} material={materials.flash}><sphereGeometry args={[1, 24, 16]} /></mesh>
     </group>
   );
 }
