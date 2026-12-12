@@ -1,4 +1,4 @@
-import { BLACK_HOLE_MASS, PLANET_IGNITION_MASS } from '../config';
+import { isBlackHoleCandidate, PLANET_IGNITION_MASS } from '../config';
 import type { CelestialBody, SimBody, SimEvent } from '../types';
 import { stepGravity } from './gravity';
 import { createInitialSimBodies } from './orbit';
@@ -59,12 +59,13 @@ export function stepSimulation(
   let currentTime = state.elapsedTime;
   const allNewEvents: SimEvent[] = [];
 
-  const kinds = new Map(initialBodies.map(({ id, kind }) => [id, kind]));
+  const bodyById = new Map(initialBodies.map((body) => [body.id, body]));
   currentBodies = currentBodies.map((body) => {
     if (!body.alive || body.transformation) return body;
-    const kind = kinds.get(body.id);
-    const transformation = kind === 'planet' && body.mass >= PLANET_IGNITION_MASS ? 'ignite'
-      : kind === 'star' && body.mass >= BLACK_HOLE_MASS ? 'blackhole'
+    const initial = bodyById.get(body.id);
+    if (!initial) return body;
+    const transformation = initial.kind === 'planet' && body.mass >= PLANET_IGNITION_MASS ? 'ignite'
+      : isBlackHoleCandidate(initial, body.mass) ? 'blackhole'
       : undefined;
     if (!transformation) return body;
     allNewEvents.push({

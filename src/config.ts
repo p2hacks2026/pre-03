@@ -42,6 +42,14 @@ export const EARTH_MASS = 3.003e-6;
 export const PLANET_IGNITION_MASS = 750 * EARTH_MASS;
 export const BLACK_HOLE_MASS = 9.5;
 
+/** 最初から太陽の10倍の質量を持つ超巨星プリセットはブラックホール化の例外にする */
+export const BLACK_HOLE_EXEMPT_MODELS = ['antares', 'rigel', 'betelgeuse'] as const;
+
+export function isBlackHoleCandidate(body: { kind: string; model?: string }, mass: number): boolean {
+  if (body.kind !== 'star' || mass < BLACK_HOLE_MASS) return false;
+  return !(BLACK_HOLE_EXEMPT_MODELS as readonly string[]).includes(body.model ?? '');
+}
+
 /** ブラックホールが周囲の天体を吸い込む力（接線方向の減衰率 / 秒・中心方向への引き込み加速度） */
 export const BLACK_HOLE_SUCTION_DRAG = 0.25;
 export const BLACK_HOLE_SUCTION_PULL = 0.06;
