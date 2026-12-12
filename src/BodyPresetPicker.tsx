@@ -41,8 +41,8 @@ export function BodyPresetPicker({ primary, canAdd, onConfirm, onCancel }: Props
         <span className="preset-swatch" style={{ backgroundColor: body.color }} aria-hidden="true" />
         <div>
           <h3>{body.name}（{star ? '恒星' : '惑星'}）</h3>
-          <p>{feature}</p>
-          <p>質量 {Number((star ? body.mass : body.mass / EARTH_MASS).toPrecision(6))}（{star ? '太陽' : '地球'} = 1）</p>
+          <p className="preset-feature">{feature}</p>
+          <p className="preset-mass">質量 {Number((star ? body.mass : body.mass / EARTH_MASS).toPrecision(6))}（{star ? '太陽' : '地球'} = 1）</p>
         </div>
       </div>
       {!available && <p role="status">{star ? '恒星' : '天体'}の上限に達しています。</p>}

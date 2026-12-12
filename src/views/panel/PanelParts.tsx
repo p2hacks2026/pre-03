@@ -288,7 +288,7 @@ export function PanelText({ position, width, height, lines, fontSize = 0.016, al
   return (
     <mesh position={[position[0], position[1], 0.003]}>
       <planeGeometry args={[width, height]} />
-      <meshBasicMaterial map={texture} transparent />
+      <meshBasicMaterial map={texture} transparent toneMapped={false} />
     </mesh>
   );
 }

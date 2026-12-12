@@ -27,12 +27,34 @@
 
 .preset-detail {
   display: flex;
-  align-items: center;
-  gap: 1rem;
-  margin-block: 1rem;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-block: 1.5rem 1rem;
   padding: 0.75rem;
   border-radius: 0.5rem;
   background: transparent;
+  text-shadow: 0 1px 2px #000, 0 0 5px #000;
+}
+
+.preset-detail h3 {
+  margin: 0 0 0.35rem;
+  font-size: clamp(1.15rem, 4vw, 1.35rem);
+}
+
+.preset-feature {
+  margin: 0;
+  font-size: clamp(1.2rem, 4vw, 1.4rem);
+  line-height: 1.7;
+  color: #fff;
+}
+
+.preset-preview-detail {
+  margin-block-start: 0.75rem;
+}
+
+.preset-mass {
+  font-size: 0.875rem;
+  color: #cadced;
 }
 
 .preset-detail p {
@@ -182,29 +204,15 @@
   color: #fff;
 }
 
-.ar-start-question {
+.xr-start-screen {
   position: fixed;
   inset: 0;
   z-index: 10;
   overflow: auto;
 }
 
-.launch-screen.ar-start-question h1 {
-  font-size: clamp(1.35rem, 5vw, 2.5rem);
-}
-
-.ar-start-question .pc-flow-actions {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  width: min(100%, 43rem);
-  gap: clamp(0.65rem, 3vw, 1.5rem);
-}
-
-.launch-screen.ar-start-question button {
-  min-height: clamp(5.5rem, 16vw, 9rem);
-  padding: 0.5rem;
-  font-size: clamp(1.85rem, 7vw, 3.75rem);
-  font-weight: 700;
+.xr-start-screen.pc-space-backdrop {
+  background-color: #0a1020;
 }
 
 .pc-space-backdrop {

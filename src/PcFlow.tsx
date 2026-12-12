@@ -13,12 +13,12 @@ import { createDraftUniverse, type SavedUniverse, universeRepository } from './u
 import type { ViewMode } from './views/viewMode';
 
 type Screen =
-  | { stage: 'title' | 'safety' | 'ready' | 'mode' | 'bang' | 'primary' | 'library' }
+  | { stage: 'title' | 'safety' | 'mode' | 'bang' | 'primary' | 'library' }
   | { stage: 'detail'; record: SavedUniverse | Universe }
   | { stage: 'workspace'; universe: Universe; startAt: PcStage; recordId?: string };
 
 const titles = {
-  safety: '利用上の注意', ready: '媒体を選択してください', mode: 'My宇宙', primary: '主星を選ぶ', library: '保存した宇宙',
+  safety: '利用上の注意', mode: 'My宇宙', primary: '主星を選ぶ', library: '保存した宇宙',
 };
 
 function preview(universe: Pick<Universe, 'bodies'>) {
@@ -67,7 +67,7 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
   function confirmSafety() {
     rememberUsageNoticeConfirmation();
     setConfirmed(true);
-    setScreen({ stage: 'ready' });
+    setScreen({ stage: 'mode' });
   }
 
   function beginCreate() {
@@ -116,7 +116,7 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
       <button type="button" className="primary usage-notice-confirm" onClick={confirmSafety}>確認しました</button>
     </main>
   );
-  if (screen.stage === 'ready' && immersive) return <App initialUniverse={xrUniverse} xrWorkflow
+  if (screen.stage === 'title' && immersive) return <App initialUniverse={xrUniverse} xrWorkflow
     onPcHome={() => setScreen({ stage: 'mode' })} onPcLibrary={() => goLibrary()} />;
   if (screen.stage === 'workspace') {
     const { recordId, startAt, universe } = screen;
@@ -126,13 +126,13 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
 
   if (screen.stage === 'title') return (
     <main className="universe-start pc-space-backdrop">
-      <button type="button" className="pc-start-button" onClick={() => setScreen({ stage: confirmed ? 'ready' : 'safety' })}>Tap to start</button>
+      <button type="button" className="pc-start-button" onClick={() => setScreen({ stage: confirmed ? 'mode' : 'safety' })}>Tap to start</button>
     </main>
   );
 
   function home() {
     show(null);
-    setScreen({ stage: screen.stage === 'ready' ? 'title' : 'mode' });
+    setScreen({ stage: 'mode' });
   }
 
   return (
@@ -142,15 +142,6 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
         <button type="button" className="pc-home-button" aria-label="ホームに戻る" onClick={home} />
         <button type="button" aria-label="操作説明" onClick={() => show('help')}>？</button>
       </header>}
-
-      {screen.stage === 'ready' && <section className="pc-flow-panel">
-        {browserMode === 'pseudo-ar' ? <>
-          <h2>スマホ</h2><p>画面中央の照準で恒星を配置します。スマホを動かすか、センサーが使えないときは画面をドラッグして見回せます。</p>
-        </> : <>
-          <h2>PC</h2><p>クリックで配置し、ドラッグで見回します。スクロールで拡大・縮小できます。</p>
-        </>}
-        <button type="button" className="primary" onClick={() => setScreen({ stage: 'mode' })}>はじめる</button>
-      </section>}
 
       {screen.stage === 'mode' && <section className="pc-flow-panel pc-mode-panel">
         <h1>{titles.mode}</h1>

@@ -17,7 +17,7 @@ import { sampleUniverse } from './sample';
 import { starPresets } from './presets';
 import type { BodyKind, CelestialBody, SimEvent, Universe, Vec3 } from './types';
 import { createDraftUniverse } from './universeRepository';
-import { UsageHelp } from './UsageNotice';
+import { rememberUsageNoticeConfirmation, UsageHelp, UsageNotice, wasUsageNoticeConfirmed } from './UsageNotice';
 import { CreateBodyGesture } from './views/CreateBodyGesture';
 import { CutToDelete } from './views/CutToDelete';
 import { DeviceInfoView } from './views/DeviceInfoView';
@@ -516,6 +516,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const handleModelError = (model: BodyModelId) => setFailedModels((current) =>
     current.includes(model) ? current : [...current, model]);
   const [xrEnded, setXrEnded] = useState(false);
+  const [xrLaunch, setXrLaunch] = useState<'title' | 'safety' | null>(xrWorkflow ? 'title' : null);
+  const [xrCanvasReady, setXrCanvasReady] = useState(false);
   const [xrBusy, setXrBusy] = useState<'starting' | 'ending' | null>(null);
   const xrPending = useRef(false);
   const xrSession = useSyncExternalStore(xrStore.subscribe, getXrSession);
@@ -632,7 +634,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     });
   };
 
-  // WebXR の開始は準備パネルのボタン操作から直接呼ぶ。
+  // WebXR の開始は、タイトル・注意事項・再試行のボタン操作から直接呼ぶ。
   const enterAr = async () => {
     if (xrPending.current || getXrSession() || !support.xr) return;
     xrPending.current = true;
@@ -649,6 +651,16 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       setXrBusy(null);
     }
   };
+
+  function startFromTitle() {
+    if (xrLaunch === 'title' && !wasUsageNoticeConfirmed()) {
+      setXrLaunch('safety');
+      return;
+    }
+    if (xrLaunch === 'safety') rememberUsageNoticeConfirmation();
+    setXrLaunch(null);
+    void enterAr();
+  }
 
   // ---- 天体の編集（#63・#64・#68統合）----
   const updateBodies = (update: (bodies: CelestialBody[]) => CelestialBody[]) => {
@@ -814,20 +826,18 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     if (inPcFlow) setPcStage('play');
   }
 
-  const askToStartAr = xrWorkflow && mode === 'xr' && !xrSession && !xrEnded && !xrWorkspaceOpen;
   return (
     <main className={mode !== 'xr' ? 'pc-space-backdrop pc-workspace' : undefined}>
-      {askToStartAr && <section className="launch-screen ar-start-question" aria-labelledby="ar-start-question">
-        <h1 id="ar-start-question">モードを選択してください</h1>
-        {xrError && <p role="alert">{xrError}</p>}
-        {xrBusy === 'starting' && <p role="status">ARを開始しています…</p>}
-        {device && !support.xr && <p role="status">このブラウザではARを開始できません。</p>}
-        <div className="pc-flow-actions">
-          <button type="button" disabled={xrBusy !== null} onClick={() => void changeMode('pc')}>PC</button>
-          <button type="button" disabled={xrBusy !== null || !support.xr} onClick={enterAr}>AR</button>
-        </div>
+      {xrLaunch === 'title' && <section className="xr-start-screen pc-space-backdrop">
+        <button type="button" className="pc-start-button" disabled={!device || (support.xr && !xrCanvasReady)}
+          onClick={startFromTitle}>Tap to start</button>
       </section>}
-      <div inert={askToStartAr}>
+      {xrLaunch === 'safety' && <section className="launch-screen xr-start-screen" aria-labelledby="xr-usage-notice">
+        <h1 id="xr-usage-notice">利用上の注意</h1>
+        <UsageNotice />
+        <button type="button" className="primary usage-notice-confirm" onClick={startFromTitle}>確認しました</button>
+      </section>}
+      <div inert={xrLaunch !== null}>
       <header className="app-bar">
         <h1>{universe.name || (inXrFlow ? 'My宇宙' : pcStage === 'place' ? '恒星を配置する' : '宇宙をつくる')}</h1>
         <ModeSwitcher mode={mode} support={support} busy={xrBusy !== null} onChange={changeMode} />
@@ -838,7 +848,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
           mode === 'pseudo-ar' ? '画面中央の照準で恒星を配置できます。' :
           'クリックで恒星を配置し、ドラッグで回転・スクロールで拡大縮小できます。'}</p>
       </UsageHelp>}
-      {mode === 'xr' && !askToStartAr && (
+      {mode === 'xr' && xrLaunch === null && (
         <section className="ar-preparation" aria-labelledby="ar-preparation-title">
           <h2 id="ar-preparation-title">Quest ARの準備</h2>
           <p role="status">
@@ -1006,8 +1016,12 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
           className="scene-canvas"
           gl={{ alpha: true }}
           camera={{ fov: 55 }}
-          onCreated={({ camera }) => {
+          onCreated={({ camera, gl }) => {
             sceneCamera.current = camera;
+            if (xrWorkflow) {
+              xrStore.setWebXRManager(gl.xr);
+              setXrCanvasReady(true);
+            }
           }}
           fallback={<p>3D表示にはWebGL対応のブラウザが必要です。</p>}
         >

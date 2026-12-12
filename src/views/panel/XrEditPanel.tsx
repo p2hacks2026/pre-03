@@ -72,7 +72,7 @@ export function XrEditPanel({
   const showFinish = (onFinishEditing || onConfirmBody) && !choosingPrimary && !onChooseKind;
   const footerHeight = showFinish ? 0.065 : 0;
   // タブを切り替えても、見出しやフッターを同じ場所に置く。
-  const editorHeight = (onChooseKind ? 0.125 : choosingPrimary ? 0.49 : 0.432 + PATTERN_EXTRA) + footerHeight;
+  const editorHeight = (onChooseKind ? 0.125 : choosingPrimary ? 0.57 : 0.432 + PATTERN_EXTRA) + footerHeight;
   const panelTop = editorHeight / 2;
   const bottom = -panelTop;
   const headerY = panelTop - (choosingPrimary ? 0.037 : 0.029);
@@ -84,6 +84,8 @@ export function XrEditPanel({
   } : undefined);
 
   const editedBody = universe.bodies.find((body) => body.id === selectedId);
+  const presets = editedBody?.kind === 'star' ? starPresets : planetPresets;
+  const selectedPreset = presets.find(({ body }) => body.name === editedBody?.name && body.model === editedBody?.model);
   // 3Dモデルの天体には柄が貼られないので、柄のボタンは押せなくする
   const patternLocked = !editedBody || hasBodyModel(editedBody);
 
@@ -155,12 +157,16 @@ export function XrEditPanel({
             active={tab === 'preset' && !showHelp} onPress={() => selectTab('preset')} />
         </group>
 
-        {!showHelp && tab === 'preset' && (editedBody?.kind === 'star' ? starPresets : planetPresets).map(({ body }, i) => (
-          <PanelButton key={body.id} position={[i % 2 ? 0.082 : -0.082, top - 0.142 - Math.floor(i / 2) * 0.044]}
-            width={0.158} height={0.038} label={body.name} disabled={!editedBody}
-            onPress={() => change({ name: body.name, color: body.color, radius: body.radius,
-              mass: body.mass, pattern: body.pattern, model: body.model })} />
-        ))}
+        {!showHelp && tab === 'preset' && <>
+          {presets.map(({ body }, i) => (
+            <PanelButton key={body.id} position={[i % 2 ? 0.082 : -0.082, top - 0.142 - Math.floor(i / 2) * 0.044]}
+              width={0.158} height={0.038} label={body.name} disabled={!editedBody} active={selectedPreset?.body.id === body.id}
+              onPress={() => change({ name: body.name, color: body.color, radius: body.radius,
+                mass: body.mass, pattern: body.pattern, model: body.model })} />
+          ))}
+          {selectedPreset && <PanelText position={[0, top - 0.386]} width={0.34} height={0.122} fontSize={0.023}
+            wrap lines={[selectedPreset.feature]} />}
+        </>}
         {!showHelp && tab === 'new' && <>
           {editedBody && hasBodyModel(editedBody) && <PanelText position={[0, top - 0.113]} width={0.33}
             height={0.018} align="center" fontSize={0.012} lines={[MODEL_PATTERN_NOTE]} />}
@@ -208,12 +214,12 @@ function PrimaryChoices({ top, body, showHelp, onChoose, onConfirm }: {
           width={0.158} height={0.038} label={preset.body.name} disabled={!body}
           active={preset === chosen} onPress={() => onChoose(preset.body)} />
       ))}
-      <PanelText position={[0, top - 0.322]} width={0.33} height={0.085} align="center" fontSize={0.013} wrap
-        lines={[chosen?.feature ?? '']} />
+      {chosen && <PanelText position={[0, top - 0.383]} width={0.34} height={0.12} fontSize={0.023} wrap
+        lines={[chosen.feature]} />}
     </>}
-    <PanelText position={[0, top - 0.256]} width={0.33} height={0.028} align="center" fontSize={0.017}
+    <PanelText position={[0, top - 0.288]} width={0.33} height={0.034} align="center" fontSize={0.022}
       lines={[body?.name ?? '星を選んでください']} />
-    <PanelButton position={[0, top - 0.406]} width={0.28} height={0.046} label="主星にする"
+    <PanelButton position={[0, top - 0.484]} width={0.28} height={0.046} label="主星にする"
       disabled={!body} onPress={onConfirm} />
   </>;
 }
