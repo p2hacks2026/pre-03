@@ -335,7 +335,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   };
   // 配置済みの天体を、新しい天体と同じように両手で握って運び、つまんで置いたとき：その距離に移して決め、編集を終えて再生する
   const placePlacedByHand = (id: string, distance: number) => {
-    changeDistance(id, distance);
+    const body = latestEdit.current.bodies.find((item) => item.id === id);
+    if (!body) return;
+    // 2つ目の恒星は、新しく置くときと同じく主星から離す（keepSecondaryStarClear）
+    changeDistance(id, keepSecondaryStarClear(latestEdit.current.bodies, { ...body, distance }).distance);
     confirmPlacedEdit();
     changeEditing(false);
   };

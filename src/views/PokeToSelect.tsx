@@ -1,15 +1,16 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useRef, type RefObject } from 'react';
 import * as THREE from 'three';
-import { POKE_INDEX_STRAIGHTNESS, POKE_MARGIN_METERS } from '../config';
-import { indexPointing, type Handedness, type HandLockOwner, type HandState, type Hands } from '../input/hands';
+import { POINT_INDEX_STRAIGHTNESS, POINT_OTHER_MAX_STRAIGHTNESS, POKE_MARGIN_METERS } from '../config';
+import { type Handedness, type HandLockOwner, type HandState, type Hands } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
 import type { Universe } from '../types';
 import { bodyCenterInRoom, bodyViewRadius, type ForegroundBodyTarget } from './bodyInRoom';
 import { bodyEditPosition, type BodyEditPlacement } from './DraftBody';
 
 // Quest ARで人差し指を立てて天体に触れると、その天体を選ぶ。
-// 人差し指が伸びていれば、ほかの指が開いていてもよい（#137 きっちり指さなくても選べるように）。つまんでいる指では選ばない。
+// 人差し指を伸ばし、見えているほかの指が曲がっていればよい。指をさすと薬指・小指は手のひらの陰で見えなくなりやすいので、
+// 見えない指は数えない（#137 指しているのに選べないことがあったため）。開いた手（つまもうとして近づけた手）と、つまんでいる指では選ばない。
 // L字（大きさを変える）の形のときと、ほかの操作が手を使っている間は反応しない。
 // ただし手のひらを上に向けて待っている間（手のひらメニュー 'menu'）は選べる（もう片方の手が開いているだけで選べなくならないように）。
 
@@ -26,11 +27,11 @@ type Props = {
 
 const SIDES: Handedness[] = ['left', 'right'];
 
-/** 天体に触れて選べる指の形か：人差し指を立てている、または人差し指が伸びていて、つまんでいない */
+/** 天体に触れて選べる指の形か：人差し指が伸びていて、見えているほかの指はみな曲がっていて、つまんでいない */
 function touchFinger(hand: HandState): boolean {
-  if (indexPointing(hand)) return true;
-  const index = hand.straightness[0];
-  return index != null && index > POKE_INDEX_STRAIGHTNESS && !hand.pinching;
+  const [index, ...others] = hand.straightness;
+  if (index == null || index <= POINT_INDEX_STRAIGHTNESS || hand.pinching) return false;
+  return others.every((value) => value == null || value < POINT_OTHER_MAX_STRAIGHTNESS);
 }
 
 export function PokeToSelect({ universe, hands, simRef, handLock, editing, draft, onSelect }: Props) {
