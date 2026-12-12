@@ -9,8 +9,14 @@ import type { BodyKind, BodyPattern, CelestialBody } from '../types';
 /** 編集で選べる色 */
 export const BODY_COLORS = ['#ffffff', '#ff6b6b', '#ffcc33', '#5ad17a', '#4f8cff', '#b36bff'] as const;
 
-/** 柄の名前 */
-export const PATTERN_LABEL: Record<BodyPattern, string> = { none: 'なし', stripe: 'しま', spot: 'まだら' };
+/** 柄の名前（並べる順も、この順） */
+export const PATTERN_LABEL: Record<BodyPattern, string> = {
+  none: 'なし', stripe: 'しま', spot: 'まだら', cloud: 'くも', swirl: 'うず', land: '大陸',
+  crater: 'クレーター', crack: 'ひび', groove: 'すじ', volcano: '火山',
+};
+
+/** 選べる柄。編集パネルの並びと、保存データの確かめに使う */
+export const BODY_PATTERNS = Object.keys(PATTERN_LABEL) as BodyPattern[];
 
 /** 大きさ（半径・距離の単位）の範囲 */
 export const RADIUS_RANGE = { min: 0.02, max: 0.3 } as const;

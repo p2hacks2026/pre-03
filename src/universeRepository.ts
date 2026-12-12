@@ -1,5 +1,6 @@
 import { BODY_MODELS, isBodyModelId } from './bodyModels';
 import { MAX_PLANETS, MAX_STARS } from './config';
+import { BODY_PATTERNS } from './core/bodyEdits';
 import type { CelestialBody, Universe } from './types';
 
 type UniverseSettings = Pick<Universe, 'bodies'>;
@@ -15,7 +16,7 @@ function isBody(value: unknown): value is CelestialBody {
     typeof body.name === 'string' && Boolean(body.name.trim()) &&
     (body.kind === 'star' || body.kind === 'planet') &&
     (body.model === undefined || (isBodyModelId(body.model) && BODY_MODELS[body.model].kind === body.kind)) &&
-    (body.pattern === 'none' || body.pattern === 'stripe' || body.pattern === 'spot') &&
+    body.pattern !== undefined && BODY_PATTERNS.includes(body.pattern) &&
     typeof body.color === 'string' && /^#[\da-f]{6}$/i.test(body.color) &&
     [body.radius, body.mass, body.distance, body.speedRatio].every(Number.isFinite) &&
     body.radius! > 0 && body.mass! > 0 && body.distance! >= 0 && body.speedRatio! >= 0;
