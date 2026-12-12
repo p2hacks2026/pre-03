@@ -234,6 +234,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   function selectBodyForEdit(id: string, placement?: BodyEditPlacement) {
     if (latestEdit.current.draft?.choosingKind) return;
     if (!editing) returnToEdit();
+    else if (editPlaybackPlaying) setEditPlayback('ready');
     closePalmActions();
     setSelectedId(id);
     if (placement) {
@@ -657,7 +658,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   }, [editorPanelOpen]);
   const sceneSimRef = editPlaybackActive ? editPlaybackSim : simRef;
   const canEditWithHands = xrGesturesEnabled && !editPlaybackPlaying;
-  const canSelectXrBody = canEditWithHands && !playing && !draftInHand;
+  const canSelectXrBody = xrGesturesEnabled && !draftInHand;
   const foregroundTarget = foreground && (activeDraft ? !draftInHand : editorPanelOpen)
     ? { id: foreground.body.id, position: activeDraft ? foreground.position : displayedPreviewPosition } : null;
   const hasHints = hints.length > 0;
@@ -1078,7 +1079,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                   { label: '変更を破棄', disabled: Boolean(xrBusy), run: () => {
                     void endAr().then((ended) => { if (ended) pcSession.onHome(); });
                   } },
-                ]} /> : <XrFlowPanel key="palm" title="宇宙の操作" palm={xrActionsPalm} actions={[
+                ]} /> : <XrFlowPanel key="palm" title="メニューパネル" palm={xrActionsPalm} onClose={closePalmActions} actions={[
                 { label: 'ホームに戻る', icon: 'home', run: () => setLegacyHomeConfirm(true) },
                 { label: 'PCに戻って保存', disabled: !placed, run: () => void changeMode('pc') },
               ]} />)}
@@ -1086,6 +1087,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               editableBodies={editUniverse.bodies}
               canSave={placed && !draft?.choosingKind}
               palm={xrActionsPalm}
+              onClosePalm={closePalmActions}
               rewindTrigger={xrRewindTrigger}
               finishRequested={xrFinishRequested}
               onFinishRequestDone={() => setXrFinishRequested(false)}

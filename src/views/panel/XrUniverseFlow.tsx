@@ -18,6 +18,7 @@ type Props = {
   editableBodies: Universe['bodies'];
   canSave: boolean;
   palm: RoomPoint | null;
+  onClosePalm: () => void;
   onLoad: (universe: Universe, editing: boolean, isSaved?: boolean) => void;
   savedUniverse?: Universe;
   onEdit: () => void;
@@ -277,16 +278,16 @@ export function XrUniverseFlow(props: Props) {
             break;
           case 'workspace':
             content = props.palm && <XrFlowPanel key="palm" palm={props.palm}
-              title={shortName(universe.name || '宇宙の操作', 20)} actions={[
+              title="メニューパネル" onClose={props.onClosePalm} actions={[
                 { ...home, run: requestLeave },
                 { label: '保存', disabled: !props.canSave, run: saveUniverse },
               ]} />;
             break;
           case 'saved':
-            content = panel(shortName(universe.name, 20), [
+            content = panel('メニューパネル', [
               { label: '再生する', run: () => { props.onPlay(); go('workspace'); } },
-              { ...home, run: leaveWorkspace },
-            ], undefined, undefined, [{ label: '保存一覧', run: () => { props.onLeave(); setShowSavedToast(false); library(); } }]);
+              { label: '一覧へ', run: () => { props.onLeave(); setShowSavedToast(false); library(); } },
+            ], undefined, undefined, [{ ...home, label: 'ホーム', compact: true, run: leaveWorkspace }]);
             break;
         }
     }
