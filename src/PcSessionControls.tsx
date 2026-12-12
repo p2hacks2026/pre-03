@@ -3,7 +3,6 @@ import { PcDialog } from './PcDialog';
 import type { Universe } from './types';
 import { UsageHelp } from './UsageNotice';
 import { useUniverseSave } from './useUniverseSave';
-import { formatUniverseName } from './universeName';
 
 export type PcStage = 'place' | 'edit' | 'play';
 
@@ -144,7 +143,7 @@ export function PcSessionControls({
         </>}
         {stage !== 'place' && <button type="button" onClick={saveUniverse}>保存</button>}
       </nav>
-      {savedNotice && universe === savedUniverse && <p role="status">「{formatUniverseName(universe)}」を保存しました。</p>}
+      {savedNotice && universe === savedUniverse && <p role="status">「{universe.name}」を保存しました。</p>}
       {renderDialog()}
     </>
   );

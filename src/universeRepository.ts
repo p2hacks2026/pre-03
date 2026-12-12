@@ -3,7 +3,8 @@ import { MAX_PLANETS, MAX_STARS } from './config';
 import type { CelestialBody, Universe } from './types';
 
 type UniverseSettings = Pick<Universe, 'bodies'>;
-export type SavedUniverse = Pick<Universe, 'id' | 'createdAt' | 'name' | 'autoNamed'> & UniverseSettings & { updatedAt: string };
+export type SavedUniverse = Pick<Universe, 'id' | 'createdAt' | 'name'> & UniverseSettings & { updatedAt: string };
+type StoredUniverse = SavedUniverse & { autoNamed?: unknown };
 type Library = { universes: SavedUniverse[]; lastNumber?: string };
 
 const storageKey = 'my-universe:library';
@@ -21,7 +22,7 @@ function isBody(value: unknown): value is CelestialBody {
     body.radius! > 0 && body.mass! > 0 && body.distance! >= 0 && body.speedRatio! >= 0;
 }
 
-function isUniverse(value: unknown): value is SavedUniverse {
+function isUniverse(value: unknown): value is StoredUniverse {
   if (!value || typeof value !== 'object') return false;
   const record = value as Partial<SavedUniverse>;
   if (typeof record.id !== 'string' || !record.id || typeof record.name !== 'string' || !record.name.trim() ||
@@ -49,16 +50,21 @@ function read(): Library {
     new Set(data.universes.map((universe) => universe.id)).size !== data.universes.length) {
     throw new Error('保存データの形式を確認できませんでした。');
   }
-  // 連番が無効でも宇宙は読み込める。次の新規保存で数字名から連番を復元する。
+  // 連番が無効でも宇宙は読み込める。次の新規保存で既存の名前から連番を復元する。
   const lastNumber = typeof data.lastNumber === 'string' && /^[0-9]+$/.test(data.lastNumber)
     ? data.lastNumber : undefined;
-  return { universes: data.universes, lastNumber };
+  // プレビュー版で自動命名された数字名を読み替え、次の書き込みで名前として保存する。
+  const universes = data.universes.map(({ autoNamed, ...record }: StoredUniverse) =>
+    autoNamed === true && /^[0-9]+$/.test(record.name)
+      ? { ...record, name: `宇宙${record.name}` }
+      : record);
+  return { universes, lastNumber };
 }
 
 function write({ universes, lastNumber }: Library) {
   if (!universes.every(isUniverse)) throw new Error('宇宙の設定を確認してください。');
-  const snapshots = universes.map(({ id, name, autoNamed, createdAt, updatedAt, bodies }) => ({
-    id, name, autoNamed: autoNamed === true ? true : undefined, createdAt, updatedAt,
+  const snapshots = universes.map(({ id, name, createdAt, updatedAt, bodies }) => ({
+    id, name, createdAt, updatedAt,
     bodies: bodies.map(({ id, kind, model, name, color, radius, mass, pattern, distance, speedRatio }) => ({
       id, kind, model, name, color, radius, mass, pattern, distance, speedRatio,
     })),
@@ -96,15 +102,15 @@ export const universeRepository = {
       const { universes, lastNumber } = read();
       let highest = BigInt(lastNumber ?? '0');
       for (const { name } of universes) {
-        const digits = name.trim().normalize('NFKC');
+        const digits = name.normalize('NFKC').trim().replace(/^宇宙\s*/, '');
         if (!/^[0-9]+$/.test(digits)) continue;
         const number = BigInt(digits);
         if (number > highest) highest = number;
       }
-      const name = String(highest + 1n);
+      const nextNumber = String(highest + 1n);
       const now = new Date().toISOString();
-      const record: SavedUniverse = { ...settings, name, autoNamed: true, id: createId(), createdAt: now, updatedAt: now };
-      write({ universes: [...universes, record], lastNumber: name });
+      const record: SavedUniverse = { ...settings, name: `宇宙${nextNumber}`, id: createId(), createdAt: now, updatedAt: now };
+      write({ universes: [...universes, record], lastNumber: nextNumber });
       return record;
     });
   },
@@ -116,7 +122,7 @@ export const universeRepository = {
     });
   },
   rename(id: string, name: string) {
-    return writeLocked(() => change(id, (record) => ({ ...record, name, autoNamed: undefined, updatedAt: new Date().toISOString() })));
+    return writeLocked(() => change(id, (record) => ({ ...record, name, updatedAt: new Date().toISOString() })));
   },
   remove(id: string) {
     return writeLocked(() => { change(id, () => null); });

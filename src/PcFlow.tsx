@@ -10,7 +10,6 @@ import type { Universe } from './types';
 import { rememberUsageNoticeConfirmation, UsageHelp, UsageNotice, wasUsageNoticeConfirmed } from './UsageNotice';
 import { BigBang } from './UniverseStart';
 import { createDraftUniverse, type SavedUniverse, universeRepository } from './universeRepository';
-import { formatUniverseName } from './universeName';
 import type { ViewMode } from './views/viewMode';
 
 type Screen =
@@ -139,7 +138,7 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
   return (
     <main className="pc-space-backdrop">
       <header className="app-bar">
-        <h1>{screen.stage === 'detail' ? formatUniverseName(screen.record) : titles[screen.stage]}</h1>
+        <h1>{screen.stage === 'detail' ? screen.record.name : titles[screen.stage]}</h1>
         {screen.stage !== 'mode' && <>
           <button type="button" className="pc-home-button" aria-label="ホームに戻る" onClick={home} />
           <button type="button" aria-label="操作説明" onClick={() => show('help')}>？</button>
@@ -166,7 +165,7 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
         {libraryError ? <><p role="alert">{libraryError}</p><button type="button" onClick={() => goLibrary()}>再読み込み</button></> :
           records.length ? <div className="pc-library-grid">{records.map((record) => (
             <button type="button" key={record.id} onClick={() => setScreen({ stage: 'detail', record })}>
-              {preview(record)}<strong>{formatUniverseName(record)}</strong><span>天体 {record.bodies.length} 個</span>
+              {preview(record)}<strong>{record.name}</strong><span>天体 {record.bodies.length} 個</span>
             </button>
           ))}</div> : <><p>保存した宇宙はまだありません。</p><button type="button" className="primary" onClick={beginCreate}>つくる</button></>}
         <button type="button" onClick={() => setScreen({ stage: 'detail', record: sampleUniverse })}>太陽系の見本</button>
@@ -195,7 +194,7 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
         <GalaxyNameForm initialName={screen.record.name} action="変更" busy={updatingRecord} onConfirm={rename} onCancel={() => show(null)} />
       </PcDialog>}
       {screen.stage === 'detail' && dialog === 'delete' && <PcDialog title="宇宙を削除しますか？" onClose={() => { if (!updatingRecord) show(null); }}>
-        <p>「{formatUniverseName(screen.record)}」を保存一覧から削除します。</p>
+        <p>「{screen.record.name}」を保存一覧から削除します。</p>
         {dialogError && <p role="alert">{dialogError}</p>}
         <div className="pc-flow-actions"><button type="button" disabled={updatingRecord} onClick={() => show(null)}>キャンセル</button>
           <button type="button" disabled={updatingRecord} onClick={() => void remove()}>削除</button></div>

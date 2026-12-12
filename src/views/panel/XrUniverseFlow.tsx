@@ -4,7 +4,6 @@ import { sampleUniverse } from '../../sample';
 import type { Universe } from '../../types';
 import { usageNoticeLines } from '../../UsageNotice';
 import { createDraftUniverse, type SavedUniverse, universeRepository } from '../../universeRepository';
-import { formatUniverseName } from '../../universeName';
 import { useUniverseSave } from '../../useUniverseSave';
 import { XrFlowPanel, XrSavedToast, type XrPanelAction } from './XrFlowPanel';
 import { XrBigBang } from './XrBigBang';
@@ -259,7 +258,7 @@ export function XrUniverseFlow(props: Props) {
         content = panel('宇宙を保存', [cancel, { label: '再試行', run: () => saveWithNotice() }], notices);
         break;
       case 'delete':
-        content = panel('宇宙を削除しますか？', [{ ...cancel, disabled: removing }, { label: '削除', disabled: removing, run: () => void remove() }], [shortName(formatUniverseName(detail), 20), ...notices]);
+        content = panel('宇宙を削除しますか？', [{ ...cancel, disabled: removing }, { label: '削除', disabled: removing, run: () => void remove() }], [shortName(detail.name, 20), ...notices]);
         break;
       case 'exit-home':
         content = panel('変更を破棄しますか？', [
@@ -280,7 +279,7 @@ export function XrUniverseFlow(props: Props) {
             const count = Math.max(1, Math.ceil(records.length / pageSize));
             const items = records.slice(page * pageSize, (page + 1) * pageSize);
             content = panel('保存一覧', [
-              ...items.map((record) => ({ id: record.id, label: shortName(formatUniverseName(record)), run: () => selectRecord(record) })),
+              ...items.map((record) => ({ id: record.id, label: shortName(record.name), run: () => selectRecord(record) })),
               ...(records.length > pageSize ? [{ label: '前のページ', run: () => setPage(page - 1), disabled: page === 0 },
                 { label: '次のページ', run: () => setPage(page + 1), disabled: page + 1 >= count }] : []),
               ...(error ? [{ label: '再読み込み', run: library }] : []),
@@ -289,7 +288,7 @@ export function XrUniverseFlow(props: Props) {
             break;
           }
           case 'detail':
-            content = panel(shortName(formatUniverseName(detail), 20), [
+            content = panel(shortName(detail.name, 20), [
               { label: 'みる', run: () => openRecord(false) }, { label: detail.id === sampleUniverse.id ? 'コピーして編集' : '編集', run: () => openRecord(true) },
               ...(detail.id === sampleUniverse.id ? [] : [{ label: '名前変更', run: () => show('rename') }, { label: '削除', run: () => show('delete') }]),
               { label: '保存一覧', run: library }, home, help,
@@ -297,7 +296,7 @@ export function XrUniverseFlow(props: Props) {
             break;
           // 編集中や再生中はパネルを出さない（一時停止中に保存・ヒント・再生速度を操作できる）
           case 'workspace':
-            content = editing || playing ? null : <XrFlowPanel key="workspace" title={shortName(formatUniverseName(universe) || '宇宙をつくる', 20)} actions={[
+            content = editing || playing ? null : <XrFlowPanel key="workspace" title={shortName(universe.name || '宇宙をつくる', 20)} actions={[
               ...(props.hints.length ? [{ label: '調整のヒント', run: () => { setHintPage(0); show('hints'); } }] : []),
               { label: '編集に戻る', run: () => show('rewind') },
               { label: '保存', run: saveUniverse },
