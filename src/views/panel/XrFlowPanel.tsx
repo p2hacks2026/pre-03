@@ -1,6 +1,7 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import type { CelestialBody } from '../../types';
+import type { RoomPoint } from '../../input/hands';
 import { PanelButton, PanelText } from './PanelParts';
 import { PanelBackdrop } from './PanelAppearance';
 import { usePanelPlacement } from './usePanelPlacement';
@@ -8,7 +9,7 @@ import { usePanelPlacement } from './usePanelPlacement';
 export type XrPanelAction = { id?: string; label: string; run: () => void; disabled?: boolean; active?: boolean; icon?: 'home'; destructive?: boolean };
 export type XrFooterActions = [XrPanelAction] | [XrPanelAction, XrPanelAction];
 
-export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies, children, nameField }: {
+export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies, children, nameField, palm = null }: {
   title: string;
   lines?: string[];
   actions: XrPanelAction[];
@@ -17,8 +18,8 @@ export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies,
   bodies?: CelestialBody[];
   children?: ReactNode;
   nameField?: { value: string; onPress?: () => void };
+  palm?: RoomPoint | null;
 }) {
-  const group = usePanelPlacement();
   const buttons = actions;
   const footerRow = Math.ceil(buttons.length / 2);
   const rows = footerRow + (footerActions ? 1 : 0);
@@ -35,6 +36,7 @@ export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies,
   const fieldHeight = nameField ? 0.065 : 0;
   const controlsHeight = children ? 0.095 : 0;
   const height = 0.12 + fieldHeight + textHeight + previewHeight + controlsHeight + rows * 0.07;
+  const group = usePanelPlacement(palm, height);
   const fieldY = height / 2 - 0.085;
 
   return (
