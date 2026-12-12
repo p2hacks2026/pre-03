@@ -28,6 +28,8 @@ type Props = {
     timeScale: (typeof TIME_SCALES)[number];
     onTimeScaleChange: (value: (typeof TIME_SCALES)[number]) => void;
     onSave: () => void;
+    /** 編集を終えて再生に戻る（天体を足さなくても、今の宇宙を再生できるように）。宇宙に天体がないときは渡さない */
+    onFinishEditing?: () => void;
     onHints?: () => void;
   };
   onReturnToBrowserForSave?: () => void;
@@ -359,7 +361,10 @@ export function XrEditPanel({
                 <XrPlaybackSpeed scale={playbackControls.timeScale} onChange={playbackControls.onTimeScaleChange} trackWidth={0.27} />
               </group>
               {playbackControls.onHints && <PanelButton position={[0, bottom + 0.024 + saveRowHeight]} width={0.25} label="調整のヒント" onPress={playbackControls.onHints} />}
-              <PanelButton position={[0, bottom + 0.035]} width={0.324} height={0.056} label="保存"
+              {/* 保存の段を左右に分け、左に「編集を終える」を置く（パネルの高さは変えない） */}
+              <PanelButton position={[-0.082, bottom + 0.035]} width={0.158} height={0.056} label="編集を終える"
+                disabled={!playbackControls.onFinishEditing} onPress={() => playbackControls.onFinishEditing?.()} />
+              <PanelButton position={[0.082, bottom + 0.035]} width={0.158} height={0.056} label="保存"
                 color="#164a94" onPress={playbackControls.onSave} />
             </>}
           </>
@@ -400,7 +405,9 @@ function Background({ height, centerY }: { height: number; centerY: number }) {
 }
 
 const sliderWidth = 0.27;
-const earthMassFormat = new Intl.NumberFormat('ja-JP', { maximumSignificantDigits: 3 });
+const massFormat = new Intl.NumberFormat('ja-JP', { maximumSignificantDigits: 3 });
+/** 重さを表す基準：恒星は太陽、惑星は地球（PC の編集画面と同じ） */
+const massUnit = (kind: CelestialBody['kind']) => kind === 'star' ? { name: '太陽', mass: 1 } : { name: '地球', mass: EARTH_MASS };
 function MassSlider({ body, disabled, onChange }: { body: CelestialBody; disabled: boolean; onChange: (mass: number) => void }) {
   const [preview, setPreview] = useState<number | null>(null);
   const drag = useRef(false);
@@ -409,18 +416,19 @@ function MassSlider({ body, disabled, onChange }: { body: CelestialBody; disable
   const range = Math.log(max / min);
   const mass = preview ?? body.mass;
   const fraction = THREE.MathUtils.clamp(Math.log(mass / min) / range, 0, 1);
-  const ratio = earthMassFormat.format(mass / EARTH_MASS);
+  const unit = massUnit(body.kind);
+  const ratio = massFormat.format(mass / unit.mass);
 
   function read(event: ThreeEvent<PointerEvent | MouseEvent>) {
     const local = event.object.worldToLocal(event.point.clone());
     const amount = THREE.MathUtils.clamp(local.x / sliderWidth + 0.5, 0, 1);
-    const earthMasses = (min / EARTH_MASS) * Math.exp(amount * range);
-    return THREE.MathUtils.clamp(Number(earthMasses.toPrecision(3)) * EARTH_MASS, min, max);
+    const ratio = (min / unit.mass) * Math.exp(amount * range);
+    return THREE.MathUtils.clamp(Number(ratio.toPrecision(3)) * unit.mass, min, max);
   }
 
   return <>
     <PanelText position={[0, 0.051]} width={0.32} height={0.032} fontSize={0.016} align="center"
-      lines={[disabled ? '重さ（地球の何倍）' : `重さ　地球の${ratio}倍`]} />
+      lines={[disabled ? `重さ（${unit.name}の何倍）` : `重さ　${unit.name}の${ratio}倍`]} />
     <group position={[0, 0, 0.006]}>
       <mesh position={[0, 0, -0.001]}>
         <planeGeometry args={[sliderWidth, 0.009]} /><meshBasicMaterial color={disabled ? '#536a86' : '#86caff'} />

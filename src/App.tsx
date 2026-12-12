@@ -194,7 +194,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const editorGroup = useRef<Group>(null);
   const [placedPreview, setPlacedPreview] = useState<(BodyEditPlacement & { id: string }) | null>(null);
   const [xrEditorPalm, setXrEditorPalm] = useState<RoomPoint | null>(null);
-  const [xrEditorRequest, setXrEditorRequest] = useState<{ action: 'home' | 'save' | 'hints' }>();
+  const [xrEditorRequest, setXrEditorRequest] = useState<{ action: 'home' | 'save' | 'hints' | 'finish' }>();
   const snapshot = { bodies, draft, selectedId, placedPreview };
   const latestEdit = useRef(snapshot);
   latestEdit.current = snapshot;
@@ -374,6 +374,20 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setEditing(next);
     setPlaying(!next);
   };
+  // Quest の「編集を終える」：作成中の天体は宇宙に入れない（置いた位置で他の天体とぶつかることがあるため）。
+  // 作成中の天体があれば、消してよいか先に確かめる
+  function finishEditing() {
+    if (latestEdit.current.draft) setXrEditorRequest({ action: 'finish' });
+    else changeEditing(false);
+  }
+  function discardDraftAndFinish() {
+    beforeDraft.current = null;
+    latestEdit.current = { ...latestEdit.current, draft: null, selectedId: null };
+    setDraft(null);
+    setDraftInHand(false);
+    setSelectedId(null);
+    changeEditing(false);
+  }
   // 上の「再生」ボタン（PC・スマホ）で再生を始めたら、編集は終わり（一時停止→再開時はヒントを維持する）
   const changePlaying = (next: boolean) => {
     if (next) {
@@ -1009,6 +1023,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     panelRef={editorGroup}
                     playbackControls={inXrFlow ? { timeScale, onTimeScaleChange: setTimeScale,
                       onSave: () => setXrEditorRequest({ action: 'save' }),
+                      onFinishEditing: universe.bodies.length ? finishEditing : undefined,
                       onHints: hints.length ? () => setXrEditorRequest({ action: 'hints' }) : undefined } : undefined}
                     onReturnToBrowserForSave={pcSession && placed ? () => void changeMode('pc') : undefined}
                     showPlayback={!inXrFlow && !playing}
@@ -1089,6 +1104,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               onEditorRequestDone={() => setXrEditorRequest(undefined)}
               onDialogOpenChange={setXrDialogOpen}
               hints={hints}
+              onFinishEditing={discardDraftAndFinish}
               onLoad={loadXrWorkspace} savedUniverse={savedXrUniverse} onSaved={playSavedUniverse} onLeave={leaveXrWorkspace}
               onEdit={() => {
                 changeEditing(true);
