@@ -40,7 +40,7 @@ type TextStyle = {
   fontSize: number;
   align: 'left' | 'center';
   wrap?: boolean;
-  cornerRadius?: number;
+  cornerCut?: number;
   icon?: 'home';
 };
 
@@ -75,9 +75,19 @@ function useTextTexture(lines: string[], width: number, height: number, style: T
     canvas.height = Math.round(height * PIXELS_PER_METER);
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = style.background;
-    if (style.cornerRadius !== undefined) {
+    if (style.cornerCut !== undefined) {
+      const { width, height } = canvas;
+      const cut = Math.min(style.cornerCut * PIXELS_PER_METER, width / 2, height / 2);
       ctx.beginPath();
-      ctx.roundRect(0, 0, canvas.width, canvas.height, style.cornerRadius * PIXELS_PER_METER);
+      ctx.moveTo(cut, 0);
+      ctx.lineTo(width - cut, 0);
+      ctx.lineTo(width, cut);
+      ctx.lineTo(width, height - cut);
+      ctx.lineTo(width - cut, height);
+      ctx.lineTo(cut, height);
+      ctx.lineTo(0, height - cut);
+      ctx.lineTo(0, cut);
+      ctx.closePath();
       ctx.fill();
     } else ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = style.color;
@@ -117,7 +127,7 @@ function useTextTexture(lines: string[], width: number, height: number, style: T
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, width, height, style.background, style.color, style.fontSize, style.align, style.wrap, style.cornerRadius, style.icon]);
+  }, [key, width, height, style.background, style.color, style.fontSize, style.align, style.wrap, style.cornerCut, style.icon]);
   useEffect(() => () => texture.dispose(), [texture]);
   return texture;
 }
@@ -175,12 +185,13 @@ export function PanelButton({
   const glowColor = disabled ? '#829ab1' : destructive ? '#f995a2' : active ? '#fff1a6' : '#65eaff';
   const opacity = disabled ? 0.12 : pressed ? 0.48 : hover || active ? 0.34 : destructive ? 0.3 : 0.16;
   const glowIntensity = disabled ? 0.32 : pressed || active ? 1 : hover ? 0.9 : 0.72;
+  const cornerCut = Math.min(height * HOLOGRAPHIC_CORNER_RATIO, width / 2);
   const texture = useTextTexture([label], width, height, {
     background: fill + Math.round(opacity * 255).toString(16).padStart(2, '0'),
     color: disabled ? (light ? '#3b4f67' : '#91a9c4') : text,
     fontSize,
     align: 'center',
-    cornerRadius: height * HOLOGRAPHIC_CORNER_RATIO,
+    cornerCut,
     icon,
   });
 
@@ -265,7 +276,7 @@ export function PanelButton({
         <planeGeometry args={[width, height]} />
         <meshBasicMaterial map={texture} transparent alphaTest={0.01} toneMapped={false} />
       </mesh>
-      <HolographicButtonFrame width={width} height={height} color={glowColor} intensity={glowIntensity} />
+      <HolographicButtonFrame width={width} height={height} cornerCut={cornerCut} color={glowColor} intensity={glowIntensity} />
     </group>
   );
 }
