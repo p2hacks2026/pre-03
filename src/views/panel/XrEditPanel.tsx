@@ -315,8 +315,12 @@ export function XrEditPanel({
                   mass: body.mass, pattern: body.pattern, model: body.model })} />
             ))}
             {!showHelp && tab === 'new' && <>
-              <PanelText position={[0, top - 0.129]} width={0.33} height={0.019} align="center" fontSize={0.012}
-                lines={[editedBody ? (hasBodyModel(editedBody) ? `${editedBody.name}：${MODEL_PATTERN_NOTE}` : editedBody.name) : '天体を作るか、一列の天体を選びます']} />
+              {/* 3Dモデルの天体は、名前の下の行に柄を変えられない理由を出す（名前が長くても理由が見切れないように） */}
+              {editedBody && hasBodyModel(editedBody)
+                ? <PanelText position={[0, top - 0.126]} width={0.33} height={0.034} align="center" fontSize={0.012}
+                  lines={[editedBody.name, MODEL_PATTERN_NOTE]} />
+                : <PanelText position={[0, top - 0.129]} width={0.33} height={0.019} align="center" fontSize={0.012}
+                  lines={[editedBody?.name ?? '天体を作るか、一列の天体を選びます']} />}
               <PanelText position={[-0.15, top - 0.228]} width={0.034} height={0.032} align="center" lines={['色']} />
               <group position={[0, top - 0.228, 0.005]}>
                 <XrColorWheel key={editedBody?.id} color={editedBody?.color ?? '#ffffff'} disabled={!editedBody}
