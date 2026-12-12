@@ -199,6 +199,12 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const [canUndoEdit, setCanUndoEdit] = useState(false);
   const recordedGesture = useRef<HandLockOwner | null>(null);
 
+  function clearXrEditHistory() {
+    editHistory.current = [];
+    recordedGesture.current = null;
+    setCanUndoEdit(false);
+  }
+
   function recordXrEdit() {
     if (mode !== 'xr') return;
     const gesture = handLock.current === 'move' || handLock.current === 'resize' ? handLock.current : null;
@@ -566,6 +572,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       }
       setEditPlayback('ready');
       setEditing(false);
+      // PC で編集したあとに、古い AR の履歴で天体の設定を巻き戻さない。
+      clearXrEditHistory();
       closePalmActions();
       setPlacedPreview(null);
     }
@@ -692,8 +700,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setSavedXrUniverse(isSaved ? next : undefined);
     forgetHandDraftState();
     setXrFinishRequested(false);
-    editHistory.current = [];
-    setCanUndoEdit(false);
+    clearXrEditHistory();
     setUniverse(next);
     setDraft(null);
     setPlacedPreview(null);
@@ -714,8 +721,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     forgetHandDraftState();
     setEditPlayback('ready');
     setXrFinishRequested(false);
-    editHistory.current = [];
-    setCanUndoEdit(false);
+    clearXrEditHistory();
     setPlaying(false);
     setTimeScale(1);
     setDraft(null);
