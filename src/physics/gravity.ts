@@ -1,5 +1,5 @@
 import { SimBody, Vec3 } from '../types';
-import { GM_SUN } from '../config';
+import { BLACK_HOLE_SUCTION_DRAG, BLACK_HOLE_SUCTION_PULL, GM_SUN } from '../config';
 
 // 天体同士が近づきすぎたときに計算が無限大に発散するのを防ぐ値
 const SOFTENING = 0.001;
@@ -57,6 +57,31 @@ export function stepGravity(bodies: SimBody[], dt: number): SimBody[] {
         accelerations[j][0] -= dx * accelJ;
         accelerations[j][1] -= dy * accelJ;
         accelerations[j][2] -= dz * accelJ;
+
+        // ブラックホールは周囲の天体（非ブラックホール）を渦巻き状に引き寄せる
+        const isBlackHoleI = current[i].transformation === 'blackhole';
+        const isBlackHoleJ = current[j].transformation === 'blackhole';
+        if (isBlackHoleI !== isBlackHoleJ) {
+          const bhIndex = isBlackHoleI ? i : j;
+          const targetIndex = isBlackHoleI ? j : i;
+          const toBhX = (current[bhIndex].position[0] - current[targetIndex].position[0]) / dist;
+          const toBhY = (current[bhIndex].position[1] - current[targetIndex].position[1]) / dist;
+          const toBhZ = (current[bhIndex].position[2] - current[targetIndex].position[2]) / dist;
+
+          const relVx = current[targetIndex].velocity[0] - current[bhIndex].velocity[0];
+          const relVy = current[targetIndex].velocity[1] - current[bhIndex].velocity[1];
+          const relVz = current[targetIndex].velocity[2] - current[bhIndex].velocity[2];
+          const radialSpeed = relVx * toBhX + relVy * toBhY + relVz * toBhZ;
+          const tanVx = relVx - radialSpeed * toBhX;
+          const tanVy = relVy - radialSpeed * toBhY;
+          const tanVz = relVz - radialSpeed * toBhZ;
+
+          const inwardAccel = BLACK_HOLE_SUCTION_PULL * (1 + 1 / (dist + 0.5))
+            + (radialSpeed < 0 ? -radialSpeed * BLACK_HOLE_SUCTION_DRAG : 0);
+          accelerations[targetIndex][0] += -tanVx * BLACK_HOLE_SUCTION_DRAG + toBhX * inwardAccel;
+          accelerations[targetIndex][1] += -tanVy * BLACK_HOLE_SUCTION_DRAG + toBhY * inwardAccel;
+          accelerations[targetIndex][2] += -tanVz * BLACK_HOLE_SUCTION_DRAG + toBhZ * inwardAccel;
+        }
       }
     }
 

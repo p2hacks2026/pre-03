@@ -59,6 +59,23 @@ export function stepSimulation(
   let currentTime = state.elapsedTime;
   const allNewEvents: SimEvent[] = [];
 
+  const kinds = new Map(initialBodies.map(({ id, kind }) => [id, kind]));
+  currentBodies = currentBodies.map((body) => {
+    if (!body.alive || body.transformation) return body;
+    const kind = kinds.get(body.id);
+    const transformation = kind === 'planet' && body.mass >= PLANET_IGNITION_MASS ? 'ignite'
+      : kind === 'star' && body.mass >= BLACK_HOLE_MASS ? 'blackhole'
+      : undefined;
+    if (!transformation) return body;
+    allNewEvents.push({
+      type: transformation,
+      position: [...body.position],
+      bodyIds: [body.id],
+      time: currentTime,
+    });
+    return { ...body, transformation };
+  });
+
   for (let i = 0; i < subSteps; i++) {
     currentTime += subDt;
 
@@ -77,23 +94,6 @@ export function stepSimulation(
       allNewEvents.push(...stepEvents);
     }
   }
-
-  const kinds = new Map(initialBodies.map(({ id, kind }) => [id, kind]));
-  currentBodies = currentBodies.map((body) => {
-    if (!body.alive || body.transformation) return body;
-    const kind = kinds.get(body.id);
-    const transformation = kind === 'planet' && body.mass >= PLANET_IGNITION_MASS ? 'ignite'
-      : kind === 'star' && body.mass >= BLACK_HOLE_MASS ? 'blackhole'
-      : undefined;
-    if (!transformation) return body;
-    allNewEvents.push({
-      type: transformation,
-      position: [...body.position],
-      bodyIds: [body.id],
-      time: currentTime,
-    });
-    return { ...body, transformation };
-  });
 
   // 外していた天体を元の並び順に戻す
   if (held.size > 0) {

@@ -1,3 +1,4 @@
+import { BLACK_HOLE_MASS } from '../config';
 import type { CelestialBody, SimEvent } from '../types';
 
 /**
@@ -20,6 +21,12 @@ export function hintFor(event: SimEvent, bodies: CelestialBody[]): string {
       return `${target}距離をもう少し離すか、速さを変えてみよう`;
     }
     case 'swallow': {
+      const swallower = involved[0];
+      if (swallower?.kind === 'star' && swallower.mass >= BLACK_HOLE_MASS) {
+        const victim = involved[1];
+        const target = victim ? `「${victim.name}」` : '天体';
+        return `${target}がブラックホールに吸い込まれました。恒星のまま回したいときは質量を下げてみよう`;
+      }
       // 飲み込まれた側（惑星側）の名前を優先して表示する
       const planet = involved.find((b) => b.kind === 'planet') ?? involved[involved.length - 1];
       const target = planet ? `「${planet.name}」の` : '';

@@ -42,6 +42,10 @@ export const EARTH_MASS = 3.003e-6;
 export const PLANET_IGNITION_MASS = 750 * EARTH_MASS;
 export const BLACK_HOLE_MASS = 9.5;
 
+/** ブラックホールが周囲の天体を吸い込む力（接線方向の減衰率 / 秒・中心方向への引き込み加速度） */
+export const BLACK_HOLE_SUCTION_DRAG = 0.25;
+export const BLACK_HOLE_SUCTION_PULL = 0.06;
+
 /** 早送りの倍率 */
 export const TIME_SCALES = [1, 2, 5, 10] as const;
 
