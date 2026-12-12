@@ -39,14 +39,15 @@ type ModeViewProps = {
   onPlace: (position: Vec3) => void;
   /** スマホで向きセンサーを使えるか */
   orientationEnabled: boolean;
+  recenterRequest: number;
   children: ReactNode;
 };
 
-export function ModeView({ mode, xrHeight, origin, onPlace, orientationEnabled, children }: ModeViewProps) {
+export function ModeView({ mode, xrHeight, origin, onPlace, orientationEnabled, recenterRequest, children }: ModeViewProps) {
   if (mode === 'xr') return <XrView height={xrHeight}>{children}</XrView>;
   if (mode === 'pseudo-ar') {
     return (
-      <PseudoArView orientationEnabled={orientationEnabled} origin={origin}>
+      <PseudoArView orientationEnabled={orientationEnabled} origin={origin} recenterRequest={recenterRequest}>
         <AtOrigin origin={origin}>{children}</AtOrigin>
       </PseudoArView>
     );

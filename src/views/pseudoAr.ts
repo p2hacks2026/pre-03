@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Camera, Euler, MathUtils, Quaternion, Vector3 } from 'three';
 import { PLACE_STAR_AR_DISTANCE_METERS } from '../config';
 import type { Vec3 } from '../types';
@@ -10,6 +10,7 @@ type OrientationEventWithPermission = typeof DeviceOrientationEvent & {
 
 const uprightCamera = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
 const cameraAxis = new Vector3(0, 0, 1);
+const screenAngle = () => window.screen.orientation?.angle ?? window.orientation ?? 0;
 
 /** 画面中央の照準が示す場所（カメラの正面 PLACE_STAR_AR_DISTANCE_METERS 先、m） */
 export function getArStarPosition(camera: Camera): Vec3 {
@@ -48,7 +49,12 @@ export function useDeviceOrientationCamera(camera: Camera, enabled: boolean) {
     screenRotation: new Quaternion(),
     target: new Quaternion(),
   });
-  const screenAngle = () => window.screen.orientation?.angle ?? window.orientation ?? 0;
+  const recenter = useCallback(() => {
+    const pose = tracking.current;
+    if (!pose.ready) return;
+    pose.screenRotation.setFromAxisAngle(cameraAxis, MathUtils.degToRad(-screenAngle()));
+    pose.worldOffset.copy(pose.devicePose).multiply(pose.screenRotation).invert().premultiply(camera.quaternion);
+  }, [camera]);
 
   useEffect(() => {
     setHasPose(false);
@@ -65,9 +71,8 @@ export function useDeviceOrientationCamera(camera: Camera, enabled: boolean) {
 
       // 最初に届いた姿勢を基準にして、センサーの許可直後も配置済みの天体が跳ねないようにする。
       if (!pose.ready) {
-        pose.screenRotation.setFromAxisAngle(cameraAxis, MathUtils.degToRad(-screenAngle()));
-        pose.worldOffset.copy(pose.devicePose).multiply(pose.screenRotation).invert().premultiply(camera.quaternion);
         pose.ready = true;
+        recenter();
         setHasPose(true);
       }
     };
@@ -77,7 +82,7 @@ export function useDeviceOrientationCamera(camera: Camera, enabled: boolean) {
       pose.ready = false;
       window.removeEventListener('deviceorientation', readOrientation);
     };
-  }, [camera, enabled]);
+  }, [enabled, recenter]);
 
   useFrame((_, delta) => {
     const pose = tracking.current;
@@ -88,5 +93,5 @@ export function useDeviceOrientationCamera(camera: Camera, enabled: boolean) {
     camera.quaternion.slerp(pose.target, 1 - Math.exp(-delta / 0.045));
   });
 
-  return enabled && hasPose;
+  return { tracking: enabled && hasPose, recenter };
 }

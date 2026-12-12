@@ -4,21 +4,36 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import type { Vec3 } from '../types';
 import { useDeviceOrientationCamera } from './pseudoAr';
 
-export function PseudoArView({ orientationEnabled, origin, children }: {
+const defaultOrigin: Vec3 = [0, 0, 0];
+const initialCameraDistance = 4;
+
+export function PseudoArView({ orientationEnabled, origin, recenterRequest, children }: {
   orientationEnabled: boolean;
   origin: Vec3 | null;
+  recenterRequest: number;
   children: ReactNode;
 }) {
   const camera = useThree((state) => state.camera);
+  const handledRecenter = useRef(recenterRequest);
+  const { tracking, recenter } = useDeviceOrientationCamera(camera, orientationEnabled);
+  const target = origin ?? defaultOrigin;
+
   useLayoutEffect(() => {
-    camera.position.set(0, 0, 4);
+    camera.position.set(0, 0, initialCameraDistance);
     camera.lookAt(0, 0, 0);
   }, [camera]);
-  const tracking = useDeviceOrientationCamera(camera, orientationEnabled);
+
+  useLayoutEffect(() => {
+    if (handledRecenter.current === recenterRequest) return;
+    handledRecenter.current = recenterRequest;
+    if (!tracking) camera.position.set(target[0], target[1], target[2] + initialCameraDistance);
+    camera.lookAt(...target);
+    recenter();
+  }, [camera, recenter, recenterRequest, target, tracking]);
 
   return (
     <>
-      {!tracking && <OrbitControls target={origin ?? undefined} enablePan={false} />}
+      {!tracking && <OrbitControls target={target} enablePan={false} enableDamping={false} />}
       <ambientLight intensity={0.5} />
       <directionalLight position={[3, 4, 5]} intensity={1.5} />
       {children}

@@ -480,6 +480,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   // ---- 恒星の配置（PC・スマホ）----
   const [starPosition, setStarPosition] = useState<Vec3 | null>(pcSession && pcSession.startAt !== 'place' ? [0, 0, 0] : null);
   const [orientationEnabled, setOrientationEnabled] = useState(false);
+  const [recenterRequest, setRecenterRequest] = useState(0);
   const [orientationError, setOrientationError] = useState('');
   const sceneCamera = useRef<Camera | null>(null);
 
@@ -842,6 +843,11 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             向きセンサーを使う
           </button>
         )}
+        {mode === 'pseudo-ar' && (
+          <button type="button" onClick={() => setRecenterRequest((current) => current + 1)}>
+            正面に戻す
+          </button>
+        )}
       </div>
       {/* PC・スマホ再生中の個別天体の速さ変更（No.21 / #24） */}
       {placed && showWorkspace && mode !== 'xr' && (playing || (inPcFlow && pcStage === 'play')) && activeSpeedBody && (
@@ -939,6 +945,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               origin={starPosition}
               onPlace={placeStar}
               orientationEnabled={orientationEnabled}
+              recenterRequest={recenterRequest}
             >
               {showWorkspace && (
                 <UniverseScene
