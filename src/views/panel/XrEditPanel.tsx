@@ -8,7 +8,7 @@ import type { SimulationState } from '../../physics/simulation';
 import { hasBodyModel, MODEL_PATTERN_NOTE } from '../../bodyModels';
 import type { BodyKind, CelestialBody, Universe } from '../../types';
 import { draftViewRadius } from '../DraftBody';
-import { PanelButton, PanelText } from './PanelParts';
+import { PanelButton, PanelText, useFingerDrag } from './PanelParts';
 import { PanelBackdrop } from './PanelAppearance';
 import { XrColorWheel } from './XrColorWheel';
 import { EDITOR_PANEL_WIDTH, usePanelPlacement } from './usePanelPlacement';
@@ -236,12 +236,23 @@ function MassSlider({ body, disabled, onChange }: { body: CelestialBody; disable
   const unit = massUnit(body.kind);
   const ratio = massFormat.format(mass / unit.mass);
 
-  function read(event: ThreeEvent<PointerEvent | MouseEvent>) {
-    const local = event.object.worldToLocal(event.point.clone());
-    const amount = THREE.MathUtils.clamp(local.x / sliderWidth + 0.5, 0, 1);
+  /** スライダーの上の位置 x（中心が 0、m）の重さ */
+  function massAt(x: number) {
+    const amount = THREE.MathUtils.clamp(x / sliderWidth + 0.5, 0, 1);
     const ratio = (min / unit.mass) * Math.exp(amount * range);
     return THREE.MathUtils.clamp(Number(ratio.toPrecision(3)) * unit.mass, min, max);
   }
+  function read(event: ThreeEvent<PointerEvent | MouseEvent>) {
+    return massAt(event.object.worldToLocal(event.point.clone()).x);
+  }
+  // 指でなぞっても動かせる（光線でつまむのと同じ）
+  const hit = useRef<THREE.Mesh>(null);
+  useFingerDrag(hit, sliderWidth, 0.044, {
+    onStart: (p) => setPreview(massAt(p.x)),
+    onMove: (p) => setPreview(massAt(p.x)),
+    onEnd: (p) => { setPreview(null); onChange(massAt(p.x)); },
+    onCancel: () => setPreview(null),
+  }, !disabled);
 
   return <>
     <PanelText position={[0, 0.051]} width={0.32} height={0.032} fontSize={0.016} align="center"
@@ -253,7 +264,7 @@ function MassSlider({ body, disabled, onChange }: { body: CelestialBody; disable
       {!disabled && <mesh position={[(fraction - 0.5) * sliderWidth, 0, 0]}>
         <circleGeometry args={[0.014, 18]} /><meshBasicMaterial color="#fff1a6" />
       </mesh>}
-      {!disabled && <mesh name="重さスライド" position={[0, 0, 0.002]}
+      {!disabled && <mesh ref={hit} name="重さスライド" position={[0, 0, 0.002]}
         onPointerDown={(e) => { e.stopPropagation(); drag.current = true; handledClick.current = false; setPreview(read(e)); }}
         onPointerMove={(e) => { if (drag.current) setPreview(read(e)); }}
         onPointerUp={(e) => {

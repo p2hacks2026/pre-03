@@ -1,6 +1,7 @@
 import type { ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CanvasTexture, Color, SRGBColorSpace } from 'three';
+import { CanvasTexture, Color, SRGBColorSpace, type Mesh } from 'three';
+import { useFingerDrag } from './PanelParts';
 
 const radius = 0.082;
 const fullTurn = 2 * Math.PI;
@@ -51,10 +52,26 @@ export function XrColorWheel({ color, disabled, onChange }: {
   const brightness = l + chroma / 2;
   const distance = brightness > 0 ? radius * chroma / brightness : 0;
 
+  /** 輪の上の位置（中心が 0、m）の色 */
+  function colorOf(x: number, y: number) {
+    return '#' + colorAt(x / radius, y / radius, new Color()).getHexString();
+  }
   function read(event: ThreeEvent<PointerEvent | MouseEvent>) {
     const point = event.object.worldToLocal(event.point.clone());
-    return '#' + colorAt(point.x / radius, point.y / radius, new Color()).getHexString();
+    return colorOf(point.x, point.y);
   }
+  // 指でなぞっても色を選べる（光線でつまむのと同じ。離したときの色に決める）
+  const wheel = useRef<Mesh>(null);
+  useFingerDrag(wheel, radius * 2, radius * 2, {
+    onStart: (p) => setPreview(colorOf(p.x, p.y)),
+    onMove: (p) => setPreview(colorOf(p.x, p.y)),
+    onEnd: (p) => {
+      setPreview(null);
+      const next = colorOf(p.x, p.y);
+      if (next !== color.toLowerCase()) onChange(next);
+    },
+    onCancel: () => setPreview(null),
+  }, !disabled);
 
   function clearPreview() {
     dragging.current = false;
@@ -67,7 +84,7 @@ export function XrColorWheel({ color, disabled, onChange }: {
   }
 
   return <>
-    <mesh name="カラーホイール"
+    <mesh ref={wheel} name="カラーホイール"
       onPointerDown={disabled ? undefined : (event) => {
         event.stopPropagation();
         dragging.current = true;

@@ -1,5 +1,5 @@
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import type { Handedness, Hands } from '../../input/hands';
 import { reportFingerPush } from '../PushStopHand';
@@ -294,6 +294,95 @@ export function PanelText({ position, width, height, lines, fontSize = 0.016, al
 }
 
 /** 自分と親がすべて表示されているか（隠れているパネルのボタンは、指で触れても押さない） */
+/** 指でなぞる操作に渡す、面の上の位置（面の中心が原点。x が右、y が上、m） */
+export type FingerDragHandlers = {
+  onStart?: (point: THREE.Vector3) => void;
+  onMove?: (point: THREE.Vector3) => void;
+  /** 指を離した（面から手前に戻した）とき。手を見失った・面が隠れた・範囲の外へ大きく出たときは onCancel */
+  onEnd?: (point: THREE.Vector3) => void;
+  onCancel?: () => void;
+};
+
+/**
+ * 人差し指の先で面に触れて、なぞる操作（スライダー・色の輪）。ボタン（PanelButton）と同じく、
+ * 正面で面から離れているのを見てから、面に触れたら始め（onStart）、触れたまま動かすと onMove、面から手前に離すと onEnd。
+ * mesh は平らな面（planeGeometry・circleGeometry）で、width・height はその範囲（m）
+ */
+export function useFingerDrag(mesh: RefObject<THREE.Object3D | null>, width: number, height: number,
+  handlers: FingerDragHandlers, enabled = true) {
+  const hands = useContext(FingerTouchContext);
+  const latest = useRef(handlers);
+  latest.current = handlers;
+  const armed = useRef<Record<Handedness, boolean>>({ left: false, right: false });
+  const active = useRef<Handedness | null>(null);
+  const last = useRef(new THREE.Vector3());
+  const local = useRef(new THREE.Vector3());
+  const surface = useRef(new THREE.Vector3());
+  const tipWorld = useRef(new THREE.Vector3());
+
+  useFrame(() => {
+    const target = mesh.current;
+    if (!hands || !target || !enabled || !shownInWorld(target)) {
+      armed.current.left = armed.current.right = false;
+      if (active.current) {
+        active.current = null;
+        latest.current.onCancel?.();
+      }
+      return;
+    }
+    target.updateWorldMatrix(true, false);
+    const read = (side: Handedness) => {
+      const tip = hands[side].visible ? hands[side].indexTip : null;
+      return tip ? { tip, p: target.worldToLocal(local.current.set(tip.x, tip.y, tip.z)) } : null;
+    };
+    // なぞっている途中：面から手前に離したら終わり。範囲から大きく外れた・手を見失ったら取り消す
+    if (active.current) {
+      const side = active.current;
+      const seen = read(side);
+      const out = !seen || Math.abs(seen.p.x) > width / 2 + TOUCH_ARM_MARGIN * 2 || Math.abs(seen.p.y) > height / 2 + TOUCH_ARM_MARGIN * 2
+        || seen.p.z < -TOUCH_RELEASE_DEPTH * 2;
+      if (out) {
+        active.current = null;
+        armed.current[side] = false;
+        latest.current.onCancel?.();
+      } else if (seen.p.z > TOUCH_RELEASE_DEPTH) {
+        active.current = null;
+        armed.current[side] = true;
+        latest.current.onEnd?.(last.current.clone());
+      } else {
+        last.current.set(THREE.MathUtils.clamp(seen.p.x, -width / 2, width / 2), THREE.MathUtils.clamp(seen.p.y, -height / 2, height / 2), 0);
+        latest.current.onMove?.(last.current.clone());
+        if (seen.p.z < 0) {
+          target.localToWorld(surface.current.set(seen.p.x, seen.p.y, 0));
+          reportFingerPush(side, surface.current.sub(tipWorld.current.set(seen.tip.x, seen.tip.y, seen.tip.z)));
+        }
+      }
+      return;
+    }
+    for (const side of SIDES) {
+      const seen = read(side);
+      if (!seen) {
+        armed.current[side] = false;
+        continue;
+      }
+      const { p } = seen;
+      const inside = Math.abs(p.x) <= width / 2 + TOUCH_MARGIN && Math.abs(p.y) <= height / 2 + TOUCH_MARGIN;
+      const inFront = Math.abs(p.x) <= width / 2 + TOUCH_ARM_MARGIN && Math.abs(p.y) <= height / 2 + TOUCH_ARM_MARGIN;
+      if (!inFront || p.z < -TOUCH_RELEASE_DEPTH) {
+        armed.current[side] = false;
+      } else if (p.z > TOUCH_RELEASE_DEPTH) {
+        armed.current[side] = true;
+      } else if (armed.current[side] && inside && p.z < TOUCH_PRESS_DEPTH) {
+        armed.current[side] = false;
+        active.current = side;
+        last.current.set(THREE.MathUtils.clamp(p.x, -width / 2, width / 2), THREE.MathUtils.clamp(p.y, -height / 2, height / 2), 0);
+        latest.current.onStart?.(last.current.clone());
+        return;
+      }
+    }
+  });
+}
+
 function shownInWorld(object: THREE.Object3D): boolean {
   for (let o: THREE.Object3D | null = object; o; o = o.parent) if (!o.visible) return false;
   return true;
