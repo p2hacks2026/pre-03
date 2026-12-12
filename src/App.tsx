@@ -516,6 +516,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const handleModelError = (model: BodyModelId) => setFailedModels((current) =>
     current.includes(model) ? current : [...current, model]);
   const [xrEnded, setXrEnded] = useState(false);
+  const [xrCanvasReady, setXrCanvasReady] = useState(false);
   const [xrBusy, setXrBusy] = useState<'starting' | 'ending' | null>(null);
   const xrPending = useRef(false);
   const xrSession = useSyncExternalStore(xrStore.subscribe, getXrSession);
@@ -817,14 +818,14 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const askToStartAr = xrWorkflow && mode === 'xr' && !xrSession && !xrEnded && !xrWorkspaceOpen;
   return (
     <main className={mode !== 'xr' ? 'pc-space-backdrop pc-workspace' : undefined}>
-      {askToStartAr && <section className="launch-screen ar-start-question" aria-labelledby="ar-start-question">
+      {askToStartAr && <section className="launch-screen ar-start-question pc-space-backdrop" aria-labelledby="ar-start-question">
         <h1 id="ar-start-question">モードを選択してください</h1>
         {xrError && <p role="alert">{xrError}</p>}
         {xrBusy === 'starting' && <p role="status">ARを開始しています…</p>}
         {device && !support.xr && <p role="status">このブラウザではARを開始できません。</p>}
         <div className="pc-flow-actions">
           <button type="button" disabled={xrBusy !== null} onClick={() => void changeMode('pc')}>PC</button>
-          <button type="button" disabled={xrBusy !== null || !support.xr} onClick={enterAr}>AR</button>
+          <button type="button" disabled={xrBusy !== null || !support.xr || !xrCanvasReady} onClick={enterAr}>AR</button>
         </div>
       </section>}
       <div inert={askToStartAr}>
@@ -1006,8 +1007,12 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
           className="scene-canvas"
           gl={{ alpha: true }}
           camera={{ fov: 55 }}
-          onCreated={({ camera }) => {
+          onCreated={({ camera, gl }) => {
             sceneCamera.current = camera;
+            if (xrWorkflow) {
+              xrStore.setWebXRManager(gl.xr);
+              setXrCanvasReady(true);
+            }
           }}
           fallback={<p>3D表示にはWebGL対応のブラウザが必要です。</p>}
         >

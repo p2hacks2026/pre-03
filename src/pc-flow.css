@@ -27,12 +27,37 @@
 
 .preset-detail {
   display: flex;
-  align-items: center;
-  gap: 1rem;
-  margin-block: 1rem;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-block: 1.5rem 1rem;
   padding: 0.75rem;
   border-radius: 0.5rem;
   background: transparent;
+  text-shadow: 0 1px 2px #000, 0 0 5px #000;
+}
+
+.preset-detail h3 {
+  margin: 0 0 0.35rem;
+  font-size: clamp(1.15rem, 4vw, 1.35rem);
+}
+
+.preset-feature {
+  margin: 0;
+  font-size: clamp(1.2rem, 4vw, 1.4rem);
+  line-height: 1.7;
+  color: #fff;
+  text-align: center;
+  text-wrap: balance;
+  line-break: strict;
+}
+
+.preset-preview-detail {
+  margin-block-start: 0.75rem;
+}
+
+.preset-mass {
+  font-size: 0.875rem;
+  color: #cadced;
 }
 
 .preset-detail p {
@@ -189,22 +214,37 @@
   overflow: auto;
 }
 
-.launch-screen.ar-start-question h1 {
-  font-size: clamp(1.35rem, 5vw, 2.5rem);
+.launch-screen.ar-start-question {
+  background-color: #0a1020;
 }
 
 .ar-start-question .pc-flow-actions {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  width: min(100%, 43rem);
-  gap: clamp(0.65rem, 3vw, 1.5rem);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 38rem);
+  gap: clamp(0.75rem, 4vw, 1.5rem);
+}
+
+.launch-screen.ar-start-question h1 {
+  font-size: clamp(1.35rem, 5vw, 2.5rem);
 }
 
 .launch-screen.ar-start-question button {
-  min-height: clamp(5.5rem, 16vw, 9rem);
-  padding: 0.5rem;
+  position: relative;
+  min-width: 0;
+  min-height: clamp(4.5rem, 15vw, 8rem);
+  border: 0;
+  clip-path: none;
   font-size: clamp(1.85rem, 7vw, 3.75rem);
   font-weight: 700;
+}
+
+.ar-start-question button::before {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  content: '';
+  background: center / 100% 100% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 100' preserveAspectRatio='none'%3E%3Cpath d='M13 1H227L239 13V87L227 99H13L1 87V13Z' fill='none' stroke='%2365eaff' stroke-width='2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
 }
 
 .pc-space-backdrop {

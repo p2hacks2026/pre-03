@@ -293,6 +293,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
         {/* 選択したプリセットの特徴プレビューカード */}
         {selectedPreset && (
           <div
+            className="preset-preview-detail"
             style={{
               padding: '12px',
               borderRadius: '8px',
@@ -317,7 +318,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                 （{selectedPreset.kind === 'star' ? '恒星' : '惑星'}）
               </span>
             </div>
-            <p style={{ margin: 0, color: '#cbd5e1', lineHeight: 1.5 }}>{selectedPreset.description}</p>
+            <p className="preset-feature">{selectedPreset.description}</p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', fontSize: '0.82rem', color: '#94a3b8' }}>
               <span>大きさ（半径）: {selectedPreset.radius}</span>
               <span>
