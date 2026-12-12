@@ -2,11 +2,12 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import { bodySize, EARTH_MASS, TIME_SCALES, toMeters } from '../../config';
-import { MASS_RANGE, PATTERN_LABEL, SPEED_RATIO_RANGE, updateBody } from '../../core/bodyEdits';
+import { BODY_PATTERNS, MASS_RANGE, PATTERN_LABEL, SPEED_RATIO_RANGE, updateBody } from '../../core/bodyEdits';
 import type { RoomPoint } from '../../input/hands';
 import { planetPresets, starPresets } from '../../presets';
 import type { SimulationState } from '../../physics/simulation';
-import type { BodyKind, BodyPattern, CelestialBody, Universe } from '../../types';
+import { hasBodyModel, MODEL_PATTERN_NOTE } from '../../bodyModels';
+import type { BodyKind, CelestialBody, Universe } from '../../types';
 import { draftViewRadius } from '../DraftBody';
 import { PanelButton, PanelText } from './PanelParts';
 import { PanelBackdrop } from './PanelAppearance';
@@ -57,9 +58,8 @@ type Props = {
 };
 
 const SPEED_STEP = 0.1;
-const PATTERNS = Object.keys(PATTERN_LABEL) as BodyPattern[];
-/** 柄のボタンは3つずつ並べる。2段目からの段の分だけ、「新規の天体」のパネルを縦に伸ばす（#108 と同構造） */
-const PATTERN_EXTRA = (Math.ceil(PATTERNS.length / 3) - 1) * 0.04;
+/** 柄のボタンは3つずつ並べる。2段目からの段の分だけ、「新規の天体」のパネルを縦に伸ばす */
+const PATTERN_EXTRA = (Math.ceil(BODY_PATTERNS.length / 3) - 1) * 0.04;
 
 export function XrEditPanel({
   universe,
@@ -122,6 +122,8 @@ export function XrEditPanel({
   const index = Math.max(0, bodies.findIndex((b) => b.id === selectedId));
   const selected = bodies[index];
   const editedBody = bodies.find((body) => body.id === selectedId);
+  // 3Dモデルの天体には柄が貼られないので、柄のボタンは押せなくする
+  const patternLocked = !editedBody || hasBodyModel(editedBody);
   const select = (direction: number) => {
     if (bodies.length) setSelectedId(bodies[(index + direction + bodies.length) % bodies.length].id);
   };
@@ -314,7 +316,7 @@ export function XrEditPanel({
             ))}
             {!showHelp && tab === 'new' && <>
               <PanelText position={[0, top - 0.129]} width={0.33} height={0.019} align="center" fontSize={0.012}
-                lines={[editedBody?.name ?? '天体を作るか、一列の天体を選びます']} />
+                lines={[editedBody ? (hasBodyModel(editedBody) ? `${editedBody.name}：${MODEL_PATTERN_NOTE}` : editedBody.name) : '天体を作るか、一列の天体を選びます']} />
               <PanelText position={[-0.15, top - 0.228]} width={0.034} height={0.032} align="center" lines={['色']} />
               <group position={[0, top - 0.228, 0.005]}>
                 <XrColorWheel key={editedBody?.id} color={editedBody?.color ?? '#ffffff'} disabled={!editedBody}
@@ -322,8 +324,8 @@ export function XrEditPanel({
               </group>
               <PanelText position={[-0.15, top - 0.337]} width={0.034} height={0.032} align="center" lines={['柄']} />
               {/* 柄は3つずつ並べる */}
-              {PATTERNS.map((pattern, i) => <PanelButton key={pattern} position={[-0.08 + (i % 3) * 0.096, top - 0.337 - Math.floor(i / 3) * 0.04]}
-                width={0.085} height={0.034} label={PATTERN_LABEL[pattern]} disabled={!editedBody}
+              {BODY_PATTERNS.map((pattern, i) => <PanelButton key={pattern} position={[-0.08 + (i % 3) * 0.096, top - 0.337 - Math.floor(i / 3) * 0.04]}
+                width={0.085} height={0.034} label={PATTERN_LABEL[pattern]} disabled={patternLocked}
                 fontSize={Array.from(PATTERN_LABEL[pattern]).length > 3 ? 0.013 : undefined}
                 active={editedBody?.pattern === pattern} onPress={() => change({ pattern })} />)}
               {selected && <group position={[0, top - 0.425 - PATTERN_EXTRA, 0]}>

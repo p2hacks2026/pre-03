@@ -108,17 +108,35 @@ function acquireTinted(pattern: Pattern, color: string, gray: Gray): THREE.Canva
   canvas.height = gray.height;
   const context = canvas.getContext('2d')!;
   const image = context.createImageData(gray.width, gray.height);
+  // THREE.Color は色をリニアRGBで持つ。濃淡はリニアのまま計算し、Canvas に書く前に sRGB へ戻す
+  // （テクスチャは sRGB として読むので、戻さないと選んだ色より暗くなる）
   const c = new THREE.Color(color);
-  const base = [c.r * 255, c.g * 255, c.b * 255];
+  const base = [c.r, c.g, c.b];
   const dark = base.map((v) => v * DARK);
-  const light = base.map((v) => v + (255 - v) * LIGHT);
-  for (let i = 0; i < gray.values.length; i++) {
-    const t = gray.values[i] / 255;
+  const light = base.map((v) => v + (1 - v) * LIGHT);
+  // 灰色の濃さ（0〜255）ごとの色を先に作っておく
+  const shade = new Uint8ClampedArray(256 * 3);
+  const out = new THREE.Color();
+  for (let g = 0; g < 256; g++) {
+    const t = g / 255;
     const [from, to, amount] = t < 0.5 ? [dark, base, t * 2] : [base, light, (t - 0.5) * 2];
+    out.setRGB(
+      from[0] + (to[0] - from[0]) * amount,
+      from[1] + (to[1] - from[1]) * amount,
+      from[2] + (to[2] - from[2]) * amount,
+      THREE.LinearSRGBColorSpace,
+    );
+    const srgb = out.getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace);
+    shade[g * 3] = Math.round(srgb.r * 255);
+    shade[g * 3 + 1] = Math.round(srgb.g * 255);
+    shade[g * 3 + 2] = Math.round(srgb.b * 255);
+  }
+  for (let i = 0; i < gray.values.length; i++) {
+    const g = gray.values[i] * 3;
     const p = i * 4;
-    image.data[p] = from[0] + (to[0] - from[0]) * amount;
-    image.data[p + 1] = from[1] + (to[1] - from[1]) * amount;
-    image.data[p + 2] = from[2] + (to[2] - from[2]) * amount;
+    image.data[p] = shade[g];
+    image.data[p + 1] = shade[g + 1];
+    image.data[p + 2] = shade[g + 2];
     image.data[p + 3] = 255;
   }
   context.putImageData(image, 0, 0);

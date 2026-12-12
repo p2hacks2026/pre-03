@@ -17,4 +17,17 @@
 
 柄を増やすときは、正距円筒図法（横:縦 = 2:1）の写真を1枚足し、`patternTexture.ts` の `SOURCES` に加えます。
 
-CC BY 4.0 の素材（`cloud.jpg`・`swirl.jpg`）は、アプリのクレジットにも「Solar System Scope（CC BY 4.0）」と出典を書いてください。
+3Dモデルの天体（`public/models` の .glb）には、この柄は貼りません。
+
+## CC BY 4.0 の素材の表記（`cloud.jpg`・`swirl.jpg`）
+
+| ファイル | 元の素材 | 提供元 | ライセンス |
+|---|---|---|---|
+| `cloud.jpg` | Earth Clouds 2k（`2k_earth_clouds.jpg`） | [Solar System Scope](https://www.solarsystemscope.com/textures/)（NASA の画像をもとに制作） | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `swirl.jpg` | Venus Atmosphere 2k（`2k_venus_atmosphere.jpg`） | [Solar System Scope](https://www.solarsystemscope.com/textures/)（NASA の画像をもとに制作） | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+元の素材から変えたところ：
+- 2048×1024 から 1024×512 に縮小し、JPEG で保存し直しています（このフォルダのファイル）。
+- アプリで表示するときに、白黒にして明るさの幅をならし、天体の色を掛けてから球に貼っています（`src/scene/patternTexture.ts`）。
+
+このフォルダの README はアプリと一緒に配布されます（`/textures/README.md`）。発表資料などでアプリを紹介するときも「Textures: Solar System Scope, CC BY 4.0」のように出典を添えてください。

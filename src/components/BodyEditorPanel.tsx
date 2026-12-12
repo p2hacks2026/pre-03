@@ -12,6 +12,7 @@ import {
   removeBody,
   updateBody,
 } from '../core/bodyEdits';
+import { hasBodyModel, MODEL_PATTERN_NOTE } from '../bodyModels';
 import { sampleUniverse } from '../sample';
 import { bodyPresets } from '../presets';
 import type { BodyKind, BodyPattern, CelestialBody } from '../types';
@@ -697,13 +698,15 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                     <span>模様:</span>
                     <select
                       value={body.pattern}
-                      disabled={disabled}
+                      disabled={disabled || hasBodyModel(body)}
+                      title={hasBodyModel(body) ? MODEL_PATTERN_NOTE : undefined}
                       onChange={(e) =>
                         handleUpdateBody(body.id, { pattern: e.target.value as BodyPattern })
                       }
                     >
                       {BODY_PATTERNS.map((pattern) => <option key={pattern} value={pattern}>{PATTERN_LABEL[pattern]}</option>)}
                     </select>
+                    {hasBodyModel(body) && <span style={{ fontSize: '0.75em', color: '#94a3b8' }}>（{MODEL_PATTERN_NOTE}）</span>}
                   </label>
 
                   <label style={{ display: 'grid', gap: '2px' }}>
