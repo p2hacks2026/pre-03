@@ -27,11 +27,15 @@ type Props = {
 
 const SIDES: Handedness[] = ['left', 'right'];
 
-/** 天体に触れて選べる指の形か：人差し指が伸びていて、見えているほかの指はみな曲がっていて、つまんでいない */
+/**
+ * 天体に触れて選べる指の形か：人差し指が伸びていて、見えているほかの指はみな曲がっていて（1本以上は見えていること）、つまんでいない。
+ * ほかの指が1本も見えないときは選ばない（手の一部しか見えていないとき、開いた手で選ばないように）
+ */
 function touchFinger(hand: HandState): boolean {
   const [index, ...others] = hand.straightness;
   if (index == null || index <= POINT_INDEX_STRAIGHTNESS || hand.pinching) return false;
-  return others.every((value) => value == null || value < POINT_OTHER_MAX_STRAIGHTNESS);
+  const known = others.filter((value): value is number => value !== null);
+  return known.length >= 1 && known.every((value) => value < POINT_OTHER_MAX_STRAIGHTNESS);
 }
 
 export function PokeToSelect({ universe, hands, simRef, handLock, editing, draft, onSelect }: Props) {
