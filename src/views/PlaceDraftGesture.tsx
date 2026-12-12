@@ -16,9 +16,10 @@ import {
 } from '../config';
 import { indexPointing, type HandLockOwner, type Hands, type RoomPoint } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
+import { minDistanceFrom } from '../core/bodyEdits';
 import type { CelestialBody, Vec3 } from '../types';
 import { DRAFT_SPIN_SPEED, DraftLook, draftViewRadius } from './DraftBody';
-import { MAX_ORBIT_DISTANCE, MIN_ORBIT_DISTANCE } from './placeOnOrbit';
+import { MAX_ORBIT_DISTANCE } from './placeOnOrbit';
 
 // #56 編集が終わった天体（下書き）を、手で宇宙に置く。Quest のモード（xr）で、下書きがあるときだけ動く。
 // 1. 下書きの天体を両手で握るように、両手の指を組んで握る（CLASP_HOLD_SECONDS 続ける）
@@ -137,7 +138,7 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
         if (pointing || phase.current === 'holding') {
           // 指先から、指の向きに「浮かせる距離 + 天体の半径」だけ先（向きが取れなければ上向き）
           const dir = right.indexDirection ?? { x: 0, y: 1, z: 0 };
-          const ahead = CARRY_FLOAT_METERS + draftViewRadius(draft.body.radius);
+          const ahead = CARRY_FLOAT_METERS + draftViewRadius(draft.body.radius, draft.body.kind);
           toLocal({ x: right.indexTip.x + dir.x * ahead, y: right.indexTip.y + dir.y * ahead, z: right.indexTip.z + dir.z * ahead }, carriedCenter.current);
         }
         if (phase.current === 'holding' && pointing) setPhase('pointing');
@@ -210,7 +211,7 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
     if (center.distanceTo(new THREE.Vector3(...draft.position)) > CLASP_NEAR_DRAFT_METERS) return 1;
     // 両手の間（手の厚みを除く）から、両側の手との隙間も引いた幅に収める
     const room = Math.max(0, Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) - CLASP_HAND_THICKNESS_METERS - 2 * HAND_BODY_GAP_METERS);
-    const radius = draftViewRadius(draft.body.radius);
+    const radius = draftViewRadius(draft.body.radius, draft.body.kind);
     return Math.min(1, Math.max(0.1, room / 2 / radius));
   };
 
@@ -219,7 +220,7 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
     const primary = simRef.current.bodies[0];
     if (!primary) return null;
     const r = Math.hypot(fromMeters(p.x) - primary.position[0], fromMeters(p.z) - primary.position[2]);
-    return Math.min(MAX_ORBIT_DISTANCE, Math.max(MIN_ORBIT_DISTANCE, r));
+    return Math.min(MAX_ORBIT_DISTANCE, Math.max(minDistanceFrom(primary.radius, draft?.body.radius ?? 0), r));
   };
 
   return (

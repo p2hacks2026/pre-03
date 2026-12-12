@@ -8,7 +8,7 @@ import type { Universe } from '../types';
 import { bodyCenterInRoom, bodyViewRadius, type ForegroundBodyTarget } from './bodyInRoom';
 import { bodyEditPosition, type BodyEditPlacement } from './DraftBody';
 
-// 編集中、人差し指を立てて、指先で天体に触れると、その天体を選ぶ（パネルの「◀ ▶」と同じ）。Quest のモード（xr）で置く。
+// Quest ARで人差し指を立てて天体に触れると、その天体を選ぶ。
 // L字（大きさを変える）の形のときと、ほかの操作が手を使っている間は反応しない。
 
 type Props = {

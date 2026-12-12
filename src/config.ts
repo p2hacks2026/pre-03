@@ -111,6 +111,9 @@ export const HAND_BODY_GAP_METERS = 0.03;
 /** Quest で主星をつまんで宇宙の高さを変えるときの範囲（床からの m） */
 export const XR_HEIGHT_RANGE_METERS = { min: 0.4, max: 2.0 } as const;
 
+/** Quest で主星をつまんで宇宙を左右に動かせる範囲。はじめの場所から水平にこの距離（m）まで */
+export const XR_SIDE_RANGE_METERS = 1.5;
+
 // 片手のL字で、親指と人差し指の間を狭めたり広げたりして、天体の大きさを変える（#56）
 
 /** L字の人差し指のまっすぐ度がこれより大きければ、伸ばしている（パーの判定より少しゆるい） */
@@ -146,7 +149,7 @@ export const L_RESIZE_FOLLOW_SPEED = 10;
 /** 指先がボタンの面からこの深さ（m）までなら、手をボタンの面まで戻して見せる。これより奥まで入れたら、本当の位置に見せる */
 export const PUSH_STOP_MAX_DEPTH_METERS = 0.08;
 
-// 編集中、人差し指で天体をつつくと選ぶ
+// 人差し指で天体をつつくと選択し、編集パネルを開く
 
 /** 人差し指の先が、天体の表面からこの距離（m）より近ければ、触れたとする（指先の位置の揺れのぶん） */
 export const POKE_MARGIN_METERS = 0.015;
@@ -181,7 +184,7 @@ export const DIAL_STEP_DEGREES = 40;
 /** ひねる向き：1 なら自分から見て時計回り（右ねじを締める向き）で速く、-1 なら逆 */
 export const DIAL_DIRECTION = 1;
 
-// 手のひらを上に向けると、編集画面が開き、パネルが手の上に出る（#56）
+// 手のひらを上に向けると、ホーム・保存のパネルが手の上に出る（#56）
 
 /** 手のひらが上を向いている：手のひらの向きと真上とのそろい具合（cos）がこれより大きい（0.7 ≒ 45度以内） */
 export const PALM_TO_EDIT_UP = 0.7;

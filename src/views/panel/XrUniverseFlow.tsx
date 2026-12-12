@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { TIME_SCALES } from '../../config';
+import type { RoomPoint } from '../../input/hands';
 import { sampleUniverse } from '../../sample';
 import type { Universe } from '../../types';
 import { usageNoticeLines } from '../../UsageNotice';
@@ -7,37 +7,32 @@ import { createDraftUniverse, type SavedUniverse, universeRepository } from '../
 import { useUniverseSave } from '../../useUniverseSave';
 import { XrFlowPanel, XrSavedToast, type XrFooterActions, type XrPanelAction } from './XrFlowPanel';
 import { XrBigBang } from './XrBigBang';
-import { XrPlaybackSpeed } from './XrPlaybackSpeed';
 import { type BrowserNameRequest, XrNamePanel } from './XrNamePanel';
 
-type Stage = 'mode' | 'bang' | 'library' | 'detail' | 'workspace';
-type Dialog = 'help' | 'rewind' | 'save' | 'new-save' | 'rename' | 'delete' | 'exit-home' | 'hints' | 'finish-draft';
-type TimeScale = (typeof TIME_SCALES)[number];
+type Stage = 'mode' | 'bang' | 'library' | 'detail' | 'workspace' | 'saved';
+type Dialog = 'help' | 'rewind' | 'save' | 'new-save' | 'rename' | 'delete' | 'exit-home' | 'finish-draft';
 
 type Props = {
   session: XRSession | undefined;
   universe: Universe;
   editableBodies: Universe['bodies'];
-  editing: boolean;
-  playing: boolean;
-  timeScale: TimeScale;
+  canSave: boolean;
+  palm: RoomPoint | null;
+  onClosePalm: () => void;
   onLoad: (universe: Universe, editing: boolean, isSaved?: boolean) => void;
   savedUniverse?: Universe;
   onEdit: () => void;
-  /** 「編集に戻りますか？」を取り消したとき（手のひらで開こうとした場所を忘れる。③） */
-  onRewindCancel?: () => void;
-  onTimeScaleChange: (timeScale: TimeScale) => void;
   onSaved: (universe: Universe) => void;
+  onPlay: () => void;
   onLeave: () => void;
   onBrowserInput: (request: BrowserNameRequest) => Promise<boolean>;
   /** ヒント側など外部から「編集に戻る」確認ダイアログを開くためのトリガー値 */
   rewindTrigger?: number;
-  editorRequest?: { action: 'home' | 'save' | 'hints' | 'finish' };
+  finishRequested: boolean;
   /** 作成中の天体を消して編集を終える（「編集を終える」の確認で選んだとき） */
   onFinishEditing: () => void;
-  onEditorRequestDone: () => void;
+  onFinishRequestDone: () => void;
   onDialogOpenChange: (open: boolean) => void;
-  hints: string[];
 };
 
 const pageSize = 3;
@@ -52,14 +47,13 @@ function message(error: unknown, fallback: string) {
 }
 
 export function XrUniverseFlow(props: Props) {
-  const { session, universe, editing, playing, timeScale, rewindTrigger = 0, onDialogOpenChange } = props;
+  const { session, universe, finishRequested, rewindTrigger = 0, onDialogOpenChange } = props;
   const [stage, setStage] = useState<Stage>('mode');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [error, setError] = useState('');
   const [draftUniverse, setDraftUniverse] = useState<Universe>();
   const [records, setRecords] = useState<SavedUniverse[]>([]);
   const [page, setPage] = useState(0);
-  const [hintPage, setHintPage] = useState(0);
   const [detail, setDetail] = useState<SavedUniverse | Universe>(sampleUniverse);
   const savedId = props.savedUniverse?.id;
   const [savedToastSeq, setSavedToastSeq] = useState(0);
@@ -68,26 +62,18 @@ export function XrUniverseFlow(props: Props) {
   const [removing, setRemoving] = useState(false);
   const { saving, save } = useUniverseSave();
   const handledRewindTrigger = useRef(rewindTrigger);
-  const handledEditorRequest = useRef<Props['editorRequest']>(undefined);
-  const dialogOpen = Boolean(session && (dialog || saving));
+  const dialogOpen = Boolean(session && (dialog || saving || stage === 'saved'));
 
   useLayoutEffect(() => {
     onDialogOpenChange(dialogOpen);
   }, [dialogOpen, onDialogOpenChange]);
 
   useEffect(() => {
-    const request = props.editorRequest;
-    if (!request || handledEditorRequest.current === request) return;
-    handledEditorRequest.current = request;
-    if (stage !== 'workspace') return;
-    if (request.action === 'save') saveUniverse();
-    else if (request.action === 'finish') show('finish-draft');
-    else if (request.action === 'hints') {
-      setHintPage(0);
-      show('hints');
+    if (finishRequested && stage === 'workspace') {
+      setError('');
+      setDialog('finish-draft');
     }
-    else requestLeave();
-  }, [props.editorRequest, stage, universe]);
+  }, [finishRequested, stage]);
 
   useEffect(() => {
     if (rewindTrigger === handledRewindTrigger.current) return;
@@ -113,7 +99,7 @@ export function XrUniverseFlow(props: Props) {
   function show(next: Dialog | null) {
     setError('');
     setDialog(next);
-    if (!next && props.editorRequest) props.onEditorRequestDone();
+    if (!next && finishRequested) props.onFinishRequestDone();
   }
 
   function go(next: Stage) {
@@ -173,7 +159,7 @@ export function XrUniverseFlow(props: Props) {
     void save(snapshot, overwrite ? savedId : undefined, (next) => {
       setBaseline(next);
       props.onSaved(next);
-      show(null);
+      go('saved');
       setSavedToastSeq((n) => n + 1);
     }).then((failure) => { if (failure) setError(failure); });
   }
@@ -227,24 +213,6 @@ export function XrUniverseFlow(props: Props) {
     content = panel('宇宙を保存しています…', []);
   } else {
     switch (dialog) {
-      case 'hints': {
-        const last = props.hints.length - 1;
-        if (last < 0) {
-          content = panel('調整のヒント', [cancel]);
-          break;
-        }
-        const current = Math.min(last, hintPage);
-        const title = last > 0 ? `調整のヒント（${current + 1}/${props.hints.length}）` : '調整のヒント';
-        content = panel(title, [
-          ...(last > 0 ? [
-            { label: '◀ 前', disabled: current === 0, run: () => setHintPage(current - 1) },
-            { label: '次 ▶', disabled: current === last, run: () => setHintPage(current + 1) },
-          ] : []),
-          { label: '編集に戻る', run: () => show('rewind') },
-          { label: '閉じる', run: cancel.run },
-        ], [props.hints[current]]);
-        break;
-      }
       case 'help':
         content = panel('操作説明と利用上の注意', [{ label: '閉じる', run: cancel.run }], [
           side ? '指でボタンを押すと天体を編集できます。' : '「つくる」で新規作成、「みる」で保存一覧へ。',
@@ -252,7 +220,7 @@ export function XrUniverseFlow(props: Props) {
         ]);
         break;
       case 'rewind':
-        content = panel('編集に戻りますか？', [{ ...cancel, run: () => { props.onRewindCancel?.(); show(null); } }, { label: '編集に戻る', run: () => { props.onEdit(); show(null); } }], ['再生を止め、天体を初期配置に戻します。']);
+        content = panel('編集に戻りますか？', [cancel, { label: '編集に戻る', run: () => { props.onEdit(); show(null); } }], ['再生を止め、天体を初期配置に戻します。']);
         break;
       case 'save':
         content = panel('保存方法を選ぶ', [
@@ -308,17 +276,18 @@ export function XrUniverseFlow(props: Props) {
               { label: '保存一覧へ', run: library }, home,
             ], [`天体 ${detail.bodies.length}個・主星 ${detail.bodies[0]?.name ?? ''}`], detail.bodies);
             break;
-          // 編集中や再生中はパネルを出さない（一時停止中に保存・ヒント・再生速度を操作できる）
           case 'workspace':
-            content = editing || playing ? null : <XrFlowPanel key="workspace" title={shortName(universe.name || '宇宙をつくる', 20)} actions={[
-              ...(props.hints.length ? [{ label: '調整のヒント', run: () => { setHintPage(0); show('hints'); } }] : []),
-              { label: '編集に戻る', run: () => show('rewind') },
-              { label: '保存', run: saveUniverse },
-              { ...home, run: () => requestLeave() },
-              help,
-            ]} lines={props.hints.slice(0, 1)}>
-              <XrPlaybackSpeed scale={timeScale} onChange={props.onTimeScaleChange} />
-            </XrFlowPanel>;
+            content = props.palm && <XrFlowPanel key="palm" palm={props.palm}
+              title="メニューパネル" onClose={props.onClosePalm} actions={[
+                { ...home, run: requestLeave },
+                { label: '保存', disabled: !props.canSave, run: saveUniverse },
+              ]} />;
+            break;
+          case 'saved':
+            content = panel('メニューパネル', [
+              { label: '再生する', run: () => { props.onPlay(); go('workspace'); } },
+              { label: '一覧へ', run: () => { props.onLeave(); setShowSavedToast(false); library(); } },
+            ], undefined, undefined, [{ ...home, label: 'ホーム', compact: true, run: leaveWorkspace }]);
             break;
         }
     }

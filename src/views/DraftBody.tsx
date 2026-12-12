@@ -5,9 +5,8 @@ import type { BodyModelId } from '../bodyModels';
 import { RADIUS_RANGE } from '../core/bodyEdits';
 import type { Hands } from '../input/hands';
 import { Body } from '../scene/Body';
-import type { CelestialBody, Vec3 } from '../types';
+import type { BodyKind, CelestialBody, Vec3 } from '../types';
 import { useSwipeSpin } from './swipeSpin';
-import { EDITOR_PANEL_WIDTH } from './panel/usePanelPlacement';
 
 // 両手で作ったばかりの天体（下書き）。編集の間は宇宙の一列には入れず、目の前に浮かべておく（#56）。
 // できた場所（両手の間）から、編集しやすい場所（目の前の少し先）へすっと動かし、ゆっくり回す。指でなでると、その勢いで回る（useSwipeSpin）。
@@ -22,8 +21,9 @@ const MOVE_SECONDS = 0.6;
 export const DRAFT_SPIN_SPEED = 0.6;
 
 /** 天体の大きさ（距離の単位）を、見せる半径（m）に直す。大きさの範囲の中での割合を、見せる範囲に当てはめる */
-export function draftViewRadius(radius: number): number {
-  const t = (radius - RADIUS_RANGE.min) / (RADIUS_RANGE.max - RADIUS_RANGE.min);
+export function draftViewRadius(radius: number, kind: BodyKind): number {
+  const range = RADIUS_RANGE[kind];
+  const t = (radius - range.min) / (range.max - range.min);
   const clamped = Math.min(1, Math.max(0, t));
   return DRAFT_VIEW_RADIUS.min + clamped * (DRAFT_VIEW_RADIUS.max - DRAFT_VIEW_RADIUS.min);
 }
@@ -52,7 +52,6 @@ type Props = BodyEditPlacement & {
   body: CelestialBody;
   onModelError: (model: BodyModelId) => void;
   groupRef?: RefObject<THREE.Group | null>;
-  besideEditor?: RefObject<THREE.Group | null>;
   displayedPositionRef?: RefObject<Vec3>;
   visible?: boolean;
   /** 見せる大きさの倍率（両手で握るとき、手の幅に合わせて小さくする。PlaceDraftGesture が書く）。ないときは 1 */
@@ -61,14 +60,14 @@ type Props = BodyEditPlacement & {
   hands?: Hands;
 };
 
-export function DraftBody({ body, from, position, onModelError, groupRef, besideEditor, displayedPositionRef, visible = true, scaleRef, hands }: Props) {
+export function DraftBody({ body, from, position, onModelError, groupRef, displayedPositionRef, visible = true, scaleRef, hands }: Props) {
   const localGroup = useRef<THREE.Group>(null);
   const mover = groupRef ?? localGroup;
   const spin = useRef<THREE.Group>(null);
   const elapsed = useRef(0);
   const start = useRef(new THREE.Vector3());
   const end = useRef(new THREE.Vector3());
-  useSwipeSpin(spin, () => draftViewRadius(body.radius) * (scaleRef?.current ?? 1), visible ? hands ?? null : null, DRAFT_SPIN_SPEED);
+  useSwipeSpin(spin, () => draftViewRadius(body.radius, body.kind) * (scaleRef?.current ?? 1), visible ? hands ?? null : null, DRAFT_SPIN_SPEED);
 
   useFrame((_, delta) => {
     const group = mover.current;
@@ -78,11 +77,6 @@ export function DraftBody({ body, from, position, onModelError, groupRef, beside
     const eased = 1 - (1 - t) ** 3; // はじめ速く、最後はゆっくり止まる
     start.current.set(...from);
     end.current.set(...position);
-    if (besideEditor?.current) {
-      const offset = EDITOR_PANEL_WIDTH / 2 + 0.025 + draftViewRadius(body.radius) * 1.2;
-      besideEditor.current.localToWorld(end.current.set(offset, 0, 0));
-      group.parent.worldToLocal(end.current);
-    }
     group.position.lerpVectors(start.current, end.current, eased);
     if (displayedPositionRef) group.position.toArray(displayedPositionRef.current);
     spin.current?.scale.setScalar(scaleRef?.current ?? 1);
@@ -102,7 +96,7 @@ export function DraftLook({ body, onModelError = () => {} }: {
   body: CelestialBody;
   onModelError?: (model: BodyModelId) => void;
 }) {
-  const radius = draftViewRadius(body.radius);
+  const radius = draftViewRadius(body.radius, body.kind);
   return (
     <>
       <Body body={body} previewRadius={radius} onModelError={onModelError} />
