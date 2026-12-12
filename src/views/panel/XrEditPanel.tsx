@@ -6,13 +6,15 @@ import { BODY_PATTERNS, MASS_RANGE, PATTERN_LABEL, updateBody } from '../../core
 import { planetPresets, starPresets } from '../../presets';
 import type { SimulationState } from '../../physics/simulation';
 import { hasBodyModel, MODEL_PATTERN_NOTE } from '../../bodyModels';
-import type { BodyKind, CelestialBody, Universe } from '../../types';
+import type { BodyKind, BodyPattern, CelestialBody, Universe } from '../../types';
 import { PanelButton, PanelText, useFingerDrag } from './PanelParts';
 import { PanelBackdrop } from './PanelAppearance';
 import { XrColorWheel } from './XrColorWheel';
 import { EDITOR_PANEL_WIDTH, usePanelPlacement } from './usePanelPlacement';
+import { XrModelList } from './XrModelList';
 
 // Questで天体を作る・編集する3Dパネル。編集中の天体の左隣に置く。
+// 既存の天体・主星の候補・柄は、3Dモデル＋名前のカードの一覧で出し、指でなぞってスクロールする（XrModelList）。
 
 type Props = {
   universe: Universe;
@@ -38,8 +40,16 @@ type Props = {
   canChoosePlanet?: boolean;
 };
 
-/** 柄のボタンは3つずつ並べる。2段目からの段の分だけ、「新規の天体」のパネルを縦に伸ばす */
-const PATTERN_EXTRA = (Math.ceil(BODY_PATTERNS.length / 3) - 1) * 0.04;
+/** 柄の一覧（3Dモデル＋名前のカードを横に並べる）の高さの分だけ、「新規の天体」のパネルを縦に伸ばす */
+const PATTERN_EXTRA = 0.035;
+/** 天体の一覧（既存の天体・主星の候補）：3列のカードを2段見せ、指で上下になぞってスクロールする */
+const BODY_LIST = { width: 0.34, height: 0.2, columns: 3, cellWidth: 0.34 / 3, cellHeight: 0.1 } as const;
+/** 柄の一覧：横一列にカードを並べ、指で左右になぞってスクロールする */
+const PATTERN_LIST = { width: 0.3, height: 0.085, cellWidth: 0.075, cellHeight: 0.085 } as const;
+/** 天体を選んでいないときに、柄のカードに見せる天体 */
+const PATTERN_SAMPLE: CelestialBody = {
+  id: 'pattern-sample', kind: 'planet', name: '', color: '#9fb6cc', radius: 0.05, mass: 1, pattern: 'none', distance: 1, speedRatio: 1,
+};
 
 export function XrEditPanel({
   universe,
@@ -153,12 +163,12 @@ export function XrEditPanel({
         </group>
 
         {!showHelp && tab === 'preset' && <>
-          {presets.map(({ body }, i) => (
-            <PanelButton key={body.id} position={[i % 2 ? 0.082 : -0.082, top - 0.142 - Math.floor(i / 2) * 0.044]}
-              width={0.158} height={0.038} label={body.name} disabled={!editedBody} active={selectedPreset?.body.id === body.id}
-              onPress={() => change({ name: body.name, color: body.color, radius: body.radius,
-                mass: body.mass, pattern: body.pattern, model: body.model })} />
-          ))}
+          <XrModelList position={[0, top - 0.215]} direction="vertical" {...BODY_LIST} disabled={!editedBody}
+            items={presets.map(({ body }) => ({ key: body.id, label: body.name, body, active: selectedPreset?.body.id === body.id }))}
+            onSelect={(key) => {
+              const body = presets.find((preset) => preset.body.id === key)?.body;
+              if (body) change({ name: body.name, color: body.color, radius: body.radius, mass: body.mass, pattern: body.pattern, model: body.model });
+            }} />
           {selectedPreset && <PanelText position={[0, top - 0.386]} width={0.34} height={0.122} fontSize={0.023}
             align="center" wrap="balance" lines={selectedPreset.feature.split('\n')} />}
         </>}
@@ -171,11 +181,15 @@ export function XrEditPanel({
               onChange={(color) => change({ color })} />
           </group>
           <PanelText position={[-0.15, top - 0.307]} width={0.034} height={0.032} align="center" lines={['柄']} />
-          {/* 柄は3つずつ並べる */}
-          {BODY_PATTERNS.map((pattern, i) => <PanelButton key={pattern} position={[-0.08 + (i % 3) * 0.096, top - 0.307 - Math.floor(i / 3) * 0.04]}
-            width={0.085} height={0.034} label={PATTERN_LABEL[pattern]} disabled={patternLocked}
-            fontSize={Array.from(PATTERN_LABEL[pattern]).length > 3 ? 0.013 : undefined}
-            active={editedBody?.pattern === pattern} onPress={() => change({ pattern })} />)}
+          {/* 柄は、今の色でその柄を貼った天体のカードを横に並べる */}
+          <XrModelList position={[0.02, top - 0.31]} direction="horizontal" {...PATTERN_LIST} disabled={patternLocked}
+            items={BODY_PATTERNS.map((pattern) => ({
+              key: pattern,
+              label: PATTERN_LABEL[pattern],
+              body: { ...(editedBody ?? PATTERN_SAMPLE), id: `pattern-${pattern}`, model: undefined, pattern },
+              active: editedBody?.pattern === pattern,
+            }))}
+            onSelect={(key) => change({ pattern: key as BodyPattern })} />
           {editedBody && <group position={[0, top - 0.398 - PATTERN_EXTRA, 0]}>
             <MassSlider key={editedBody.id} body={editedBody} disabled={false} onChange={(mass) => change({ mass })} />
           </group>}
@@ -204,11 +218,12 @@ function PrimaryChoices({ top, body, showHelp, onChoose, onConfirm }: {
     {showHelp ? <PanelText position={[0, top - 0.171]} width={0.34} height={0.098} fontSize={0.012} wrap
       lines={['ボタンで主星の種類を選ぶ', '「主星にする」で宇宙の中心に置く', 'そのあと両手を合わせると惑星を作れる']} />
     : <>
-      {starPresets.map((preset, i) => (
-        <PanelButton key={preset.body.id} position={[i % 2 ? 0.082 : -0.082, top - 0.09 - Math.floor(i / 2) * 0.044]}
-          width={0.158} height={0.038} label={preset.body.name} disabled={!body}
-          active={preset === chosen} onPress={() => onChoose(preset.body)} />
-      ))}
+      <XrModelList position={[0, top - 0.16]} direction="vertical" {...BODY_LIST} disabled={!body}
+        items={starPresets.map((preset) => ({ key: preset.body.id, label: preset.body.name, body: preset.body, active: preset === chosen }))}
+        onSelect={(key) => {
+          const preset = starPresets.find((item) => item.body.id === key);
+          if (preset) onChoose(preset.body);
+        }} />
       {chosen && <PanelText position={[0, top - 0.383]} width={0.34} height={0.12} fontSize={0.023} align="center" wrap="balance"
         lines={chosen.feature.split('\n')} />}
     </>}
