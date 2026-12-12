@@ -195,7 +195,7 @@ export function XrUniverseFlow(props: Props) {
   const home: XrPanelAction = { label: 'ホームに戻る', icon: 'home', run: () => go('mode') };
   const help = { label: '操作説明', run: () => show('help') };
   const notices = error ? [shortName(error, 29)] : [];
-  const panel = (title: string, actions: XrPanelAction[], lines?: string[], bodies?: Universe['bodies'],
+  const panel = (title: string | undefined, actions: XrPanelAction[], lines?: string[], bodies?: Universe['bodies'],
     footerActions?: XrFooterActions) =>
     <XrFlowPanel key={dialog ?? stage} title={title} actions={actions} lines={lines} bodies={bodies}
       footerActions={footerActions} />;
@@ -250,7 +250,7 @@ export function XrUniverseFlow(props: Props) {
       default:
         switch (stage) {
           case 'mode':
-            content = panel('My宇宙', [
+            content = panel(undefined, [
               { label: 'つくる', run: beginCreate }, { label: 'みる', run: library },
             ]);
             break;
@@ -260,7 +260,7 @@ export function XrUniverseFlow(props: Props) {
           case 'library': {
             const count = Math.max(1, Math.ceil(records.length / pageSize));
             const items = records.slice(page * pageSize, (page + 1) * pageSize);
-            content = panel('保存一覧', [
+            content = panel('宇宙一覧', [
               ...items.map((record) => ({ id: record.id, label: shortName(record.name), run: () => selectRecord(record) })),
               ...(records.length > pageSize ? [{ label: '前のページ', run: () => setPage(page - 1), disabled: page === 0 },
                 { label: '次のページ', run: () => setPage(page + 1), disabled: page + 1 >= count }] : []),
@@ -278,13 +278,13 @@ export function XrUniverseFlow(props: Props) {
             break;
           case 'workspace':
             content = props.palm && <XrFlowPanel key="palm" palm={props.palm}
-              title="メニューパネル" onClose={props.onClosePalm} actions={[
+              title="メニュー" onClose={props.onClosePalm} actions={[
                 { ...home, run: requestLeave },
                 { label: '保存', disabled: !props.canSave, run: saveUniverse },
               ]} />;
             break;
           case 'saved':
-            content = panel('メニューパネル', [
+            content = panel('メニュー', [
               { label: '再生する', run: () => { props.onPlay(); go('workspace'); } },
               { label: '一覧へ', run: () => { props.onLeave(); setShowSavedToast(false); library(); } },
             ], undefined, undefined, [{ ...home, label: 'ホーム', compact: true, run: leaveWorkspace }]);

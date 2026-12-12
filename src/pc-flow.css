@@ -25,11 +25,6 @@
   gap: 0.5rem;
 }
 
-.preset-options button[aria-pressed='true'] {
-  border-color: #a4c2ff;
-  background: #283c63;
-}
-
 .preset-detail {
   display: flex;
   align-items: center;
@@ -88,18 +83,6 @@
 
 .pc-flow-dialog::backdrop {
   background: #080c18aa;
-}
-
-.pc-flow-dialog .pc-delete-confirm {
-  background: rgba(232, 108, 119, 0.28);
-}
-
-.pc-flow-dialog .pc-delete-confirm:not(:disabled):hover {
-  background: rgba(232, 108, 119, 0.38);
-}
-
-.pc-flow-dialog .pc-delete-confirm:disabled {
-  background: rgba(232, 108, 119, 0.16);
 }
 
 .pc-save-options {
@@ -195,7 +178,7 @@
   justify-items: center;
   gap: clamp(1rem, 4vw, 2rem);
   padding: clamp(1rem, 5vw, 4rem);
-  background: #102542;
+  background: radial-gradient(ellipse at 50% 32%, #1c4368, transparent 66%), #0a1629;
   color: #fff;
 }
 
@@ -240,7 +223,7 @@
 }
 
 .preset-primary-confirm {
-  margin-bottom: 0.45rem;
+  flex: 1;
 }
 
 .launch-screen h1 {
@@ -264,37 +247,116 @@
   gap: 0.5rem;
 }
 
-.pc-body-panel {
-  background: #102542;
-  border: 1px solid #334b61;
-}
-
 .pc-editor-tabs button {
   flex: 1;
 }
 
-.pc-editor-tabs button,
-.pc-session-actions button,
-.launch-screen button {
-  background: #86caff;
-  color: #071324;
-  border: 1px solid #a9d9ff;
-  border-radius: 3px;
-  clip-path: polygon(0.45rem 0, 100% 0, 100% calc(100% - 0.45rem), calc(100% - 0.45rem) 100%, 0 100%, 0 0.45rem);
+.pc-navigation {
+  min-height: 100svh;
+  box-sizing: border-box;
 }
 
-.pc-editor-tabs button[aria-pressed='true'],
-.pc-session-actions button.primary,
-.launch-screen button.primary {
-  background: #164a94;
-  color: #fff;
+.pc-navigation > .pc-flow-panel,
+.pc-navigation > .app-bar {
+  width: min(100%, 42rem);
+  margin-inline: auto;
 }
 
-.pc-editor-tabs button:focus-visible,
-.pc-session-actions button:focus-visible,
-.launch-screen button:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: -4px;
+.pc-navigation > .pc-mode-panel {
+  width: min(100%, 33rem);
+  margin-block-start: clamp(2rem, 18vh, 10rem);
+}
+
+.pc-navigation .pc-flow-panel > h1 {
+  margin: 0 0 1rem;
+  text-align: center;
+}
+
+.pc-action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 0.65rem;
+}
+
+.pc-mode-panel button {
+  --button-min-height: clamp(3.5rem, 12vw, 5rem);
+  font-size: clamp(1.2rem, 4vw, 1.6rem);
+}
+
+:is(.pc-flow-panel, .pc-flow-dialog, .preset-picker, .pc-body-panel, .pc-session-actions, .pc-workspace .ar-preparation) {
+  --cut: 0.85rem;
+  border-radius: 0;
+  border: 1px solid #6bc5f770;
+  background: linear-gradient(155deg, #1d416867, transparent 68%), #102542c4;
+  box-shadow: inset 0 0 1.5rem #65eaff13;
+  clip-path: polygon(
+    var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut),
+    100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%,
+    var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut)
+  );
+}
+
+.pc-session-actions {
+  padding: 0.65rem;
+}
+
+.pc-workspace .pc-body-panel {
+  min-width: 0;
+}
+
+:is(.pc-space-backdrop, .launch-screen) button:not(.pc-start-button, .crosshair) {
+  --cut: 0.47rem;
+  --edge: #75d8ee;
+  min-height: var(--button-min-height, 44px);
+  max-width: 100%;
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background-color: transparent;
+  color: #f4fbff;
+  clip-path: polygon(
+    var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut),
+    100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%,
+    var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut)
+  );
+  overflow-wrap: anywhere;
+}
+
+:is(.pc-space-backdrop, .launch-screen) button:is(.primary, .active, [aria-pressed='true']) {
+  --edge: #fff1a6;
+}
+
+.pc-space-backdrop button.pc-delete-confirm {
+  --edge: #f995a2;
+}
+
+:is(.pc-space-backdrop, .launch-screen) button:not(:disabled, .pc-start-button, .crosshair):hover {
+  filter: brightness(1.2);
+}
+
+:is(.pc-space-backdrop, .launch-screen) button:not(:disabled, .pc-start-button, .crosshair):active {
+  filter: brightness(1.35);
+}
+
+:is(.pc-space-backdrop, .launch-screen) button:not(.pc-start-button, .crosshair):focus-visible {
+  outline: 2px solid #fff1a6;
+  outline-offset: -5px;
+}
+
+:is(.pc-space-backdrop, .launch-screen) button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 30rem) {
+  .pc-navigation,
+  .pc-workspace {
+    padding: 1rem 0.75rem;
+  }
+
+  .pc-action-grid button {
+    padding-inline: 0.5rem;
+  }
 }
 
 .pc-speed-control {

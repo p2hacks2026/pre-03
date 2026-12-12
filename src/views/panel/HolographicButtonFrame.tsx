@@ -33,8 +33,7 @@ const fragmentShader = /* glsl */ `
 
     float closeGlow = exp(-pow(distanceToEdge / 3.8, 2.0));
     float mist = exp(-pow(distanceToEdge / 11.0, 2.0));
-    float variation = 0.88 + 0.12 * sin(position.x * 0.12 + position.y * 0.17);
-    float halo = (closeGlow * 0.5 + mist * 0.28 * variation)
+    float halo = (closeGlow * 0.5 + mist * 0.28)
       * (1.0 - smoothstep(17.0, 23.0, distanceToEdge));
 
     gl_FragColor = vec4(mix(glowColor, vec3(1.0), core), intensity * (core + halo * (1.0 - core)));
