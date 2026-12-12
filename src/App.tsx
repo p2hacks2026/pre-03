@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { Camera, Group } from 'three';
 import { BodyEditorPanel } from './components/BodyEditorPanel';
 import { BODY_MODELS, type BodyModelId } from './bodyModels';
-import { TIME_SCALES } from './config';
+import { bodySize, TIME_SCALES } from './config';
 import { canAddBody, DISTANCE_RANGE, SPEED_RATIO_RANGE, updateBody } from './core/bodyEdits';
 import { hintFor } from './core/hints';
 import { GalaxyNameForm } from './GalaxyNameForm';
@@ -271,13 +271,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   function keepSecondaryStarClear(bodies: CelestialBody[], body: CelestialBody) {
     const primary = bodies[0];
     if (!primary || body.kind !== 'star') return body;
-    const clearance = primary.radius + body.radius + 0.02;
-    // 通常の初速は主星の質量だけで計算する。恒星同士では近星点が手前に来る分も空ける。
-    const minimumDistance = body.speedRatio === 1
-      ? Math.min(DISTANCE_RANGE.max, clearance * (1 + 2 * body.mass / primary.mass))
-      : clearance;
+    // 合計質量で円軌道速度を計算するため、配置マーカーと同じく実際の半径と bodySize の合計＋余裕を最小距離とする
+    const minimumDistance = Math.min(DISTANCE_RANGE.max, bodySize(primary.radius) + bodySize(body.radius) + 0.05);
     return body.distance < minimumDistance ? { ...body, distance: minimumDistance } : body;
-  }
+  };
   // まっさらな宇宙で、最初に作った天体（主星）を編集している間（3Dパネルに主星の候補を出す。手で置く操作は使わない）
   const choosingPrimary = draft !== null && universe.bodies.length === 0;
   /** 主星を決める：宇宙の中心に入れ、パネルを閉じる（編集は続ける。次に両手を合わせると惑星ができる） */
