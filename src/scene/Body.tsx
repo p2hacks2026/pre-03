@@ -3,7 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { Component, Suspense, type ReactNode, type Ref } from 'react';
 import type { Group } from 'three';
 import { BODY_MODELS, isBodyModelId, type BodyModelId } from '../bodyModels';
-import { toMeters } from '../config';
+import { bodySize, toMeters } from '../config';
 import type { CelestialBody } from '../types';
 import { patternTurn, usePatternTextures } from './patternTexture';
 
@@ -67,7 +67,7 @@ export function Body({ body, ref, onClick, previewRadius, onModelError }: BodyPr
 
   return (
     <group ref={ref} onClick={onClick}>
-      <group scale={previewRadius ?? toMeters(body.radius)}>
+      <group scale={previewRadius ?? toMeters(bodySize(body.radius))}>
         {model ? (
           <ModelErrorBoundary key={model} fallback={sphere} onError={() => onModelError(model)}>
             <Suspense fallback={sphere}>

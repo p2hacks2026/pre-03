@@ -9,6 +9,7 @@ export type PcStage = 'place' | 'edit' | 'play';
 export type PcSession = {
   startAt: PcStage;
   savedId?: string;
+  initialSavedUniverse?: Universe | null;
   onHome: () => void;
   onLibrary: () => void;
 };
@@ -17,7 +18,6 @@ type Props = {
   session: PcSession;
   stage: PcStage;
   universe: Universe;
-  onPlay: () => void;
   onEdit: () => void;
   onRestoreSaved: (universe: Universe) => void;
   /** ヒント枠側に「編集に戻る」を移している間はナビ側のボタンを隠す */
@@ -32,7 +32,7 @@ type Dialog = { kind: 'help' | 'rewind' | 'save' | 'new-save' } |
 
 const helpText: Record<PcStage, string> = {
   place: '床をクリックして主星の場所を決めます。ドラッグで視点を回せます。',
-  edit: '天体を追加して距離を調整できます。完成すると再生画面へ進みます。',
+  edit: '天体を追加して距離を調整できます。「保存」すると再生画面へ進みます。',
   play: '再生・一時停止で動きを確認できます。設定を変えるときは「編集に戻る」を選んでください。',
 };
 
@@ -40,7 +40,6 @@ export function PcSessionControls({
   session,
   stage,
   universe,
-  onPlay,
   onEdit,
   onRestoreSaved,
   hideRewind = false,
@@ -49,7 +48,9 @@ export function PcSessionControls({
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [savedId, setSavedId] = useState(session.savedId);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [savedUniverse, setSavedUniverse] = useState(session.startAt === 'place' ? null : universe);
+  const [savedUniverse, setSavedUniverse] = useState(
+    session.initialSavedUniverse === undefined ? (session.startAt === 'place' ? null : universe) : session.initialSavedUniverse,
+  );
   const [error, setError] = useState('');
   const { saving, save } = useUniverseSave();
 
@@ -135,15 +136,14 @@ export function PcSessionControls({
     <>
       <nav className="pc-flow-actions pc-session-actions" aria-label="画面の移動">
         <button type="button" className="pc-home-button" aria-label="ホームに戻る" onClick={() => requestLeave('home')} />
-        <button type="button" aria-label="操作説明" onClick={() => show({ kind: 'help' })}>？</button>
-        {stage === 'edit' && <button type="button" className="primary" onClick={onPlay}>完成</button>}
+        <button type="button" onClick={() => show({ kind: 'help' })}>操作説明</button>
         {stage === 'play' && <>
           {!hideRewind && <button type="button" onClick={() => show({ kind: 'rewind' })}>編集に戻る</button>}
-          <button type="button" className="primary" onClick={saveUniverse}>保存</button>
           {savedId && <button type="button" onClick={() => requestLeave('library')}>保存一覧</button>}
         </>}
+        {stage !== 'place' && <button type="button" onClick={saveUniverse}>保存</button>}
       </nav>
-      {stage === 'play' && savedNotice && universe === savedUniverse && <p role="status">「{universe.name}」を保存しました。</p>}
+      {savedNotice && universe === savedUniverse && <p role="status">「{universe.name}」を保存しました。</p>}
       {renderDialog()}
     </>
   );

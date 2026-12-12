@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { POKE_MARGIN_METERS } from '../config';
 import { indexPointing, type Handedness, type HandLockOwner, type Hands } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
-import type { Universe, Vec3 } from '../types';
-import { bodyCenterInRoom, bodyViewRadius } from './bodyInRoom';
+import type { Universe } from '../types';
+import { bodyCenterInRoom, bodyViewRadius, type ForegroundBodyTarget } from './bodyInRoom';
 import { bodyEditPosition, type BodyEditPlacement } from './DraftBody';
 
 // 編集中、人差し指を立てて、指先で天体に触れると、その天体を選ぶ（パネルの「◀ ▶」と同じ）。Quest のモード（xr）で置く。
@@ -18,7 +18,7 @@ type Props = {
   simRef: RefObject<SimulationState>;
   handLock: RefObject<HandLockOwner | null>;
   editing: boolean;
-  draft: { id: string; position: Vec3 } | null;
+  draft: ForegroundBodyTarget | null;
   onSelect: (id: string, placement?: BodyEditPlacement) => void;
 };
 

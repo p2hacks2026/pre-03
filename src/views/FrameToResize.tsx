@@ -2,6 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import {
+  bodySize,
   FRAME_FLICKER_SECONDS,
   GESTURE_CONFIRM_SECONDS,
   HAND_LOST_GRACE_SECONDS,
@@ -12,7 +13,8 @@ import {
 import { RADIUS_RANGE, updateBody } from '../core/bodyEdits';
 import type { HandLockOwner, Hands } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
-import type { CelestialBody, Universe, Vec3 } from '../types';
+import type { CelestialBody, Universe } from '../types';
+import { bodyCenterInRoom, type ForegroundBodyTarget } from './bodyInRoom';
 import { draftViewRadius } from './DraftBody';
 import { createLabel } from './HandControls';
 
@@ -30,7 +32,7 @@ type Props = {
   editing: boolean;
   enabled?: boolean;
   /** 下書きの天体の id と浮かべている場所（宇宙の置き場所の中の位置、m）。ないときは null */
-  draft: { id: string; position: Vec3 } | null;
+  draft: ForegroundBodyTarget | null;
   /** パネルで選んでいる天体。この天体の大きさを変える */
   selectedId: string | null;
   onBodiesChange: (change: (bodies: CelestialBody[]) => CelestialBody[]) => void;
@@ -208,12 +210,7 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
   };
 
   /** 天体の見えている真ん中（宇宙の置き場所の中の m）。下書きは浮かべている場所、ほかは一列の場所 */
-  const bodyCenter = (id: string): THREE.Vector3 | null => {
-    if (id === draft?.id) return new THREE.Vector3(...draft.position);
-    const sim = simRef.current.bodies.find((s) => s.id === id);
-    if (!sim || !sim.alive) return null;
-    return new THREE.Vector3(toMeters(sim.position[0]), toMeters(sim.position[1]), toMeters(sim.position[2]));
-  };
+  const bodyCenter = (id: string): THREE.Vector3 | null => bodyCenterInRoom(id, draft, simRef);
 
   return (
     <group ref={anchor}>
@@ -239,5 +236,5 @@ function otherSide(side: Side): Side {
 
 /** 本当の大きさ（距離の単位）を、見えている半径（m）に直す。下書きは見せる範囲に収めている（DraftBody） */
 function viewRadius(radius: number, isDraft: boolean): number {
-  return isDraft ? draftViewRadius(radius) : toMeters(radius);
+  return isDraft ? draftViewRadius(radius) : toMeters(bodySize(radius));
 }

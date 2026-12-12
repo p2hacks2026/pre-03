@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { EARTH_MASS } from '../config';
+import { bodySize, EARTH_MASS } from '../config';
 import {
   BODY_COLORS,
   BODY_LIMIT,
@@ -96,7 +96,7 @@ function findAvailableDistance(bodies: CelestialBody[], newRadius: number): numb
 
   // 主星（距離 0）も同じ式で判定する。外すと主星のすぐ近くに置かれ、再生した瞬間にぶつかる（#78）
   const isOccupied = (d: number) =>
-    bodies.some((b) => Math.abs(b.distance - d) < b.radius + newRadius + 0.05);
+    bodies.some((b) => Math.abs(b.distance - d) < bodySize(b.radius) + bodySize(newRadius) + 0.05);
 
   const farthest = Math.max(0, ...bodies.map((b) => b.distance));
   const candidateOuter = Number((farthest + DEFAULT_STEP).toFixed(1));
@@ -116,6 +116,7 @@ function findAvailableDistance(bodies: CelestialBody[], newRadius: number): numb
 }
 
 export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: BodyEditorPanelProps) {
+  const [creationTab, setCreationTab] = useState<'preset' | 'custom'>('preset');
   // プリセット選択プレビュー用の状態
   const [selectedPreset, setSelectedPreset] = useState<PresetDefinition | null>(null);
 
@@ -212,11 +213,11 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
   return (
     <section
       aria-label="天体の作成と編集パネル"
+      className="pc-body-panel"
       style={{
         marginTop: '16px',
         padding: '16px',
         borderRadius: '12px',
-        background: '#131c31',
         color: '#f0f4ff',
         display: 'grid',
         gap: '16px',
@@ -260,11 +261,21 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
         </p>
       )}
 
-      {/* 既存の天体から選ぶ（候補選択 → 特徴確認 → 追加） */}
-      <div style={{ display: 'grid', gap: '10px' }}>
-        <h3 style={{ margin: 0, fontSize: '0.95rem' }}>既存の天体から追加（候補を選んで特徴を確認）</h3>
+      <div className="pc-editor-tabs" role="group" aria-label="天体の追加方法">
+        <button type="button" aria-pressed={creationTab === 'custom'} onClick={() => setCreationTab('custom')}>新規の天体</button>
+        <button type="button" aria-pressed={creationTab === 'preset'} onClick={() => setCreationTab('preset')}>既存の天体</button>
+      </div>
+      <div className="pc-editor-tabs" role="group" aria-label="天体の種類">
+        {(['star', 'planet'] as const).map((kind) => (
+          <button type="button" key={kind} aria-pressed={customKind === kind} disabled={disabled}
+            onClick={() => { setCustomKind(kind); setSelectedPreset(null); }}>
+            {kind === 'star' ? '恒星' : '惑星'}
+          </button>
+        ))}
+      </div>
+      {creationTab === 'preset' && <div style={{ display: 'grid', gap: '10px' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-          {PRESET_BODIES.map((preset) => {
+          {PRESET_BODIES.filter((preset) => preset.kind === customKind).map((preset) => {
             const isSelected = selectedPreset?.id === preset.id;
             const blockReason = getAddBlockReason(preset.kind, preset.radius);
             return (
@@ -370,10 +381,9 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
             )}
           </div>
         )}
-      </div>
+      </div>}
 
-      {/* オリジナルの天体を作る */}
-      <details
+      {creationTab === 'custom' && <div
         style={{
           background: '#0e1526',
           padding: '12px',
@@ -381,26 +391,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
           border: '1px solid #263755',
         }}
       >
-        <summary style={{ cursor: 'pointer', fontWeight: 'bold', fontSize: '0.95rem' }}>
-          ✨ オリジナルの天体を作る
-        </summary>
         <div style={{ marginTop: '12px', display: 'grid', gap: '10px', fontSize: '0.9rem' }}>
-          <label style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-            <span>種類:</span>
-            <select
-              value={customKind}
-              disabled={disabled}
-              onChange={(e) => setCustomKind(e.target.value as BodyKind)}
-            >
-              <option value="planet" disabled={!canAddPlanet}>
-                惑星（上限 {BODY_LIMIT.planet} 個）
-              </option>
-              <option value="star" disabled={!canAddStar}>
-                恒星（上限 {BODY_LIMIT.star} 個）
-              </option>
-            </select>
-          </label>
-
           <label style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <span>名前:</span>
             <input
@@ -511,7 +502,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
             </button>
           )}
         </div>
-      </details>
+      </div>}
 
       {/* 配置済み天体の一覧（距離調整・パラメータ再編集・確認付き削除） */}
       <div style={{ display: 'grid', gap: '10px' }}>

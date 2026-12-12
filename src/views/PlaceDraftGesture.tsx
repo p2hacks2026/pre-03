@@ -3,6 +3,7 @@ import { useRef, type RefObject } from 'react';
 import type { BodyModelId } from '../bodyModels';
 import * as THREE from 'three';
 import {
+  bodySize,
   CARRY_FLOAT_METERS,
   CLASP_HAND_THICKNESS_METERS,
   CLASP_HOLD_SECONDS,
@@ -177,7 +178,7 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
       landing.current.visible = distance !== null && !!primary && !!draft;
       if (distance !== null && primary && draft) {
         landing.current.position.set(toMeters(primary.position[0] + distance), toMeters(primary.position[1]), toMeters(primary.position[2]));
-        landing.current.scale.setScalar(Math.max(toMeters(draft.body.radius), 0.02) * 1.5);
+        landing.current.scale.setScalar(Math.max(toMeters(bodySize(draft.body.radius)), 0.02) * 1.5);
       }
     }
   });

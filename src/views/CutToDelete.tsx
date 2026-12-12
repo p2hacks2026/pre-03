@@ -5,8 +5,8 @@ import { CUT_CHARGE_SECONDS, CUT_LASER_LENGTH_METERS, FRAME_FLICKER_SECONDS } fr
 import { removeBody } from '../core/bodyEdits';
 import { twoFingersPointing, type Handedness, type HandInfo, type HandLockOwner, type Hands } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
-import type { CelestialBody, Universe, Vec3 } from '../types';
-import { bodyCenterInRoom, bodyViewRadius } from './bodyInRoom';
+import type { CelestialBody, Universe } from '../types';
+import { bodyCenterInRoom, bodyViewRadius, type ForegroundBodyTarget } from './bodyInRoom';
 import { selectedPreviewNow } from './SelectedPreview';
 
 // 編集中、人差し指と中指の2本で光線を出して、天体を切ると消す（パネルの「削除」と同じ）。Quest のモード（xr）で置く。
@@ -24,7 +24,7 @@ type Props = {
   simRef: RefObject<SimulationState>;
   handLock: RefObject<HandLockOwner | null>;
   editing: boolean;
-  draft: { id: string; position: Vec3 } | null;
+  draft: ForegroundBodyTarget | null;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onBodiesChange: (change: (bodies: CelestialBody[]) => CelestialBody[]) => void;
