@@ -8,6 +8,7 @@ import type { SimulationState } from '../physics/simulation';
 import type { CelestialBody, Universe } from '../types';
 import { bodyCenterInRoom, bodyViewRadius, type ForegroundBodyTarget } from './bodyInRoom';
 import { selectedPreviewNow } from './SelectedPreview';
+import { HotParticles, randomDirection } from '../scene/heat';
 
 // 編集中、人差し指と中指の2本で光線を出して、天体を切ると消す（パネルの「削除」と同じ）。Quest のモード（xr）で置く。
 // 1. 人差し指と中指を立てたまま CUT_CHARGE_SECONDS 続ける（指先の玉が大きくなっていく）と、指先から光線が出る
@@ -40,6 +41,12 @@ const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const BEAM_COLOR = '#ff3d5e';
 /** 切ったときの閃光が広がって消えるまでの秒数 */
 const FLASH_SECONDS = 0.35;
+/** 焼け跡の粒を置く間隔（m）。光線が当たっている所がこれだけ動くたびに1つ置く */
+const SCAR_SPACING = 0.0035;
+/** 焼け跡が冷えて消えるまでの秒数 */
+const SCAR_SECONDS = 2.6;
+/** 切ったときに飛び散るマグマのしずくの数 */
+const DROPLET_COUNT = 36;
 
 /**
  * 光って見える材質。面がこちらを向いているほど濃く、ふちほど薄くする（円柱なら真ん中が明るい線、球なら丸い光）。
@@ -112,9 +119,44 @@ export function CutToDelete({ universe, hands, simRef, handLock, editing, draft,
     orbCore: glowMaterial('#fff0f2', { power: 0.5, intensity: 2 }),
     orbGlow: glowMaterial(BEAM_COLOR, { power: 2.5, intensity: 1.2 }),
     spark: glowMaterial('#ffb3c0', { power: 1.6, intensity: 1.8 }),
-    flash: glowMaterial(BEAM_COLOR, { power: 1.2, intensity: 1.5 }),
+    flash: glowMaterial('#ff8a2b', { power: 1.2, intensity: 1.6 }),
   }), []);
   useEffect(() => () => Object.values(materials).forEach((material) => material.dispose()), [materials]);
+  /** 焼け跡・火の粉・マグマのしずく（白熱から冷えて消える粒） */
+  const molten = useMemo(() => new HotParticles(320), []);
+  useEffect(() => () => molten.dispose(), [molten]);
+  /** 最後に焼け跡を置いた所（離れたら次を置く） */
+  const lastScar = useRef<THREE.Vector3 | null>(null);
+  const scratch = useRef(new THREE.Vector3());
+
+  /** 光線が当たっている所を焼く：溶けた跡を残し、ときどき火の粉を飛ばす */
+  const burn = (at: THREE.Vector3, center: THREE.Vector3) => {
+    if (!lastScar.current || lastScar.current.distanceTo(at) >= SCAR_SPACING) {
+      lastScar.current = at.clone();
+      molten.spawn({ position: at, life: SCAR_SECONDS * (0.8 + 0.4 * Math.random()), size: 0.0028 + 0.0016 * Math.random() });
+    }
+    if (Math.random() < 0.35) {
+      // 火の粉：表面から外向きに飛んで、少し落ちる
+      const out = at.clone().sub(center).normalize().add(randomDirection(scratch.current).multiplyScalar(0.7)).normalize();
+      molten.spawn({ position: at, velocity: out.multiplyScalar(0.12 + 0.25 * Math.random()),
+        life: 0.35 + 0.35 * Math.random(), size: 0.0012 + 0.0008 * Math.random(), gravity: 0.8, drag: 0.2 });
+    }
+  };
+
+  /** 切れた天体からマグマのしずくを飛び散らせる */
+  const splash = (center: THREE.Vector3, radius: number) => {
+    for (let i = 0; i < DROPLET_COUNT; i++) {
+      const dir = randomDirection(new THREE.Vector3());
+      molten.spawn({
+        position: center.clone().addScaledVector(dir, radius * 0.8),
+        velocity: dir.multiplyScalar(0.12 + 0.35 * Math.random()),
+        life: 0.8 + 0.9 * Math.random(),
+        size: radius * (0.08 + 0.12 * Math.random()) + 0.0015,
+        gravity: 0.6,
+        drag: 0.35,
+      });
+    }
+  };
 
   const phase = useRef<Phase>('idle');
   const side = useRef<Handedness | null>(null);
@@ -209,6 +251,7 @@ export function CutToDelete({ universe, hands, simRef, handLock, editing, draft,
             const depth = Math.sqrt(Math.max(0, radius * radius - offset.lengthSq()));
             const dir = end.current.clone().sub(start.current).normalize();
             impactAt.current = closest.clone().addScaledVector(dir, -depth);
+            burn(impactAt.current, center);
           }
           const entered = inside.current.get(key);
           if (hit && !entered) {
@@ -218,6 +261,7 @@ export function CutToDelete({ universe, hands, simRef, handLock, editing, draft,
             // 入ったときと反対側へ抜けた：切った
             if (entered.dot(offset) < 0) {
               flashState.current = { at: center.clone(), radius, seconds: 0 };
+              splash(center, radius);
               remove(id);
             }
           }
@@ -237,6 +281,8 @@ export function CutToDelete({ universe, hands, simRef, handLock, editing, draft,
 
     // 見た目：ためている間は指先に光の玉がふくらみ、光線が出たら指先から伸びる。天体に当たると火花、切ると閃光
     if (phase.current !== 'laser') impactAt.current = null;
+    if (!impactAt.current) lastScar.current = null;
+    molten.update(delta);
     const time = performance.now() / 1000;
     for (const material of Object.values(materials)) material.uniforms.uTime.value = time;
     const hand = side.current ? hands[side.current] : null;
@@ -311,6 +357,8 @@ export function CutToDelete({ universe, hands, simRef, handLock, editing, draft,
       <mesh ref={muzzle} visible={false} material={materials.orbGlow}><sphereGeometry args={[1, 16, 12]} /></mesh>
       <mesh ref={impact} visible={false} material={materials.spark}><sphereGeometry args={[1, 12, 8]} /></mesh>
       <mesh ref={flash} visible={false} material={materials.flash}><sphereGeometry args={[1, 24, 16]} /></mesh>
+      {/* 焼け跡・火の粉・マグマのしずく */}
+      <primitive object={molten.mesh} />
     </group>
   );
 }
