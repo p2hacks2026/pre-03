@@ -21,9 +21,8 @@ export const MASS_RANGE: Record<BodyKind, { min: number; max: number }> = {
   star: { min: 0.1, max: 10 },
 };
 
-/** 主星からの距離の範囲 */
-/** 主星からの距離の範囲。最小は、天体を大きく見せる倍率（BODY_SIZE_SCALE）で主星に飲み込まれない距離 */
-export const DISTANCE_RANGE = { min: 0.6, max: 10 } as const;
+/** 主星からの距離の範囲。最小は、最大半径の恒星同士（0.3 + 0.3 = 0.6）でも初期配置で重ならない距離 */
+export const DISTANCE_RANGE = { min: 0.65, max: 10 } as const;
 
 /** 個別天体の速度倍率（speedRatio）の範囲（No.21 / #24） */
 export const SPEED_RATIO_RANGE = { min: 0.1, max: 3.0 } as const;
@@ -41,12 +40,19 @@ export function addBody(bodies: CelestialBody[], kind: BodyKind, id: string): Ce
   if (!canAddBody(bodies, kind)) return bodies;
   const template = kind === 'star' ? sampleUniverse.bodies[0] : sampleUniverse.bodies[1];
   const count = bodies.filter((b) => b.kind === kind).length + 1;
-  const farthest = Math.max(0, ...bodies.map((b) => b.distance));
+  const farthestBody = bodies.reduce<CelestialBody | null>(
+    (acc, b) => (!acc || b.distance > acc.distance ? b : acc),
+    null
+  );
+  const farthest = farthestBody?.distance ?? 0;
+  // 直前の天体と半径が重ならない最小安全距離を確保
+  const minSafeGap = (farthestBody?.radius ?? 0) + template.radius + 0.1;
+  const step = Math.max(sampleUniverse.bodies[1].distance, minSafeGap);
   const body: CelestialBody = {
     ...template,
     id,
     name: `${kind === 'star' ? '恒星' : '惑星'}${count}`,
-    distance: Math.min(DISTANCE_RANGE.max, farthest + sampleUniverse.bodies[1].distance),
+    distance: Math.min(DISTANCE_RANGE.max, Math.max(DISTANCE_RANGE.min, farthest + step)),
   };
   return [...bodies, body];
 }

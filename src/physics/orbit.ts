@@ -4,31 +4,31 @@ import { GM_SUN } from '../config';
 /**
  * No.18: 公転の自動計算（ちょうど円を描く速さを計算）
  * 公式: v = √(GM / r)
- * @param primaryMass 主星（中心の恒星）の質量（太陽 = 1）
+ * @param totalMass 中心となる天体（または連星ペアの合計）の質量（太陽 = 1）
  * @param distance 主星からの距離（地球 = 1）
  * @returns ちょうど円軌道を描く速さ（距離の単位 / 秒）
  */
-export function calcCircularSpeed(primaryMass: number, distance: number): number {
-  if (primaryMass <= 0 || distance <= 0) {
+export function calcCircularSpeed(totalMass: number, distance: number): number {
+  if (totalMass <= 0 || distance <= 0) {
     return 0;
   }
-  return Math.sqrt((GM_SUN * primaryMass) / distance);
+  return Math.sqrt((GM_SUN * totalMass) / distance);
 }
 
 /**
  * No.16: 周期の表示（1周にかかる秒数を計算）
  * 公式: T = 2πr / v
- * @param primaryMass 主星の質量（太陽 = 1）
+ * @param totalMass 中心となる天体（または連星ペアの合計）の質量（太陽 = 1）
  * @param distance 主星からの距離（地球 = 1）
  * @param speedRatio 自動の速さの何倍か（デフォルトは 1 = 自動）
  * @returns 1周にかかる秒数（秒）
  */
 export function calcOrbitalPeriod(
-  primaryMass: number,
+  totalMass: number,
   distance: number,
   speedRatio: number = 1
 ): number {
-  const baseSpeed = calcCircularSpeed(primaryMass, distance);
+  const baseSpeed = calcCircularSpeed(totalMass, distance);
   const actualSpeed = baseSpeed * speedRatio;
 
   if (actualSpeed <= 0 || distance <= 0) {
@@ -95,7 +95,8 @@ export function applyBodySpeedRatio(
   const dz = target.position[2] - primary.position[2];
   const currentDistance = Math.hypot(dx, dy, dz);
 
-  const circularSpeed = calcCircularSpeed(primary.mass, currentDistance);
+  // 2つ目の恒星など質量が大きい天体でも安定した相対円軌道になるよう、主星＋対象天体の合計質量を使用
+  const circularSpeed = calcCircularSpeed(primary.mass + target.mass, currentDistance);
   setSpeed(target, circularSpeed * speedRatio, primary.position);
   return true;
 }
@@ -126,8 +127,8 @@ export function createInitialSimBodies(bodies: CelestialBody[]): SimBody[] {
       };
     }
 
-    // 2番目以降の天体は、円軌道速度 × speedRatio を初速としてセット
-    const circularSpeed = calcCircularSpeed(primaryStar.mass, body.distance);
+    // 2番目以降の天体は、2体問題（主星＋対象天体の合計質量）の円軌道速度 × speedRatio を初速としてセット
+    const circularSpeed = calcCircularSpeed(primaryStar.mass + body.mass, body.distance);
     const initialSpeed = circularSpeed * body.speedRatio;
 
     return {
