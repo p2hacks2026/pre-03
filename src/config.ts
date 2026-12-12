@@ -111,6 +111,9 @@ export const HAND_BODY_GAP_METERS = 0.03;
 /** Quest で主星をつまんで宇宙の高さを変えるときの範囲（床からの m） */
 export const XR_HEIGHT_RANGE_METERS = { min: 0.4, max: 2.0 } as const;
 
+/** Quest で主星をつまんで宇宙を左右に動かせる範囲。はじめの場所から水平にこの距離（m）まで */
+export const XR_SIDE_RANGE_METERS = 1.5;
+
 // 片手のL字で、親指と人差し指の間を狭めたり広げたりして、天体の大きさを変える（#56）
 
 /** L字の人差し指のまっすぐ度がこれより大きければ、伸ばしている（パーの判定より少しゆるい） */

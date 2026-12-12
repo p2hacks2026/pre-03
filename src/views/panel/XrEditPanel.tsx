@@ -22,7 +22,7 @@ type Props = {
   simRef: RefObject<SimulationState>;
   editing: boolean;
   palm: RoomPoint | null;
-  besideDraft?: { group: RefObject<THREE.Group | null>; radius: number };
+  besideDraft?: { group: RefObject<THREE.Group | null>; radius: number; kind: BodyKind };
   panelRef?: RefObject<THREE.Group | null>;
   playbackControls?: {
     timeScale: (typeof TIME_SCALES)[number];
@@ -108,7 +108,7 @@ export function XrEditPanel({
   const top = editorHeight / 2;
   const panel = usePanelPlacement(editing ? palm : null, editorHeight, editing && besideDraft ? {
     group: besideDraft.group,
-    radius: draftViewRadius(besideDraft.radius) * 1.2,
+    radius: draftViewRadius(besideDraft.radius, besideDraft.kind) * 1.2,
     panelWidth: EDITOR_PANEL_WIDTH,
   } : undefined, panelRef);
 

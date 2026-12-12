@@ -12,11 +12,14 @@ import type { ViewMode } from './viewMode';
 // PC・スマホの恒星の置き方は、こうすけの #63（恒星の配置）から移した。
 
 /** Quest で宇宙を置く場所（床から 1.2m、正面に 0.8m）。単位は m。Quest では恒星をここに自動で置く。
- *  高さは主星をつまんで上下に動かせる（xrHeight） */
+ *  主星をつまんで、上下（xrHeight）と左右（xrSide）に動かせる */
 const XR_UNIVERSE_POSITION: Vec3 = [0, 1.2, -0.8];
 
 /** Quest で宇宙を置く、はじめの高さ（m） */
 export const XR_DEFAULT_HEIGHT = XR_UNIVERSE_POSITION[1];
+
+/** 宇宙をはじめの場所から水平にずらす量（m） */
+export type HorizontalOffset = { x: number; z: number };
 
 const SPACE_COLOR = '#05060f';
 
@@ -33,6 +36,8 @@ type ModeViewProps = {
   mode: ViewMode;
   /** Quest で宇宙を置く高さ（m）。主星をつまんで動かすと変わる（PinchToMove） */
   xrHeight: RefObject<number>;
+  /** Quest で宇宙をはじめの場所から水平にずらす量（m）。主星をつまんで左右に動かすと変わる（PinchToMove） */
+  xrSide: RefObject<HorizontalOffset>;
   /** PC・スマホで主星を置いた場所（m）。まだ置いていなければ null（宇宙は描かない） */
   origin: Vec3 | null;
   /** PC で床をクリックしたとき、その場所に主星を置く */
@@ -42,8 +47,8 @@ type ModeViewProps = {
   children: ReactNode;
 };
 
-export function ModeView({ mode, xrHeight, origin, onPlace, orientationEnabled, children }: ModeViewProps) {
-  if (mode === 'xr') return <XrView height={xrHeight}>{children}</XrView>;
+export function ModeView({ mode, xrHeight, xrSide, origin, onPlace, orientationEnabled, children }: ModeViewProps) {
+  if (mode === 'xr') return <XrView height={xrHeight} side={xrSide}>{children}</XrView>;
   if (mode === 'pseudo-ar') {
     return (
       <PseudoArView origin={origin} orientationEnabled={orientationEnabled}>
@@ -150,13 +155,16 @@ function PseudoArView({ origin, orientationEnabled, children }: { origin: Vec3 |
 }
 
 /** Quest（AR）：AR に入ったら背景を描かず、部屋に宇宙を重ねる（#40） */
-function XrView({ height, children }: { height: RefObject<number>; children: ReactNode }) {
+function XrView({ height, side, children }: { height: RefObject<number>; side: RefObject<HorizontalOffset>; children: ReactNode }) {
   const session = useXR((s) => s.session);
   const inAr = useXR((s) => s.mode) === 'immersive-ar';
   const group = useRef<Group>(null);
-  // 高さは毎フレーム ref から読む（つまんで動かしている間、画面を作り直さずに済むように）
+  // 高さと左右のずれは毎フレーム ref から読む（つまんで動かしている間、画面を作り直さずに済むように）
   useFrame(() => {
-    if (group.current) group.current.position.y = height.current;
+    if (!group.current) return;
+    group.current.position.y = height.current;
+    group.current.position.x = XR_UNIVERSE_POSITION[0] + side.current.x;
+    group.current.position.z = XR_UNIVERSE_POSITION[2] + side.current.z;
   });
   return (
     <>

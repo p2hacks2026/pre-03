@@ -222,15 +222,16 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
 
     const dx = fromMeters(p.x) - primary.position[0];
     const dz = fromMeters(p.z) - primary.position[2];
-    const placed = placeOnOrbit(primary, primaryBody.mass, dx, dz, 1);
+    // 手の間の白い天体と同じ大きさに見えるように、倍率（BODY_SIZE_SCALE）で割って半径にする
+    const radius = Math.max(RADIUS_RANGE.planet.min, fromMeters(radiusMeters.current) / BODY_SIZE_SCALE);
+    const placed = placeOnOrbit(primary, primaryBody.mass, dx, dz, 1, radius);
     const count = planetCount() + 1;
     const body: CelestialBody = {
       id: `body-${Date.now()}`,
       kind: 'planet',
       name: `新しい惑星${count}`,
       color: '#ffffff',
-      // 手の間の白い天体と同じ大きさに見えるように、倍率（BODY_SIZE_SCALE）で割って半径にする
-      radius: Math.max(RADIUS_RANGE.min, fromMeters(radiusMeters.current) / BODY_SIZE_SCALE),
+      radius,
       mass: EARTH_MASS,
       pattern: 'none',
       distance: placed.distance,

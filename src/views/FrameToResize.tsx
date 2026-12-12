@@ -13,7 +13,7 @@ import {
 import { RADIUS_RANGE, updateBody } from '../core/bodyEdits';
 import type { HandLockOwner, Hands } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
-import type { CelestialBody, Universe } from '../types';
+import type { BodyKind, CelestialBody, Universe } from '../types';
 import { bodyCenterInRoom, type ForegroundBodyTarget } from './bodyInRoom';
 import { draftViewRadius } from './DraftBody';
 import { createLabel } from './HandControls';
@@ -63,7 +63,7 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
   /** L字を作っている途中で、L字が途切れている秒数 */
   const flickerSeconds = useRef(0);
   const lostSeconds = useRef(0);
-  const target = useRef<{ id: string; isDraft: boolean; original: number } | null>(null);
+  const target = useRef<{ id: string; kind: BodyKind; isDraft: boolean; original: number } | null>(null);
   /** もう片方の手が前のフレームでつまんでいたか（つまみ始めた瞬間だけ「決める」にする） */
   const otherWasPinching = useRef(true);
   const radius = useRef(0);
@@ -117,7 +117,7 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
         flickerSeconds.current = 0;
         if (formingSeconds.current >= GESTURE_CONFIRM_SECONDS) {
           phase.current = 'resizing';
-          target.current = { id: body.id, isDraft: body.id === draft?.id, original: body.radius };
+          target.current = { id: body.id, kind: body.kind, isDraft: body.id === draft?.id, original: body.radius };
           radius.current = body.radius;
           applied.current = body.radius;
           lostSeconds.current = 0;
@@ -158,7 +158,7 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
       } else {
         // 指の開きに合わせた大きさへ、なめらかに近づける（L字の形がくずれても、手を開くまでは続ける）
         lostSeconds.current = 0;
-        const wanted = gapToRadius(hand.pinchGap);
+        const wanted = gapToRadius(hand.pinchGap, t.kind);
         radius.current += (wanted - radius.current) * Math.min(1, delta * L_RESIZE_FOLLOW_SPEED);
         applyTimer.current += delta;
         if (applyTimer.current >= APPLY_INTERVAL && Math.abs(radius.current - applied.current) > applied.current * 0.02) {
@@ -184,7 +184,7 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
       r.visible = phase.current === 'resizing' && !!center;
       if (t && center) {
         r.position.copy(center);
-        r.scale.setScalar(viewRadius(radius.current, t.isDraft) * 1.25);
+        r.scale.setScalar(viewRadius(radius.current, t.kind, t.isDraft) * 1.25);
         r.quaternion.copy(camera.quaternion);
       }
     }
@@ -194,7 +194,7 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
       labelTimer.current = 0;
       label.mesh.visible = phase.current === 'resizing' && !!center;
       if (t && center) {
-        const view = viewRadius(radius.current, t.isDraft);
+        const view = viewRadius(radius.current, t.kind, t.isDraft);
         label.mesh.position.set(center.x, center.y + view + 0.06, center.z);
         label.mesh.quaternion.copy(camera.quaternion);
         label.draw([`大きさ ${radius.current.toFixed(2)}（直径 ${Math.round(view * 200)}cm）`, 'もう片方の手でつまむと決まる・手を開くと戻る']);
@@ -224,10 +224,11 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
 }
 
 /** 親指と人差し指の開き（m）を、天体の大きさ（距離の単位）に直す。間は大きさの比でならす */
-function gapToRadius(gap: number): number {
+function gapToRadius(gap: number, kind: BodyKind): number {
+  const range = RADIUS_RANGE[kind];
   const { min, max } = L_RESIZE_GAP_METERS;
   const t = Math.min(1, Math.max(0, (gap - min) / (max - min)));
-  return RADIUS_RANGE.min * (RADIUS_RANGE.max / RADIUS_RANGE.min) ** t;
+  return range.min * (range.max / range.min) ** t;
 }
 
 function otherSide(side: Side): Side {
@@ -235,6 +236,6 @@ function otherSide(side: Side): Side {
 }
 
 /** 本当の大きさ（距離の単位）を、見えている半径（m）に直す。下書きは見せる範囲に収めている（DraftBody） */
-function viewRadius(radius: number, isDraft: boolean): number {
-  return isDraft ? draftViewRadius(radius) : toMeters(bodySize(radius));
+function viewRadius(radius: number, kind: BodyKind, isDraft: boolean): number {
+  return isDraft ? draftViewRadius(radius, kind) : toMeters(bodySize(radius));
 }
