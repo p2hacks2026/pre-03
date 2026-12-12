@@ -2,13 +2,7 @@ import { type FormEvent, useId, useState } from 'react';
 import { MAX_UNIVERSE_NAME_LENGTH } from './config';
 import { validateUniverseName } from './universeName';
 
-type Props = {
-  action: string;
-  initialName?: string;
-  busy?: boolean;
-  onConfirm: (name: string) => void;
-  onCancel?: () => void;
-};
+type Props = { action: string; initialName?: string; busy?: boolean; onConfirm: (name: string) => void; onCancel?: () => void };
 
 export function GalaxyNameForm({ action, initialName = '', busy = false, onConfirm, onCancel }: Props) {
   const fieldId = useId();
