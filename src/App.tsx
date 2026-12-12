@@ -1110,6 +1110,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                 </>
               )}
             </ModeView>
+            {/* 保存・一覧・確認などのパネルのボタンも、指で触れて押せるようにする */}
+            <FingerTouchContext.Provider value={hands}>
             {xrWorkflow && <XrUniverseFlow session={inXrFlow ? xrSession : undefined} universe={universe}
               editableBodies={editUniverse.bodies}
               editing={editing} playing={playing}
@@ -1128,6 +1130,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               onRewindCancel={() => { pendingPalm.current = null; }}
               onTimeScaleChange={setTimeScale}
               onBrowserInput={openBrowserNameInput} />}
+            </FingerTouchContext.Provider>
           </XR>
           </PanelAppearanceProvider>
         </Canvas>
