@@ -35,6 +35,8 @@ export function HandControls({ hands, playing, preview = false, enabled = true, 
   const label = useMemo(() => createLabel(), []);
   const labelTimer = useRef(0);
   const unseenSeconds = useRef(0);
+  /** 板にいま、手が見えないときの案内を描いているか */
+  const showingHint = useRef(false);
   const playingRef = useRef(playing);
   playingRef.current = playing;
 
@@ -71,12 +73,16 @@ export function HandControls({ hands, playing, preview = false, enabled = true, 
       if (gesture === 'fist' && playingRef.current) onPlayingChange(false);
     }
 
-    label.mesh.visible = enabled;
+    // 再生画面（編集中でないとき）は、主星の上の説明を出さない（宇宙を見るじゃまにならないように）。編集中の試し再生では出す。
+    // ただし、手が見えないときの案内は再生画面でも出す（出さないと、手で操作できない理由がわからないため）
+    const unseen = unseenSeconds.current > HANDS_UNSEEN_HINT_SECONDS;
+    label.mesh.visible = enabled && (preview || (unseen && showingHint.current));
     if (!enabled) return;
     labelTimer.current += delta;
     if (labelTimer.current >= LABEL_INTERVAL) {
       labelTimer.current = 0;
-      label.draw(unseenSeconds.current > HANDS_UNSEEN_HINT_SECONDS ? HANDS_UNSEEN_HINT : [
+      showingHint.current = unseen;
+      label.draw(unseen ? HANDS_UNSEEN_HINT : [
         playingRef.current
           ? `▶ ${preview ? '試し再生中' : '再生中'}（グーで一時停止）`
           : preview ? '❚❚ 編集中（パーで試し再生）' : '❚❚ 一時停止中（パーで再生）',

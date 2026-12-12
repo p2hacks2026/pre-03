@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { DefaultXRHand, XRHandModel, useXRInputSourceStateContext } from '@react-three/xr';
+import { DefaultXRHand, XRHandModel, useXRInputSourceStateContext, useXRSpace } from '@react-three/xr';
 import { Component, Suspense, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { PUSH_STOP_MAX_DEPTH_METERS } from '../config';
@@ -48,9 +48,17 @@ export function PushStopHand() {
   // モデルにも効いてしまうので、手だけここで差し替える
   if (side === 'left' || side === 'right') state.assetPath = `${HAND_ASSET_PATH}${side}.glb`;
   const group = useRef<THREE.Group>(null);
+  const pointers = useRef<THREE.Group>(null);
   const parentRotation = useRef(new THREE.Quaternion());
+  const space = useXRSpace();
 
-  useFrame(() => {
+  useFrame((_state, _delta, frame) => {
+    // 手を見失っている（関節の位置が取れない）間は、手のモデルと光線を隠す。
+    // 隠さないと、最後に見えた形のまま、その場に灰色の手や光線の一部が残像のように残るため
+    const wrist = state.inputSource.hand?.get('wrist');
+    const tracked = !!frame && !!wrist && frame.getJointPose?.(wrist, space) != null;
+    if (group.current) group.current.visible = tracked;
+    if (pointers.current) pointers.current.visible = tracked;
     const g = group.current;
     if (!g || (side !== 'left' && side !== 'right')) return;
     const offset = pending[side];
@@ -69,7 +77,9 @@ export function PushStopHand() {
           </Suspense>
         </HandModelBoundary>
       </group>
-      <DefaultXRHand model={false} />
+      <group ref={pointers}>
+        <DefaultXRHand model={false} />
+      </group>
     </>
   );
 }
