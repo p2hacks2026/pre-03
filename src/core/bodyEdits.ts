@@ -22,7 +22,8 @@ export const MASS_RANGE: Record<BodyKind, { min: number; max: number }> = {
 };
 
 /** 主星からの距離の範囲 */
-export const DISTANCE_RANGE = { min: 0.3, max: 10 } as const;
+/** 主星からの距離の範囲。最小は、天体を大きく見せる倍率（BODY_SIZE_SCALE）で主星に飲み込まれない距離 */
+export const DISTANCE_RANGE = { min: 0.6, max: 10 } as const;
 
 /** 個別天体の速度倍率（speedRatio）の範囲（No.21 / #24） */
 export const SPEED_RATIO_RANGE = { min: 0.1, max: 3.0 } as const;

@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
-import { fromMeters, GRAB_REACH_METERS, METERS_PER_DISTANCE, toMeters, XR_HEIGHT_RANGE_METERS } from '../config';
+import { bodySize, fromMeters, GRAB_REACH_METERS, METERS_PER_DISTANCE, toMeters, XR_HEIGHT_RANGE_METERS } from '../config';
 import type { Handedness, HandLockOwner, Hands } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
 import type { SimBody, Universe, Vec3 } from '../types';
@@ -269,7 +269,7 @@ function placeMarker(marker: THREE.Mesh | null, universe: Universe, bodies: SimB
   const radius = universe.bodies.find((b) => b.id === body.id)?.radius ?? 0.05;
   marker.visible = true;
   marker.position.set(toMeters(body.position[0]), toMeters(body.position[1]), toMeters(body.position[2]));
-  marker.scale.setScalar(toMeters(radius) * 1.8);
+  marker.scale.setScalar(toMeters(bodySize(radius)) * 1.8);
 }
 
 /** つまむ位置に一番近い惑星か主星と、その表面までの距離（距離の単位）。主星以外の恒星はつかめない */
@@ -279,7 +279,7 @@ function findNearestBody(universe: Universe, bodies: SimBody[], p: THREE.Vector3
     const source = universe.bodies.find((b) => b.id === body.id);
     if (!body.alive || !source || (source.kind !== 'planet' && body !== bodies[0])) continue;
     const center = Math.hypot(p.x - body.position[0], p.y - body.position[1], p.z - body.position[2]);
-    const gap = center - source.radius; // 表面までの距離
+    const gap = center - bodySize(source.radius); // 表面までの距離
     if (!best || gap < best.gap) best = { id: body.id, gap };
   }
   return best;
