@@ -25,7 +25,7 @@ function modelPreset(
 const mercury = modelPreset('mercury', { color: '#a29c91', radius: 0.024, mass: 0.1 * EARTH_MASS, pattern: 'none' }, '太陽にいちばん近い、クレーターだらけの小さな惑星です。');
 const venus = modelPreset('venus', { color: '#e5bd77', radius: 0.047, mass: 0.815 * EARTH_MASS, pattern: 'none' }, '厚い雲に覆われた、地球とほぼ同じ大きさの惑星です。');
 const earthToJupiter = [
-  { body: earth, feature: '表面の多くが海に覆われた青い岩石惑星です。' },
+  modelPreset('earth', earth, '表面の多くが海に覆われた青い岩石惑星です。'),
   modelPreset('mars', mars, '表面の酸化鉄で赤く見える岩石惑星です。'),
   modelPreset('jupiter', jupiter, '太陽系で最も大きな惑星。雲の縞模様が特徴です。'),
 ];

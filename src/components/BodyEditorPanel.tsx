@@ -46,7 +46,7 @@ const PRESET_BODIES: PresetDefinition[] = [
     description: '標準的な恒星です。強い重力で周囲の惑星を従えます（2個目の恒星として連星を作ることもできます）。',
   },
   {
-    id: 'preset-earth',
+    id: 'preset-earth', model: 'earth',
     label: '🌍 地球',
     kind: 'planet',
     name: '地球',

@@ -15,6 +15,8 @@ export const BODY_MODELS = {
   sun: { name: '太陽', kind: 'star', sourceRadius: 1 },
   mercury: { name: '水星', kind: 'planet', sourceRadius: 1 },
   venus: { name: '金星', kind: 'planet', sourceRadius: 1 },
+  // 地表が半径1（雲はその少し外側）で書き出してある
+  earth: { name: '地球', kind: 'planet', sourceRadius: 1 },
   mars: { name: '火星', kind: 'planet', sourceRadius: 1 },
   jupiter: { name: '木星', kind: 'planet', sourceRadius: 1 },
   ceres: { name: 'ケレス', kind: 'planet', sourceRadius: 1 },
