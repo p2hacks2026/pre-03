@@ -46,11 +46,13 @@ function read(): Library {
     throw new Error('保存データを読み込めませんでした。');
   }
   if (data?.version !== 1 || !Array.isArray(data.universes) || !data.universes.every(isUniverse) ||
-    (data.lastNumber !== undefined && (typeof data.lastNumber !== 'string' || !/^[0-9]+$/.test(data.lastNumber))) ||
     new Set(data.universes.map((universe) => universe.id)).size !== data.universes.length) {
     throw new Error('保存データの形式を確認できませんでした。');
   }
-  return { universes: data.universes, lastNumber: data.lastNumber };
+  // 連番が無効でも宇宙は読み込める。次の新規保存で数字名から連番を復元する。
+  const lastNumber = typeof data.lastNumber === 'string' && /^[0-9]+$/.test(data.lastNumber)
+    ? data.lastNumber : undefined;
+  return { universes: data.universes, lastNumber };
 }
 
 function write({ universes, lastNumber }: Library) {
