@@ -612,6 +612,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   };
 
   const placeWithArCrosshair = () => {
+    if (!orientationEnabled && needsOrientationPermission()) enableOrientation();
     if (sceneCamera.current && !starPosition) placeStar(getArStarPosition(sceneCamera.current));
   };
 

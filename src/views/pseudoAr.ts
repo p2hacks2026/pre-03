@@ -1,10 +1,8 @@
-import { useEffect } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { useEffect, useRef } from 'react';
 import { type Camera, Euler, MathUtils, Quaternion, Vector3 } from 'three';
 import { PLACE_STAR_AR_DISTANCE_METERS } from '../config';
 import type { Vec3 } from '../types';
-
-// スマホ（疑似AR）の部品。こうすけの #63（恒星の配置）の main.tsx から、モードの切り替え（#6）に合わせて移した。
-// 中身は変えていない。
 
 type OrientationEventWithPermission = typeof DeviceOrientationEvent & {
   requestPermission?: () => Promise<'granted' | 'denied'>;
@@ -42,24 +40,57 @@ export async function requestOrientation(): Promise<boolean> {
 
 /** 端末の向きに合わせて、カメラを回す（enabled の間だけ） */
 export function useDeviceOrientationCamera(camera: Camera, enabled: boolean) {
+  const tracking = useRef({
+    ready: false,
+    target: new Quaternion(),
+  });
+
   useEffect(() => {
     if (!enabled) return;
 
     const deviceAngles = new Euler();
     const screenRotation = new Quaternion();
-    const updateCamera = ({ alpha, beta, gamma }: DeviceOrientationEvent) => {
-      if (alpha == null || beta == null || gamma == null) return;
-
+    const devicePose = new Quaternion();
+    const worldOffset = new Quaternion();
+    let lastAngles: { alpha: number; beta: number; gamma: number } | undefined;
+    const updateTarget = () => {
+      if (!lastAngles) return;
+      const { alpha, beta, gamma } = lastAngles;
       const screenAngle = window.screen.orientation?.angle ?? window.orientation ?? 0;
       deviceAngles.set(MathUtils.degToRad(beta), MathUtils.degToRad(alpha), MathUtils.degToRad(-gamma), 'YXZ');
-      // 端末の座標から背面カメラの向きに変換し、画面の回転も補正する。
-      camera.quaternion
+      devicePose
         .setFromEuler(deviceAngles)
         .multiply(uprightCamera)
         .multiply(screenRotation.setFromAxisAngle(cameraAxis, MathUtils.degToRad(-screenAngle)));
+
+      // 最初に届いた姿勢を基準にして、センサーの許可直後も配置済みの天体が跳ねないようにする。
+      if (!tracking.current.ready) {
+        worldOffset.copy(devicePose).invert().premultiply(camera.quaternion);
+        tracking.current.ready = true;
+      }
+      tracking.current.target.copy(worldOffset).multiply(devicePose);
+    };
+    const readOrientation = ({ alpha, beta, gamma }: DeviceOrientationEvent) => {
+      if (beta == null || gamma == null || !Number.isFinite(beta) || !Number.isFinite(gamma)) return;
+      lastAngles = { alpha: alpha != null && Number.isFinite(alpha) ? alpha : lastAngles?.alpha ?? 0, beta, gamma };
+      updateTarget();
     };
 
-    window.addEventListener('deviceorientation', updateCamera);
-    return () => window.removeEventListener('deviceorientation', updateCamera);
+    window.addEventListener('deviceorientation', readOrientation);
+    const screenOrientation = window.screen.orientation;
+    screenOrientation?.addEventListener('change', updateTarget);
+    window.addEventListener('orientationchange', updateTarget);
+    return () => {
+      tracking.current.ready = false;
+      window.removeEventListener('deviceorientation', readOrientation);
+      screenOrientation?.removeEventListener('change', updateTarget);
+      window.removeEventListener('orientationchange', updateTarget);
+    };
   }, [camera, enabled]);
+
+  useFrame((_, delta) => {
+    if (enabled && tracking.current.ready) {
+      camera.quaternion.slerp(tracking.current.target, 1 - Math.exp(-delta / 0.045));
+    }
+  });
 }
