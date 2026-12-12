@@ -28,5 +28,5 @@ export function bodyCenterInRoom(
 
 /** 天体の見えている半径（m） */
 export function bodyViewRadius(body: CelestialBody, isDraft: boolean): number {
-  return isDraft ? draftViewRadius(body.radius) : toMeters(bodySize(body.radius));
+  return isDraft ? draftViewRadius(body.radius, body.kind) : toMeters(bodySize(body.radius));
 }
