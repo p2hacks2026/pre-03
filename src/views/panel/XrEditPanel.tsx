@@ -27,6 +27,8 @@ type Props = {
   canUndo: boolean;
   onUndo: () => void;
   onFinishEditing?: () => void;
+  /** 配置済みの天体の編集を決める（パネルと手元の天体を閉じて、一列に戻す）。配置済みの天体を編集しているときだけ渡す */
+  onConfirmBody?: () => void;
   /**
    * まっさらな宇宙で最初に作った天体（主星）を編集している間は、タブの代わりに主星の候補を出す。
    * 「主星にする」で呼ぶ
@@ -50,6 +52,7 @@ export function XrEditPanel({
   canUndo,
   onUndo,
   onFinishEditing,
+  onConfirmBody,
   onConfirmPrimary,
   onChooseKind,
   canChooseStar = true,
@@ -66,7 +69,7 @@ export function XrEditPanel({
   }, [editorOpen]);
   const marker = useRef<THREE.Mesh>(null);
   const choosingPrimary = !!onConfirmPrimary;
-  const showFinish = onFinishEditing && !choosingPrimary && !onChooseKind;
+  const showFinish = (onFinishEditing || onConfirmBody) && !choosingPrimary && !onChooseKind;
   const footerHeight = showFinish ? 0.065 : 0;
   const showSelectedName = !showHelp && tab === 'preset';
   const detailRowHeight = !choosingPrimary && !onChooseKind && (onResumeDraft || showSelectedName) ? 0.045 : 0;
@@ -185,8 +188,11 @@ export function XrEditPanel({
           lines={['人差し指で天体に触れて編集する', 'つまんで距離を調整・両手の枠で大きさを調整',
             '手のひらを上に向けて2秒でホーム・保存を開く', '↶ で直前の編集を取り消す']} />}
         </>}
-        {showFinish && <PanelButton position={[0, bottom + 0.035]} width={0.24} height={0.046}
-          label="編集を終える" onPress={onFinishEditing} />}
+        {/* 配置済みの天体は「決定」で一列に戻す。「編集を終える」もあるときは左右に並べる */}
+        {showFinish && onConfirmBody && <PanelButton position={[onFinishEditing ? -0.082 : 0, bottom + 0.035]}
+          width={onFinishEditing ? 0.158 : 0.24} height={0.046} label="決定" color="#164a94" onPress={onConfirmBody} />}
+        {showFinish && onFinishEditing && <PanelButton position={[onConfirmBody ? 0.082 : 0, bottom + 0.035]}
+          width={onConfirmBody ? 0.158 : 0.24} height={0.046} label="編集を終える" onPress={onFinishEditing} />}
       </group>
     </>
   );

@@ -325,6 +325,24 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     changeEditing(false);
   };
 
+  // #137 配置済みの天体の編集を決める。色・柄などの変更は、変えたときにもう宇宙のデータに入っているので、
+  // 手元に浮かべた天体とパネルを閉じて、一列の天体に戻す（編集は続ける）
+  const confirmPlacedEdit = () => {
+    latestEdit.current = { ...latestEdit.current, placedPreview: null, selectedId: null };
+    setPlacedPreview(null);
+    setSelectedId(null);
+    setDraftInHand(false);
+  };
+  // 配置済みの天体を、新しい天体と同じように両手で握って運び、つまんで置いたとき：その距離に移して決め、編集を終えて再生する
+  const placePlacedByHand = (id: string, distance: number) => {
+    const body = latestEdit.current.bodies.find((item) => item.id === id);
+    if (!body) return;
+    // 2つ目の恒星は、新しく置くときと同じく主星から離す（keepSecondaryStarClear）
+    changeDistance(id, keepSecondaryStarClear(latestEdit.current.bodies, { ...body, distance }).distance);
+    confirmPlacedEdit();
+    changeEditing(false);
+  };
+
   // パネルを出した手（手のひらを上に向けた手）。光線で切る操作（CutToDelete）は、もう片方の手だけで使う
   const [panelSide, setPanelSide] = useState<Handedness | null>(null);
   function closePalmActions() {
@@ -1030,7 +1048,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     onOpen={togglePalmActions}
                     onIdle={() => { recordedGesture.current = null; }} />
                   {/* 既存の天体のプレビューは、編集パネルが実際に出ているときだけ見せる（保存の確認などでパネルが隠れたら一緒に隠す） */}
-                  {editing && foreground && !(activeDraft && draftInHand) && (activeDraft || editorPanelOpen) && <DraftBody key={foreground.body.id} body={foreground.body}
+                  {editing && foreground && !draftInHand && (activeDraft || editorPanelOpen) && <DraftBody key={foreground.body.id} body={foreground.body}
                     from={foreground.from} position={foreground.position} visible={!editPlaybackPlaying}
                     groupRef={activeDraft ? draftGroup : placedPreviewGroup} scaleRef={activeDraft ? draftScale : undefined}
                     displayedPositionRef={!activeDraft ? displayedPreviewPosition : undefined}
@@ -1042,10 +1060,16 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     hands={hands}
                     simRef={sceneSimRef}
                     handLock={handLock}
-                    draft={canEditWithHands && activeDraft && !choosingPrimary && !activeDraft.choosingKind ? { body: activeDraft.body, position: activeDraft.position } : null}
+                    draft={canEditWithHands && foreground && !choosingPrimary && !activeDraft?.choosingKind
+                      && (activeDraft || ((editorPanelOpen || draftInHand) && foreground.body.id !== bodies[0]?.id))
+                      ? { body: foreground.body, position: foreground.position } : null}
                     onModelError={handleModelError}
                     onHoldChange={setDraftInHand}
-                    onPlace={placeDraftByHand}
+                    onPlace={(distance) => {
+                      // 新しい天体は宇宙に入れ、配置済みの天体（#137）はその距離に移して決める
+                      if (activeDraft) placeDraftByHand(distance);
+                      else if (foreground) placePlacedByHand(foreground.body.id, distance);
+                    }}
                     draftScale={draftScale}
                   />
                   {/* 3Dパネルのボタンを、人差し指で触れて押せるようにする（PanelButton が手の状態を読む） */}
@@ -1060,15 +1084,17 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     canUndo={canUndoEdit}
                     onUndo={undoXrEdit}
                     onFinishEditing={inXrFlow && placed ? finishEditing : undefined}
+                    onConfirmBody={foreground && !activeDraft ? confirmPlacedEdit : undefined}
                     onConfirmPrimary={choosingPrimary ? confirmPrimary : undefined}
                     onChooseKind={activeDraft?.choosingKind ? chooseDraftKind : undefined}
                     canChooseStar={canAddBody(bodies, 'star')}
                     canChoosePlanet={canAddBody(bodies, 'planet')}
                   />
                   </FingerTouchContext.Provider>
-                  {/* 編集中でも作れる（新しい宇宙は編集から始まるので）。作りかけの天体があるときは作らない */}
+                  {/* 編集中でも作れる（新しい宇宙は編集から始まるので）。作りかけの天体があるときと、
+                      配置済みの天体を手元に出しているとき（両手で握って置くのと重ならないように。#137）は作らない */}
                   <CreateBodyGesture universe={editUniverse} hands={hands} simRef={sceneSimRef} handLock={handLock}
-                    enabled={canEditWithHands && !draft} onCreate={createDraft} />
+                    enabled={canEditWithHands && !draft && !(foreground && (editorPanelOpen || draftInHand))} onCreate={createDraft} />
                   <FrameToResize
                     universe={editUniverse}
                     hands={hands}
