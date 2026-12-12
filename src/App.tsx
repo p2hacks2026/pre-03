@@ -972,7 +972,13 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       {hasHints && mode !== 'xr' && (
         <div
           id="simulation-hints"
-          className={`sim-hint${(inPcFlow && pcStage === 'play') || (mode === 'pseudo-ar' && !editing) ? ' sim-hint--floating' : ''}`}
+          className={`sim-hint${
+            mode === 'pseudo-ar'
+              ? ' sim-hint--ar'
+              : inPcFlow && pcStage === 'play'
+                ? ' sim-hint--floating'
+                : ''
+          }`}
           role="status"
           aria-live="polite"
           tabIndex={-1}
@@ -990,7 +996,11 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             )}
           </div>
           {placed && (
-            <button type="button" onClick={requestReturnFromHint}>
+            <button
+              type="button"
+              className={mode === 'pseudo-ar' ? 'primary' : undefined}
+              onClick={requestReturnFromHint}
+            >
               編集に戻る
             </button>
           )}

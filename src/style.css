@@ -345,6 +345,34 @@ button.primary {
   width: 100%;
 }
 
+/* AR画面（pseudo-ar）用：他のARボタン・通知と統一したデザインで下部に配置 */
+.sim-hint.sim-hint--ar {
+  position: fixed;
+  inset: auto 0.75rem 0.75rem;
+  z-index: 100;
+  max-width: 26rem;
+  margin-inline: auto;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid #52698e;
+  border-radius: 0.5rem;
+  background: #172540;
+  color: #eef3ff;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  animation: sim-hint-fadein 0.25s ease-out;
+}
+
+.sim-hint.sim-hint--ar ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.sim-hint.sim-hint--ar button {
+  margin-top: 0.5rem;
+  width: 100%;
+  min-height: 2.75rem;
+}
+
 @keyframes sim-hint-fadein {
   from {
     opacity: 0;
