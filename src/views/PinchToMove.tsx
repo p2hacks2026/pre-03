@@ -1,12 +1,24 @@
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
-import { bodySize, fromMeters, GRAB_REACH_METERS, METERS_PER_DISTANCE, toMeters, XR_HEIGHT_RANGE_METERS } from '../config';
+import type { HorizontalOffset } from './ModeViews';
+import { bodySize, fromMeters, GRAB_REACH_METERS, METERS_PER_DISTANCE, toMeters, XR_HEIGHT_RANGE_METERS, XR_SIDE_RANGE_METERS } from '../config';
 import type { Handedness, HandLockOwner, Hands } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
 import type { SimBody, Universe, Vec3 } from '../types';
 import { createLabel } from './HandControls';
 import { placeOnOrbit, type OrbitObstacle } from './placeOnOrbit';
+
+// No.40（#43）つまんで距離を変える。Quest のモード（xr）のときだけ置く。
+// 惑星に指先を近づけると黄色い輪が出る。そこでつまむとつかめる（先につまんでから近づけてもよい）。
+// つかんだまま手を動かすと、主星からの距離が変わる。
+// 離すと、その距離でちょうど円を描く速さ（× speedRatio）で、また回り始める。
+// 編集中（keepOnLine）は、一列の並び（主星から +x 方向）を保ったまま、線に沿って距離だけ変える。
+// 編集中は一列の位置を距離（CelestialBody.distance）から描くので、つかんでいる間も距離をこまめに書き戻して、惑星が手についてくるようにする。
+// つかんでいる間、その惑星は重力・衝突の計算から外す（SimulationState.heldIds）。
+// 手を見失ったときは、少し待って戻らなければ取り消して、つかむ前の位置・速さに戻す。
+// 自分で指を離したときだけ、新しい距離に決める。
+// 主星（中心の天体）をつまんで動かすと、宇宙全体が上下・左右に動く。
 
 type Props = {
   universe: Universe;
@@ -17,6 +29,8 @@ type Props = {
   onDistanceChange: (id: string, distance: number) => void;
   handLock: RefObject<HandLockOwner | null>;
   universeHeight: RefObject<number>;
+  /** 宇宙をはじめの場所から水平にずらす量（m）。主星をつかんで左右に動かすと書き換える */
+  universeSide: RefObject<HorizontalOffset>;
 };
 
 type Grab = {
@@ -28,8 +42,14 @@ type Grab = {
   startDistance?: number;
   appliedDistance?: number;
   applySeconds: number;
+  /** 主星をつかんだとき：つかんだときの手の高さ・左右の位置と、宇宙の高さ・左右のずれ */
   startHandY?: number;
   startHeight?: number;
+  startHandX?: number;
+  startHandZ?: number;
+  startSide?: HorizontalOffset;
+  /** 主星をつかんだときの、自分から見た右の向き（水平）。手をこの向きに動かした分だけ、宇宙を左右に動かす */
+  right?: HorizontalOffset;
 };
 type Nearest = { id: string; gap: number };
 
@@ -39,7 +59,9 @@ const LOST_GRACE_SECONDS = 0.5;
 const APPLY_INTERVAL = 0.1;
 const LABEL_INTERVAL = 0.2;
 
-export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceChange, handLock, universeHeight, enabled = true }: Props) {
+export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceChange, handLock, universeHeight, universeSide, enabled = true }: Props) {
+  const camera = useThree((state) => state.camera);
+  // 宇宙の置き場所（親の group）。手の位置（部屋の中の位置）を宇宙の中の位置に直すのに使う
   const anchor = useRef<THREE.Group>(null);
   const grabMarker = useRef<THREE.Mesh>(null);
   const hoverMarker = useRef<THREE.Mesh>(null);
@@ -151,7 +173,11 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
             lostSeconds: 0,
             startDistance: universe.bodies.find((b) => b.id === n.id)?.distance,
             applySeconds: 0,
-            ...(n.id === primary?.id && { startHandY: hands[side].pinchPoint?.y ?? 0, startHeight: universeHeight.current }),
+            ...(n.id === primary?.id && {
+              startHandY: hands[side].pinchPoint?.y ?? 0, startHeight: universeHeight.current,
+              startHandX: hands[side].pinchPoint?.x ?? 0, startHandZ: hands[side].pinchPoint?.z ?? 0,
+              startSide: { ...universeSide.current }, right: rightOf(camera),
+            }),
           };
           break;
         }
@@ -162,11 +188,21 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
     const body = g ? bodies.find((b) => b.id === g.id) : undefined;
     if (g && (!body || !body.alive || !primary)) grab.current = null;
 
+    // 主星をつかんでいる：手を動かした分だけ、宇宙全体を上下・左右に動かす
     if (g && body && body === primary && g.startHandY !== undefined && g.startHeight !== undefined) {
-      const handY = hands[g.side].pinchPoint?.y;
-      if (handY !== undefined) {
-        const { min, max } = XR_HEIGHT_RANGE_METERS;
-        universeHeight.current = Math.min(max, Math.max(min, g.startHeight + (handY - g.startHandY)));
+      const point = hands[g.side].pinchPoint;
+      if (point) {
+        const height = XR_HEIGHT_RANGE_METERS;
+        universeHeight.current = Math.min(height.max, Math.max(height.min, g.startHeight + (point.y - g.startHandY)));
+        if (g.startHandX !== undefined && g.startHandZ !== undefined && g.startSide && g.right) {
+          // 手の動きのうち、自分から見た左右の成分だけを使う（前後に動いても宇宙は近づいたり離れたりしない）
+          const along = (point.x - g.startHandX) * g.right.x + (point.z - g.startHandZ) * g.right.z;
+          const x = g.startSide.x + along * g.right.x;
+          const z = g.startSide.z + along * g.right.z;
+          const length = Math.hypot(x, z);
+          const scale = length > XR_SIDE_RANGE_METERS ? XR_SIDE_RANGE_METERS / length : 1;
+          universeSide.current = { x: x * scale, z: z * scale };
+        }
       }
       if (!hands[g.side].visible || !hands[g.side].pinching) grab.current = null;
     } else if (g && body && body.alive && primary) {
@@ -226,9 +262,9 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
       labelTimer.current = 0;
       const nameOf = (id: string) => universe.bodies.find((b) => b.id === id)?.name ?? id;
       const first = !grabbed
-        ? '惑星をつまむと距離、主星をつまむと高さが変わります'
+        ? '惑星をつまむと距離、主星をつまむと宇宙の場所が変わります'
         : grabbed.id === primary?.id
-          ? `上下に動かすと宇宙の高さが変わります（床から${Math.round(universeHeight.current * 100)}cm）`
+          ? `上下・左右に動かすと宇宙が動きます（床から${Math.round(universeHeight.current * 100)}cm）`
           : grabbed.lostSeconds > 0
             ? `手を見失いました。すぐ戻らないと${nameOf(grabbed.id)}は元の位置に戻ります`
             : `${nameOf(grabbed.id)}をつかんでいます（${keepOnLine ? '離すと距離が決まります' : '離すと回り始めます'}）`;
@@ -281,4 +317,12 @@ function findNearestBody(universe: Universe, bodies: SimBody[], p: THREE.Vector3
     if (!best || gap < best.gap) best = { id: body.id, gap };
   }
   return best;
+}
+
+/** 自分（カメラ）から見た右の向き（水平・長さ 1） */
+function rightOf(camera: THREE.Camera): HorizontalOffset {
+  const look = camera.getWorldDirection(new THREE.Vector3());
+  const length = Math.hypot(look.x, look.z);
+  if (length < 1e-6) return { x: 1, z: 0 };
+  return { x: -look.z / length, z: look.x / length };
 }

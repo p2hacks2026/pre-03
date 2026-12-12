@@ -1,9 +1,11 @@
 import { BODY_MODELS, isBodyModelId } from './bodyModels';
 import { MAX_PLANETS, MAX_STARS } from './config';
+import { BODY_PATTERNS } from './core/bodyEdits';
 import type { CelestialBody, Universe } from './types';
 
 type UniverseSettings = Pick<Universe, 'bodies'>;
 export type SavedUniverse = Pick<Universe, 'id' | 'createdAt' | 'name'> & UniverseSettings & { updatedAt: string };
+type StoredUniverse = SavedUniverse & { autoNamed?: unknown };
 type Library = { universes: SavedUniverse[]; lastNumber?: string };
 
 const storageKey = 'my-universe:library';
@@ -15,13 +17,13 @@ function isBody(value: unknown): value is CelestialBody {
     typeof body.name === 'string' && Boolean(body.name.trim()) &&
     (body.kind === 'star' || body.kind === 'planet') &&
     (body.model === undefined || (isBodyModelId(body.model) && BODY_MODELS[body.model].kind === body.kind)) &&
-    (body.pattern === 'none' || body.pattern === 'stripe' || body.pattern === 'spot') &&
+    body.pattern !== undefined && BODY_PATTERNS.includes(body.pattern) &&
     typeof body.color === 'string' && /^#[\da-f]{6}$/i.test(body.color) &&
     [body.radius, body.mass, body.distance, body.speedRatio].every(Number.isFinite) &&
     body.radius! > 0 && body.mass! > 0 && body.distance! >= 0 && body.speedRatio! >= 0;
 }
 
-function isUniverse(value: unknown): value is SavedUniverse {
+function isUniverse(value: unknown): value is StoredUniverse {
   if (!value || typeof value !== 'object') return false;
   const record = value as Partial<SavedUniverse>;
   if (typeof record.id !== 'string' || !record.id || typeof record.name !== 'string' || !record.name.trim() ||
@@ -46,11 +48,18 @@ function read(): Library {
     throw new Error('保存データを読み込めませんでした。');
   }
   if (data?.version !== 1 || !Array.isArray(data.universes) || !data.universes.every(isUniverse) ||
-    (data.lastNumber !== undefined && (typeof data.lastNumber !== 'string' || !/^[0-9]+$/.test(data.lastNumber))) ||
     new Set(data.universes.map((universe) => universe.id)).size !== data.universes.length) {
     throw new Error('保存データの形式を確認できませんでした。');
   }
-  return { universes: data.universes, lastNumber: data.lastNumber };
+  // 連番が無効でも宇宙は読み込める。次の新規保存で既存の名前から連番を復元する。
+  const lastNumber = typeof data.lastNumber === 'string' && /^[0-9]+$/.test(data.lastNumber)
+    ? data.lastNumber : undefined;
+  // プレビュー版で自動命名された数字名を読み替え、次の書き込みで名前として保存する。
+  const universes = data.universes.map(({ autoNamed, ...record }: StoredUniverse) =>
+    autoNamed === true && /^[0-9]+$/.test(record.name)
+      ? { ...record, name: `宇宙${record.name}` }
+      : record);
+  return { universes, lastNumber };
 }
 
 function write({ universes, lastNumber }: Library) {
@@ -94,15 +103,15 @@ export const universeRepository = {
       const { universes, lastNumber } = read();
       let highest = BigInt(lastNumber ?? '0');
       for (const { name } of universes) {
-        const digits = name.trim().normalize('NFKC');
+        const digits = name.normalize('NFKC').trim().replace(/^宇宙\s*/, '');
         if (!/^[0-9]+$/.test(digits)) continue;
         const number = BigInt(digits);
         if (number > highest) highest = number;
       }
-      const name = String(highest + 1n);
+      const nextNumber = String(highest + 1n);
       const now = new Date().toISOString();
-      const record = { ...settings, name, id: createId(), createdAt: now, updatedAt: now };
-      write({ universes: [...universes, record], lastNumber: name });
+      const record: SavedUniverse = { ...settings, name: `宇宙${nextNumber}`, id: createId(), createdAt: now, updatedAt: now };
+      write({ universes: [...universes, record], lastNumber: nextNumber });
       return record;
     });
   },

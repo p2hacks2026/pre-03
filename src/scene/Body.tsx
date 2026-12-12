@@ -5,6 +5,9 @@ import type { Group } from 'three';
 import { BODY_MODELS, isBodyModelId, type BodyModelId } from '../bodyModels';
 import { bodySize, toMeters } from '../config';
 import type { CelestialBody } from '../types';
+import { patternTurn, usePatternTextures } from './patternTexture';
+import { StarGlow } from './StarGlow';
+import { StarSurfaceMaterial } from './StarSurfaceMaterial';
 
 type BodyProps = {
   body: CelestialBody;
@@ -33,14 +36,23 @@ class ModelErrorBoundary extends Component<
   }
 }
 
-function BodyModel({ kind, color, preview }: Pick<CelestialBody, 'kind' | 'color'> & { preview: boolean }) {
+function BodyModel({ id, kind, color, pattern, preview }: Pick<CelestialBody, 'id' | 'kind' | 'color' | 'pattern'> & { preview: boolean }) {
+  // 柄（#14）があるときは、色を塗った柄のテクスチャを貼る。色はテクスチャに入っているので、材質の色は白にする
+  const textures = usePatternTextures(pattern, color);
+  const map = textures?.map ?? null;
+  const bump = textures?.bump ?? null;
+  const surfaceColor = map ? '#ffffff' : color;
+  // 貼るテクスチャの有無が変わったら、材質を作り直す（three.js は材質を作り直さないと反映しない）
+  const look = `${map ? 'pattern' : 'plain'}${bump ? '-bump' : ''}`;
   return (
-    <mesh>
-      <sphereGeometry args={[1, 32, 32]} />
+    <mesh rotation={map ? patternTurn(id) : undefined}>
+      <sphereGeometry args={map ? [1, 64, 48] : [1, 32, 32]} />
       {kind === 'star' ? (
-        <meshBasicMaterial color={color} />
+        <StarSurfaceMaterial color={color} map={map} />
       ) : (
-        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={preview ? 0.15 : 0} />
+        <meshStandardMaterial key={look} color={surfaceColor} map={map}
+          bumpMap={bump} bumpScale={bump ? 2 : 1}
+          emissive={surfaceColor} emissiveMap={map} emissiveIntensity={preview ? 0.15 : 0} />
       )}
     </mesh>
   );
@@ -53,11 +65,12 @@ function ExternalBodyModel({ model }: { model: BodyModelId }) {
 
 export function Body({ body, ref, onClick, previewRadius, onModelError }: BodyProps) {
   const model = body.model && isBodyModelId(body.model) ? body.model : undefined;
-  const sphere = <BodyModel kind={body.kind} color={body.color} preview={previewRadius !== undefined} />;
+  const sphere = <BodyModel id={body.id} kind={body.kind} color={body.color} pattern={body.pattern} preview={previewRadius !== undefined} />;
 
   return (
     <group ref={ref} onClick={onClick}>
       <group scale={previewRadius ?? toMeters(bodySize(body.radius))}>
+        {body.kind === 'star' && <StarGlow color={body.color} />}
         {model ? (
           <ModelErrorBoundary key={model} fallback={sphere} onError={() => onModelError(model)}>
             <Suspense fallback={sphere}>

@@ -119,10 +119,10 @@ export function PcSessionControls({
       </PcDialog>;
       case 'save': return <PcDialog title="保存方法を選ぶ" onClose={close}>
         {saveStatus || errorMessage}
-        <div className="pc-flow-actions">
-          <button type="button" disabled={saving} onClick={close}>キャンセル</button>
+        <div className="pc-save-options">
           <button type="button" disabled={saving} onClick={() => saveSettings()}>新規保存</button>
           <button type="button" disabled={saving} className="primary" onClick={() => saveSettings(true)}>上書き保存</button>
+          <button type="button" className="pc-save-cancel" disabled={saving} onClick={close}>キャンセル</button>
         </div>
       </PcDialog>;
       case 'new-save': return <PcDialog title="宇宙を保存" onClose={close}>

@@ -20,6 +20,14 @@ import type { CelestialBody, Vec3 } from '../types';
 import { DRAFT_SPIN_SPEED, DraftLook, draftViewRadius } from './DraftBody';
 import { placeOnOrbit, type OrbitObstacle } from './placeOnOrbit';
 
+// #56 編集が終わった天体（下書き）を、手で宇宙に置く。Quest のモード（xr）で、下書きがあるときだけ動く。
+// 1. 下書きの天体を両手で握るように、両手の指を組んで握る（CLASP_HOLD_SECONDS 続ける）
+//    両手を近づけていく間は、天体が両手の間の幅に合わせて小さくなる
+//    → 天体が手の中に移り、右手の人差し指の先が光る
+// 2. 右手の人差し指だけを立てると、指先から少し浮いた所に天体が出てくる（編集中と同じように自転する）。一列のどこに入るかを、線の上の網で示す
+// 3. 置きたい場所まで動かして、左手で親指と人差し指をつまむと、その距離で一列に入る
+// 手を下ろして（両手とも見えなくなって）しばらくたつと取り消し。天体は元の場所に戻る。
+
 type Props = {
   hands: Hands;
   simRef: RefObject<SimulationState>;
@@ -109,7 +117,7 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
         const pointing = indexPointing(right);
         if (pointing || phase.current === 'holding') {
           const dir = right.indexDirection ?? { x: 0, y: 1, z: 0 };
-          const ahead = CARRY_FLOAT_METERS + draftViewRadius(draft.body.radius);
+          const ahead = CARRY_FLOAT_METERS + draftViewRadius(draft.body.radius, draft.body.kind);
           toLocal({ x: right.indexTip.x + dir.x * ahead, y: right.indexTip.y + dir.y * ahead, z: right.indexTip.z + dir.z * ahead }, carriedCenter.current);
         }
         if (phase.current === 'holding' && pointing) setPhase('pointing');
@@ -171,7 +179,7 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
     const center = toLocal({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 }, new THREE.Vector3());
     if (center.distanceTo(new THREE.Vector3(...draft.position)) > CLASP_NEAR_DRAFT_METERS) return 1;
     const room = Math.max(0, Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) - CLASP_HAND_THICKNESS_METERS - 2 * HAND_BODY_GAP_METERS);
-    const radius = draftViewRadius(draft.body.radius);
+    const radius = draftViewRadius(draft.body.radius, draft.body.kind);
     return Math.min(1, Math.max(0.1, room / 2 / radius));
   };
 

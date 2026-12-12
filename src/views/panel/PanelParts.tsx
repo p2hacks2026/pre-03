@@ -153,7 +153,7 @@ type ButtonProps = {
   fontSize?: number;
   /** ボタンの色。色を選ぶボタンは、その色にする */
   color?: string;
-  textColor?: string;
+  destructive?: boolean;
   /** 今選ばれている（枠を付ける） */
   active?: boolean;
   disabled?: boolean;
@@ -169,7 +169,7 @@ export function PanelButton({
   icon,
   fontSize = height * 0.5,
   color = '#86caff',
-  textColor,
+  destructive = false,
   active = false,
   disabled = false,
   onPress,
@@ -192,11 +192,14 @@ export function PanelButton({
   // （押して画面が切り替わったとき、同じ場所に出た別のボタンまで続けて押されないように）
   const lastPressAt = useRef(performance.now());
   const [pressed, setPressed] = useState(false);
-  const { light } = usePanelAppearance();
-  const background = disabled ? (light ? '#829ab1' : '#334b61') : pressed ? '#167aa9' : hover ? lighten(color) : color;
+  const { light, text } = usePanelAppearance();
+  const showDestructiveTint = destructive && !disabled;
+  const background = showDestructiveTint
+    ? `rgba(232, 108, 119, ${pressed ? 0.5 : hover ? 0.4 : 0.3})`
+    : disabled ? (light ? '#829ab1' : '#334b61') : pressed ? '#167aa9' : hover ? lighten(color) : color;
   const texture = useTextTexture([label], width, height, {
     background,
-    color: textColor ?? readableTextColor(background),
+    color: showDestructiveTint ? text : readableTextColor(background),
     fontSize,
     align: 'center',
     cutCorners: true,

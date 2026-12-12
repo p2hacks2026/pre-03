@@ -196,7 +196,8 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
       obstacles.push({ distance: dist, radius: b.radius });
     }
 
-    const radius = Math.max(RADIUS_RANGE.min, fromMeters(radiusMeters.current) / BODY_SIZE_SCALE);
+    // 手の間の白い天体と同じ大きさに見えるように、倍率（BODY_SIZE_SCALE）で割って半径にする
+    const radius = Math.max(RADIUS_RANGE.planet.min, fromMeters(radiusMeters.current) / BODY_SIZE_SCALE);
     const dx = fromMeters(p.x) - primary.position[0];
     const dz = fromMeters(p.z) - primary.position[2];
     const placed = placeOnOrbit(primary, primaryBody.mass, dx, dz, 1, EARTH_MASS, radius, obstacles);

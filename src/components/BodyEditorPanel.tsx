@@ -6,11 +6,14 @@ import {
   canAddBody,
   DISTANCE_RANGE,
   MASS_RANGE,
+  BODY_PATTERNS,
   PATTERN_LABEL,
   RADIUS_RANGE,
+  minDistanceFrom,
   removeBody,
   updateBody,
 } from '../core/bodyEdits';
+import { hasBodyModel, MODEL_PATTERN_NOTE } from '../bodyModels';
 import { sampleUniverse } from '../sample';
 import { bodyPresets } from '../presets';
 import type { BodyKind, BodyPattern, CelestialBody } from '../types';
@@ -267,7 +270,11 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
       <div className="pc-editor-tabs" role="group" aria-label="天体の種類">
         {(['star', 'planet'] as const).map((kind) => (
           <button type="button" key={kind} aria-pressed={customKind === kind} disabled={disabled}
-            onClick={() => { setCustomKind(kind); setSelectedPreset(null); }}>
+            onClick={() => {
+              setCustomKind(kind);
+              setSelectedPreset(null);
+              setCustomRadius((radius) => Math.min(radius, RADIUS_RANGE[kind].max));
+            }}>
             {kind === 'star' ? '恒星' : '惑星'}
           </button>
         ))}
@@ -434,9 +441,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
               disabled={disabled}
               onChange={(e) => setCustomPattern(e.target.value as BodyPattern)}
             >
-              <option value="none">{PATTERN_LABEL.none}</option>
-              <option value="stripe">{PATTERN_LABEL.stripe}</option>
-              <option value="spot">{PATTERN_LABEL.spot}</option>
+              {BODY_PATTERNS.map((pattern) => <option key={pattern} value={pattern}>{PATTERN_LABEL[pattern]}</option>)}
             </select>
           </label>
 
@@ -444,8 +449,8 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
             <span>大きさ（半径）: {customRadius.toFixed(2)}</span>
             <input
               type="range"
-              min={RADIUS_RANGE.min}
-              max={RADIUS_RANGE.max}
+              min={RADIUS_RANGE[customKind].min}
+              max={RADIUS_RANGE[customKind].max}
               step={0.01}
               value={customRadius}
               disabled={disabled}
@@ -698,23 +703,23 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                     <span>模様:</span>
                     <select
                       value={body.pattern}
-                      disabled={disabled}
+                      disabled={disabled || hasBodyModel(body)}
+                      title={hasBodyModel(body) ? MODEL_PATTERN_NOTE : undefined}
                       onChange={(e) =>
                         handleUpdateBody(body.id, { pattern: e.target.value as BodyPattern })
                       }
                     >
-                      <option value="none">{PATTERN_LABEL.none}</option>
-                      <option value="stripe">{PATTERN_LABEL.stripe}</option>
-                      <option value="spot">{PATTERN_LABEL.spot}</option>
+                      {BODY_PATTERNS.map((pattern) => <option key={pattern} value={pattern}>{PATTERN_LABEL[pattern]}</option>)}
                     </select>
+                    {hasBodyModel(body) && <span style={{ fontSize: '0.75em', color: '#94a3b8' }}>（{MODEL_PATTERN_NOTE}）</span>}
                   </label>
 
                   <label style={{ display: 'grid', gap: '2px' }}>
                     <span>大きさ（半径）: {body.radius.toFixed(2)}</span>
                     <input
                       type="range"
-                      min={RADIUS_RANGE.min}
-                      max={RADIUS_RANGE.max}
+                      min={RADIUS_RANGE[body.kind].min}
+                      max={RADIUS_RANGE[body.kind].max}
                       step={0.01}
                       value={body.radius}
                       disabled={disabled}
@@ -753,7 +758,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                   )}
                 </div>
               )}
-
               {/* 距離のバー（実際の安全距離を下限にし、表示と刻み幅を一致させる） */}
               {!isPrimary && (() => {
                 const safeMinDistance = Math.min(
@@ -767,7 +771,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                       type="range"
                       min={safeMinDistance}
                       max={DISTANCE_RANGE.max}
-                      step={0.05}
+                      step={0.01}
                       value={body.distance}
                       disabled={disabled}
                       onChange={(e) =>
