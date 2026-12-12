@@ -78,8 +78,9 @@ export function removeBody(bodies: CelestialBody[], id: string): CelestialBody[]
 
 /**
  * 天体の一部を変える。範囲の外の値は、範囲の中に収める。主星の距離は 0 のまま。
- * 変えた天体の距離は、主星に飲み込まれない距離（minDistanceFrom）より外にする。
- * 主星を大きくしたときは、近すぎる天体を外へ出す（pushOutFromPrimary）
+ * 大きさか距離を変えた天体は、主星に飲み込まれない距離（minDistanceFrom）より外にする（色や速さだけなら距離は変えない）。
+ * 主星を大きくしたときは、近すぎる天体を外へ出す（pushOutFromPrimary）。
+ * 外へ出すと距離の上限を超えてしまうときは、全部が収まる大きさまでで止める
  */
 export function updateBody(bodies: CelestialBody[], id: string, patch: Partial<Omit<CelestialBody, 'id' | 'kind'>>): CelestialBody[] {
   const edited = bodies.map((body, index) => {
@@ -94,10 +95,19 @@ export function updateBody(bodies: CelestialBody[], id: string, patch: Partial<O
   const primaryRadius = edited[0]?.radius ?? 0;
   if (bodies[0]?.id === id) {
     // 主星の半径が増えたときだけ押し出す（色などを変えただけでは動かさない）
-    return primaryRadius > bodies[0].radius ? pushOutFromPrimary(edited) : edited;
+    const before = bodies[0].radius;
+    if (primaryRadius <= before) return edited;
+    // 収まらなければ 0.01 ずつ小さくして、全部が距離の上限までに収まる大きさを探す
+    for (let radius = primaryRadius; radius > before; radius = Math.round((radius - 0.01) * 100) / 100) {
+      const pushed = pushOutFromPrimary(edited.map((body, index) => index === 0 ? { ...body, radius } : body));
+      if (pushed) return pushed;
+    }
+    return edited.map((body, index) => index === 0 ? { ...body, radius: before } : body);
   }
+  const original = bodies.find((body) => body.id === id);
+  const placementChanged = patch.distance !== undefined || (original !== undefined && patch.radius !== undefined && patch.radius !== original.radius);
   return edited.map((body, index) => {
-    if (index === 0 || body.id !== id) return body;
+    if (index === 0 || body.id !== id || !placementChanged) return body;
     const distance = clamp(body.distance, minDistanceFrom(primaryRadius, body.radius), DISTANCE_RANGE.max);
     return distance === body.distance ? body : { ...body, distance };
   });
@@ -105,9 +115,10 @@ export function updateBody(bodies: CelestialBody[], id: string, patch: Partial<O
 
 /**
  * 主星に近すぎる天体を、主星に飲み込まれない距離まで外へ出す。
- * 外へ出した天体が、その外側の天体とぶつからないように、内側から順に見て、ぶつかるものも続けて外へ出す
+ * 外へ出した天体が、その外側の天体とぶつからないように、内側から順に見て、ぶつかるものも続けて外へ出す。
+ * 距離の上限（DISTANCE_RANGE.max）までに収まらないときは null
  */
-function pushOutFromPrimary(bodies: CelestialBody[]): CelestialBody[] {
+function pushOutFromPrimary(bodies: CelestialBody[]): CelestialBody[] | null {
   const primaryRadius = bodies[0]?.radius ?? 0;
   const order = bodies.slice(1).sort((a, b) => a.distance - b.distance);
   const moved = new Map<string, number>();
@@ -118,7 +129,9 @@ function pushOutFromPrimary(bodies: CelestialBody[]): CelestialBody[] {
     if (previous?.moved) {
       distance = Math.max(distance, previous.distance + bodySize(previous.radius) + bodySize(body.radius) + ORBIT_GAP);
     }
-    distance = Math.min(DISTANCE_RANGE.max, Math.round(distance * 100) / 100);
+    // 0.01 単位に切り上げる（切り捨てると、わずかに重なることがある）
+    distance = Math.ceil(distance * 100 - 1e-9) / 100;
+    if (distance > DISTANCE_RANGE.max) return null;
     const isMoved = distance !== body.distance;
     if (isMoved) moved.set(body.id, distance);
     previous = { distance, radius: body.radius, moved: isMoved };
