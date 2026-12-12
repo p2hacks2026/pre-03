@@ -18,7 +18,7 @@ import { EDITOR_PANEL_WIDTH, usePanelPlacement } from './usePanelPlacement';
 type Props = {
   universe: Universe;
   simRef: RefObject<SimulationState>;
-  besideBody?: { group: RefObject<THREE.Group | null>; radius: number };
+  besideBody?: { group: RefObject<THREE.Group | null>; radius: number; kind: BodyKind };
   /** 選んでいる天体（両手で天体を作ったときは、その天体が選ばれた状態で開く） */
   selectedId: string | null;
   onResumeDraft?: () => void;
@@ -77,7 +77,7 @@ export function XrEditPanel({
   const top = panelTop - detailRowHeight;
   const panel = usePanelPlacement(null, editorHeight, besideBody ? {
     group: besideBody.group,
-    radius: draftViewRadius(besideBody.radius) * 1.2,
+    radius: draftViewRadius(besideBody.radius, besideBody.kind) * 1.2,
     panelWidth: EDITOR_PANEL_WIDTH,
   } : undefined);
 

@@ -29,7 +29,7 @@ export function SelectedPreview({ body, position }: Props) {
   const spin = useRef<THREE.Group>(null);
   const scale = useRef(new THREE.Vector3());
   const hands = useContext(FingerTouchContext);
-  useSwipeSpin(spin, () => draftViewRadius(body.radius), hands, DRAFT_SPIN_SPEED);
+  useSwipeSpin(spin, () => draftViewRadius(body.radius, body.kind), hands, DRAFT_SPIN_SPEED);
 
   useEffect(
     () => () => {
@@ -44,7 +44,7 @@ export function SelectedPreview({ body, position }: Props) {
     // 部屋の中の位置と半径を知らせる
     s.getWorldPosition(current.center);
     s.getWorldScale(scale.current);
-    current.radius = draftViewRadius(body.radius) * scale.current.x;
+    current.radius = draftViewRadius(body.radius, body.kind) * scale.current.x;
     current.id = body.id;
   });
 

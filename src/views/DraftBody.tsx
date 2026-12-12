@@ -5,7 +5,7 @@ import type { BodyModelId } from '../bodyModels';
 import { RADIUS_RANGE } from '../core/bodyEdits';
 import type { Hands } from '../input/hands';
 import { Body } from '../scene/Body';
-import type { CelestialBody, Vec3 } from '../types';
+import type { BodyKind, CelestialBody, Vec3 } from '../types';
 import { useSwipeSpin } from './swipeSpin';
 
 // 両手で作ったばかりの天体（下書き）。編集の間は宇宙の一列には入れず、目の前に浮かべておく（#56）。
@@ -21,8 +21,9 @@ const MOVE_SECONDS = 0.6;
 export const DRAFT_SPIN_SPEED = 0.6;
 
 /** 天体の大きさ（距離の単位）を、見せる半径（m）に直す。大きさの範囲の中での割合を、見せる範囲に当てはめる */
-export function draftViewRadius(radius: number): number {
-  const t = (radius - RADIUS_RANGE.min) / (RADIUS_RANGE.max - RADIUS_RANGE.min);
+export function draftViewRadius(radius: number, kind: BodyKind): number {
+  const range = RADIUS_RANGE[kind];
+  const t = (radius - range.min) / (range.max - range.min);
   const clamped = Math.min(1, Math.max(0, t));
   return DRAFT_VIEW_RADIUS.min + clamped * (DRAFT_VIEW_RADIUS.max - DRAFT_VIEW_RADIUS.min);
 }
@@ -66,7 +67,7 @@ export function DraftBody({ body, from, position, onModelError, groupRef, displa
   const elapsed = useRef(0);
   const start = useRef(new THREE.Vector3());
   const end = useRef(new THREE.Vector3());
-  useSwipeSpin(spin, () => draftViewRadius(body.radius) * (scaleRef?.current ?? 1), visible ? hands ?? null : null, DRAFT_SPIN_SPEED);
+  useSwipeSpin(spin, () => draftViewRadius(body.radius, body.kind) * (scaleRef?.current ?? 1), visible ? hands ?? null : null, DRAFT_SPIN_SPEED);
 
   useFrame((_, delta) => {
     const group = mover.current;
@@ -95,7 +96,7 @@ export function DraftLook({ body, onModelError = () => {} }: {
   body: CelestialBody;
   onModelError?: (model: BodyModelId) => void;
 }) {
-  const radius = draftViewRadius(body.radius);
+  const radius = draftViewRadius(body.radius, body.kind);
   return (
     <>
       <Body body={body} previewRadius={radius} onModelError={onModelError} />

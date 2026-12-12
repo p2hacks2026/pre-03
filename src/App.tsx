@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { Camera, Group } from 'three';
 import { BodyEditorPanel } from './components/BodyEditorPanel';
 import { BODY_MODELS, type BodyModelId } from './bodyModels';
-import { TIME_SCALES } from './config';
+import { bodySize, TIME_SCALES } from './config';
 import { canAddBody, DISTANCE_RANGE, SPEED_RATIO_RANGE, updateBody } from './core/bodyEdits';
 import { hintFor } from './core/hints';
 import { GalaxyNameForm } from './GalaxyNameForm';
@@ -26,7 +26,7 @@ import { DraftBody, type BodyEditPlacement } from './views/DraftBody';
 import { FrameToResize } from './views/FrameToResize';
 import { HandControls } from './views/HandControls';
 import { ModeSwitcher } from './views/ModeSwitcher';
-import { ModeView, XR_DEFAULT_HEIGHT } from './views/ModeViews';
+import { type HorizontalOffset, ModeView, XR_DEFAULT_HEIGHT } from './views/ModeViews';
 import { OffscreenAlert } from './views/OffscreenAlert';
 import { PinchToMove } from './views/PinchToMove';
 import { PlaceDraftGesture } from './views/PlaceDraftGesture';
@@ -239,7 +239,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setSelectedId(id);
     if (placement) {
       setPlacedPreview((previous) => {
-        if (previous?.id === id) return previous;
+        if (previous?.id === id && editorPanelOpen) return previous;
         displayedPreviewPosition.current = [...placement.from];
         return { ...placement, id };
       });
@@ -271,7 +271,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   function keepSecondaryStarClear(bodies: CelestialBody[], body: CelestialBody) {
     const primary = bodies[0];
     if (!primary || body.kind !== 'star') return body;
-    const clearance = primary.radius + body.radius + 0.02;
+    // 見える大きさ（bodySize）で、ぶつからない距離を決める
+    const clearance = bodySize(primary.radius) + bodySize(body.radius) + 0.02;
     // 通常の初速は主星の質量だけで計算する。恒星同士では近星点が手前に来る分も空ける。
     const minimumDistance = body.speedRatio === 1
       ? Math.min(DISTANCE_RANGE.max, clearance * (1 + 2 * body.mass / primary.mass))
@@ -437,6 +438,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
 
   // Quest で宇宙を置く高さ（m）。主星をつまんで上下に動かすと変わる。モードを切り替えても残す
   const universeHeight = useRef(XR_DEFAULT_HEIGHT);
+  /** Quest で宇宙をはじめの場所から水平にずらす量（m）。主星をつまんで左右に動かす */
+  const universeSide = useRef<HorizontalOffset>({ x: 0, z: 0 });
 
   // 3Dパネルでの変更。下書きへの変更は下書きに、それ以外は宇宙に振り分ける
   const changeBodies = (change: (bodies: CelestialBody[]) => CelestialBody[]) => {
@@ -649,7 +652,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const xrGesturesEnabled = !xrFinishRequested && !legacyHomeConfirm &&
     !(inXrFlow && xrDialogOpen) && !browserName && !helpOpen && !xrBusy;
   const editPanelAnchor = editing && xrGesturesEnabled && !xrActionsPalm && !draftInHand && foreground
-    ? { group: activeDraft ? draftGroup : placedPreviewGroup, radius: foreground.body.radius } : undefined;
+    ? { group: activeDraft ? draftGroup : placedPreviewGroup, radius: foreground.body.radius, kind: foreground.body.kind } : undefined;
   const editorPanelOpen = Boolean(editPanelAnchor);
   const editPlaybackActive = mode === 'xr' && editing && editPlayback !== 'ready';
   const editPlaybackPlaying = editPlaybackActive && editPlayback === 'playing' && !editorPanelOpen;
@@ -697,6 +700,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     handLock.current = null;
     keepSimulationOnce.current = false;
     universeHeight.current = XR_DEFAULT_HEIGHT;
+    universeSide.current = { x: 0, z: 0 };
     setXrWorkspaceOpen(true);
   }
 
@@ -954,6 +958,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             <ModeView
               mode={mode}
               xrHeight={universeHeight}
+              xrSide={universeSide}
               origin={starPosition}
               onPlace={placeStar}
               orientationEnabled={orientationEnabled}
@@ -1043,6 +1048,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     onDistanceChange={changeDistance}
                     handLock={handLock}
                     universeHeight={universeHeight}
+                    universeSide={universeSide}
                   />
                   {/* 手の操作：指でつついて選ぶ・光線で切って消す（編集中）、つまんでひねって宇宙の速さを変える（再生画面）。
                       つまんで動かす（PinchToMove）より後に置き、先に手を持った操作を優先する。ダイアログを出している間などは止める */}
