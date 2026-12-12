@@ -405,6 +405,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                 key={c}
                 type="button"
                 aria-label={`色を${c}にする`}
+                className="body-color-swatch"
                 disabled={disabled}
                 onClick={() => setCustomColor(c)}
                 style={{
@@ -477,15 +478,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
             <button
               type="button"
               onClick={handleAddCustomBody}
-              style={{
-                padding: '8px 14px',
-                borderRadius: '8px',
-                border: 'none',
-                background: '#3b82f6',
-                color: '#fff',
-                fontWeight: 'bold',
-                cursor: 'pointer',
-              }}
+              className="primary"
             >
               この天体を追加する
             </button>
@@ -654,6 +647,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                         key={c}
                         type="button"
                         aria-label={`色を${c}にする`}
+                        className="body-color-swatch"
                         disabled={disabled}
                         onClick={() => handleUpdateBody(body.id, { color: c })}
                         style={{

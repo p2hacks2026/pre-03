@@ -2,6 +2,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
 import type { Handedness, Hands } from '../../input/hands';
+import { UI_FONT } from '../../uiFont';
 import { reportFingerPush } from '../PushStopHand';
 import { HolographicButtonFrame, HOLOGRAPHIC_CORNER_RATIO } from './HolographicButtonFrame';
 import { readableTextColor, usePanelAppearance } from './PanelAppearance';
@@ -82,7 +83,7 @@ function useTextTexture(lines: string[], width: number, height: number, style: T
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = style.color;
     const fontPx = style.fontSize * PIXELS_PER_METER;
-    ctx.font = `${fontPx}px sans-serif`;
+    ctx.font = `${fontPx}px ${UI_FONT}`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = style.align;
     const pad = fontPx * 0.4;
@@ -168,7 +169,7 @@ export function PanelButton({
   const lastPressAt = useRef(performance.now());
   const [pressed, setPressed] = useState(false);
   const { light, text } = usePanelAppearance();
-  const glowColor = disabled ? '#829ab1' : destructive ? '#f995a2' : active ? '#fff1a6' : '#65eaff';
+  const glowColor = destructive ? '#f995a2' : '#65eaff';
   const glowIntensity = disabled ? 0.32 : pressed || active ? 1 : hover ? 0.9 : 0.72;
   const cornerCut = Math.min(height * HOLOGRAPHIC_CORNER_RATIO, width / 2);
   const texture = useTextTexture([label], width, height, {
