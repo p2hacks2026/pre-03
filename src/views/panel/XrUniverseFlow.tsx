@@ -263,7 +263,7 @@ export function XrUniverseFlow(props: Props) {
       case 'delete':
         content = panel('本当に削除しますか？', [
           { label: 'いいえ', disabled: removing, run: cancel.run },
-          { label: 'はい', disabled: removing, textColor: '#820f23', run: () => void remove() },
+          { label: 'はい', disabled: removing, destructive: true, run: () => void remove() },
         ], [shortName(detail.name, 20), ...notices]);
         break;
       case 'exit-home':

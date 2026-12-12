@@ -291,16 +291,16 @@ export function XrEditPanel({
         ) : (
           <>
             <Background height={editorHeight} centerY={0} />
-            {!choosingPrimary && <PanelButton position={[-0.143, headerY]} width={0.052} label="ホームに戻る" icon="home"
-              disabled={!onHome} onPress={() => onHome?.()} />}
+            <group name="一手戻る">
+              <PanelButton position={[-0.143, headerY]} width={0.046} label="↶" disabled={!canUndo} onPress={onUndo} />
+            </group>
+            <PanelButton position={[0, headerY]} width={0.052} label="ホームに戻る" icon="home"
+              disabled={!onHome} onPress={() => onHome?.()} />
             <group name="操作説明">
-              <PanelButton position={[choosingPrimary ? 0.143 : 0, headerY]} width={0.046} label="？"
+              <PanelButton position={[0.143, headerY]} width={0.046} label="？"
                 active={showHelp} onPress={() => setShowHelp((open) => !open)} />
             </group>
-            <group name="一手戻る">
-              <PanelButton position={[choosingPrimary ? -0.143 : 0.143, headerY]} width={0.046} label="↶" disabled={!canUndo} onPress={onUndo} />
-            </group>
-            {onConfirmPrimary ? <PrimaryChoices top={top} body={editedBody} showHelp={showHelp} onConfirm={onConfirmPrimary}
+            {onConfirmPrimary ? <PrimaryChoices top={top - 0.045} body={editedBody} showHelp={showHelp} onConfirm={onConfirmPrimary}
               onChoose={(body) => change({ name: body.name, color: body.color, radius: body.radius,
                 mass: body.mass, pattern: body.pattern, model: body.model })} />
             : <>
@@ -350,8 +350,6 @@ export function XrEditPanel({
               lines={['手のひらを上に向けて2秒で編集を開く', 'つまんで距離を調整・両手の枠で大きさを調整', '↶ で直前の編集を取り消す',
                 ...(onReturnToBrowserForSave ? ['PC表示に戻ったら「保存」を押す'] : [])]} />}
             </>}
-            {choosingPrimary && <PanelButton position={[0, bottom + 0.029]} width={0.06} height={0.042} label="ホームに戻る" icon="home"
-              disabled={!onHome} onPress={() => onHome?.()} />}
             {!showFooter && onReturnToBrowserForSave && !choosingPrimary && (
               <PanelButton position={[0, bottom + 0.03]} width={0.324} height={0.044} label="PCに戻って保存" color="#164a94"
                 onPress={onReturnToBrowserForSave} />

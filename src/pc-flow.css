@@ -91,7 +91,15 @@
 }
 
 .pc-flow-dialog .pc-delete-confirm {
-  color: #ff8585;
+  background: rgba(232, 108, 119, 0.28);
+}
+
+.pc-flow-dialog .pc-delete-confirm:not(:disabled):hover {
+  background: rgba(232, 108, 119, 0.38);
+}
+
+.pc-flow-dialog .pc-delete-confirm:disabled {
+  background: rgba(232, 108, 119, 0.16);
 }
 
 .pc-save-options {
