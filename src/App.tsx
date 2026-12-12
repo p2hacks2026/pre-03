@@ -1040,7 +1040,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               </group>}
               {mode === 'xr' && showWorkspace && (
                 <>
-                  <HandControls hands={hands} playing={editing ? editPlaybackPlaying : playing} preview={editing}
+                  <HandControls hands={hands} playing={editing ? editPlaybackPlaying : playing}
                     onPlayingChange={changePlayingByHand} handLock={handLock}
                     palmMenuOpen={Boolean(xrActionsPalm)}
                     enabled={xrGesturesEnabled && !editorPanelOpen} />

@@ -11,7 +11,6 @@ type Props = {
   /** 左右の手の状態。ここで毎フレーム書き換え、ほかの手の操作（つまむ #43 など）も同じものを読む */
   hands: Hands;
   playing: boolean;
-  preview?: boolean;
   enabled?: boolean;
   palmMenuOpen?: boolean;
   onPlayingChange: (playing: boolean) => void;
