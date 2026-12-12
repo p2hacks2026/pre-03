@@ -2,6 +2,7 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import type { CelestialBody } from '../../types';
 import type { RoomPoint } from '../../input/hands';
+import { UI_FONT } from '../../uiFont';
 import { PanelButton, PanelText } from './PanelParts';
 import { PanelBackdrop } from './PanelAppearance';
 import { usePanelPlacement } from './usePanelPlacement';
@@ -85,7 +86,7 @@ export function XrSavedToast() {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '56px sans-serif';
+    ctx.font = `56px ${UI_FONT}`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
     ctx.fillText('保存されました', canvas.width / 2, canvas.height / 2);

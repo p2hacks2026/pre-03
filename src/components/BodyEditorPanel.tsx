@@ -216,13 +216,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
     <section
       aria-label="天体の作成と編集パネル"
       className="pc-body-panel"
-      style={{
-        marginTop: '16px',
-        padding: '16px',
-        color: '#f0f4ff',
-        display: 'grid',
-        gap: '16px',
-      }}
     >
       <header
         style={{
@@ -303,7 +296,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
             style={{
               padding: '12px',
               borderRadius: '8px',
-              background: '#0e1526',
               border: '1px solid #3b82f6',
               display: 'grid',
               gap: '8px',
@@ -374,7 +366,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
 
       {creationTab === 'custom' && <div
         style={{
-          background: '#0e1526',
           padding: '12px',
           borderRadius: '8px',
           border: '1px solid #263755',
@@ -405,6 +396,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                 key={c}
                 type="button"
                 aria-label={`色を${c}にする`}
+                className="body-color-swatch"
                 disabled={disabled}
                 onClick={() => setCustomColor(c)}
                 style={{
@@ -477,15 +469,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
             <button
               type="button"
               onClick={handleAddCustomBody}
-              style={{
-                padding: '8px 14px',
-                borderRadius: '8px',
-                border: 'none',
-                background: '#3b82f6',
-                color: '#fff',
-                fontWeight: 'bold',
-                cursor: 'pointer',
-              }}
+              className="primary"
             >
               この天体を追加する
             </button>
@@ -507,7 +491,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
               style={{
                 padding: '12px',
                 borderRadius: '8px',
-                background: '#0e1526',
                 border: isEditing ? '1px solid #60a5fa' : '1px solid #263755',
                 display: 'grid',
                 gap: '10px',
@@ -619,7 +602,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                   style={{
                     padding: '10px',
                     borderRadius: '6px',
-                    background: '#131d36',
                     border: '1px solid #2e4575',
                     display: 'grid',
                     gap: '8px',
@@ -654,6 +636,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                         key={c}
                         type="button"
                         aria-label={`色を${c}にする`}
+                        className="body-color-swatch"
                         disabled={disabled}
                         onClick={() => handleUpdateBody(body.id, { color: c })}
                         style={{

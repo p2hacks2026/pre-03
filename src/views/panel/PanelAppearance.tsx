@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
-import { Color, Shape } from 'three';
+import { Color } from 'three';
 
 const Appearance = createContext({ light: false, toggle: () => {} });
 
@@ -12,7 +12,7 @@ export function PanelAppearanceProvider({ children }: { children: ReactNode }) {
 
 export function usePanelAppearance() {
   const { light, toggle } = useContext(Appearance);
-  return { light, toggle, background: light ? '#b9dcff' : '#102542', text: light ? '#091a32' : '#ffffff' };
+  return { light, toggle, text: light ? '#091a32' : '#ffffff' };
 }
 
 export function readableTextColor(background: string) {
@@ -21,26 +21,22 @@ export function readableTextColor(background: string) {
 }
 
 export function PanelBackdrop({ width, height, centerY = 0 }: { width: number; height: number; centerY?: number }) {
-  const { background } = usePanelAppearance();
-  const shape = useMemo(() => {
+  const points = useMemo(() => {
     const x = width / 2;
     const y = height / 2;
     const cut = Math.min(0.028, height / 4);
-    const outline = new Shape();
-    outline.moveTo(-x + cut, -y);
-    outline.lineTo(x - cut, -y);
-    outline.lineTo(x, -y + cut);
-    outline.lineTo(x, y - cut);
-    outline.lineTo(x - cut, y);
-    outline.lineTo(-x + cut, y);
-    outline.lineTo(-x, y - cut);
-    outline.lineTo(-x, -y + cut);
-    outline.closePath();
-    return outline;
+    return new Float32Array([
+      -x + cut, -y, 0, x - cut, -y, 0,
+      x, -y + cut, 0, x, y - cut, 0,
+      x - cut, y, 0, -x + cut, y, 0,
+      -x, y - cut, 0, -x, -y + cut, 0,
+    ]);
   }, [width, height]);
 
-  return <mesh position={[0, centerY, 0]}>
-    <shapeGeometry args={[shape]} />
-    <meshBasicMaterial color={background} transparent opacity={0.77} />
-  </mesh>;
+  return <lineLoop position={[0, centerY, 0]} raycast={() => null}>
+    <bufferGeometry>
+      <bufferAttribute attach="attributes-position" args={[points, 3]} />
+    </bufferGeometry>
+    <lineBasicMaterial color="#65eaff" transparent opacity={0.55} depthWrite={false} toneMapped={false} />
+  </lineLoop>;
 }

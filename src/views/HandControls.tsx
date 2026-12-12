@@ -1,5 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
+import { UI_FONT } from '../uiFont';
 import * as THREE from 'three';
 import { missHand, updateHand, type HandGesture, type Handedness, type HandLockOwner, type Hands } from '../input/hands';
 import { palmFacesUp } from './PalmToEdit';
@@ -101,7 +102,7 @@ export function createLabel() {
       ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.fillStyle = '#fff';
-      ctx.font = '52px sans-serif';
+      ctx.font = `52px ${UI_FONT}`;
       lines.forEach((line, i) => ctx.fillText(line, 24, 70 + i * 80));
       texture.needsUpdate = true;
     },

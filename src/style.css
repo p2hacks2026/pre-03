@@ -1,5 +1,5 @@
 :root {
-  font-family: system-ui, sans-serif;
+  font-family: "M PLUS Rounded 1c", sans-serif;
   color: #eef3ff;
   background: #0a1020;
   color-scheme: dark;
@@ -7,6 +7,13 @@
 
 body {
   margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 main {
@@ -128,11 +135,6 @@ button {
   color: #eef3ff;
   padding: 0.55rem 0.8rem;
   cursor: pointer;
-}
-
-button.active {
-  background: #4169a8;
-  border-color: #79a5df;
 }
 
 .body-editor {
@@ -269,19 +271,13 @@ button.active {
   gap: 0.25rem;
 }
 
-.mode-switcher button[aria-pressed='true'] {
-  background: #4169a8;
-  border-color: #79a5df;
-}
-
 .mode-switcher button:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
 
 button.primary {
-  border-color: #4f46e5;
-  background: #4f46e5;
+  font-weight: 700;
 }
 
 .device-info {

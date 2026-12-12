@@ -71,14 +71,12 @@ export function XrEditPanel({
   const choosingPrimary = !!onConfirmPrimary;
   const showFinish = (onFinishEditing || onConfirmBody) && !choosingPrimary && !onChooseKind;
   const footerHeight = showFinish ? 0.065 : 0;
-  const showSelectedName = !showHelp && tab === 'preset';
   // タブを切り替えても、見出しやフッターを同じ場所に置く。
-  const detailRowHeight = !choosingPrimary && !onChooseKind ? 0.045 : 0;
-  const editorHeight = (onChooseKind ? 0.125 : choosingPrimary ? 0.49 : 0.553 + PATTERN_EXTRA) + footerHeight + detailRowHeight;
+  const editorHeight = (onChooseKind ? 0.125 : choosingPrimary ? 0.49 : 0.432 + PATTERN_EXTRA) + footerHeight;
   const panelTop = editorHeight / 2;
   const bottom = -panelTop;
-  const headerY = panelTop - 0.037;
-  const top = panelTop - detailRowHeight;
+  const headerY = panelTop - (choosingPrimary ? 0.037 : 0.029);
+  const top = panelTop;
   const panel = usePanelPlacement(null, editorHeight, besideBody ? {
     group: besideBody.group,
     radius: draftViewRadius(besideBody.radius, besideBody.kind) * 1.2,
@@ -143,17 +141,17 @@ export function XrEditPanel({
           onChoose={(body) => change({ name: body.name, color: body.color, radius: body.radius,
             mass: body.mass, pattern: body.pattern, model: body.model })} />
         : <>
-        {onResumeDraft ? <PanelButton position={[0, top - 0.037]} width={0.205} label="作成中の天体に戻る" fontSize={0.012} onPress={onResumeDraft} />
-          : showSelectedName && <PanelText position={[0, top - 0.037]} width={0.215} height={0.034} align="center"
+        {onResumeDraft ? <PanelButton position={[0, headerY]} width={0.205} label="作成中の天体に戻る" fontSize={0.012} onPress={onResumeDraft} />
+          : !showHelp && <PanelText position={[0, headerY]} width={0.215} height={0.034} align="center"
             fontSize={0.012} wrap lines={[editedBody?.name ?? '天体を選んでください']} />}
         <group name="天体のタブ">
-          <mesh position={[0, top - 0.109, 0.002]}>
+          <mesh position={[0, top - 0.101, 0.002]}>
             <planeGeometry args={[0.326, 0.004]} />
             <meshBasicMaterial color="#86caff" />
           </mesh>
-          <PanelButton position={[-0.082, top - 0.086]} width={0.158} label="新規の天体"
+          <PanelButton position={[-0.082, top - 0.08]} width={0.158} label="新規の天体"
             active={tab === 'new' && !showHelp} onPress={() => selectTab('new')} />
-          <PanelButton position={[0.082, top - 0.086]} width={0.158} label="既存の天体"
+          <PanelButton position={[0.082, top - 0.08]} width={0.158} label="既存の天体"
             active={tab === 'preset' && !showHelp} onPress={() => selectTab('preset')} />
         </group>
 
@@ -164,24 +162,20 @@ export function XrEditPanel({
               mass: body.mass, pattern: body.pattern, model: body.model })} />
         ))}
         {!showHelp && tab === 'new' && <>
-          {/* 3Dモデルの天体は、名前の下の行に柄を変えられない理由を出す（名前が長くても理由が見切れないように） */}
-          {editedBody && hasBodyModel(editedBody)
-            ? <PanelText position={[0, top - 0.126]} width={0.33} height={0.034} align="center" fontSize={0.012}
-              lines={[editedBody.name, MODEL_PATTERN_NOTE]} />
-            : <PanelText position={[0, top - 0.129]} width={0.33} height={0.019} align="center" fontSize={0.012}
-              lines={[editedBody?.name ?? '天体を作るか、一列の天体を選びます']} />}
-          <PanelText position={[-0.15, top - 0.228]} width={0.034} height={0.032} align="center" lines={['色']} />
-          <group position={[0, top - 0.228, 0.005]}>
+          {editedBody && hasBodyModel(editedBody) && <PanelText position={[0, top - 0.113]} width={0.33}
+            height={0.018} align="center" fontSize={0.012} lines={[MODEL_PATTERN_NOTE]} />}
+          <PanelText position={[-0.15, top - 0.204]} width={0.034} height={0.032} align="center" lines={['色']} />
+          <group position={[0, top - 0.204, 0.005]}>
             <XrColorWheel key={editedBody?.id} color={editedBody?.color ?? '#ffffff'} disabled={!editedBody}
               onChange={(color) => change({ color })} />
           </group>
-          <PanelText position={[-0.15, top - 0.337]} width={0.034} height={0.032} align="center" lines={['柄']} />
+          <PanelText position={[-0.15, top - 0.307]} width={0.034} height={0.032} align="center" lines={['柄']} />
           {/* 柄は3つずつ並べる */}
-          {BODY_PATTERNS.map((pattern, i) => <PanelButton key={pattern} position={[-0.08 + (i % 3) * 0.096, top - 0.337 - Math.floor(i / 3) * 0.04]}
+          {BODY_PATTERNS.map((pattern, i) => <PanelButton key={pattern} position={[-0.08 + (i % 3) * 0.096, top - 0.307 - Math.floor(i / 3) * 0.04]}
             width={0.085} height={0.034} label={PATTERN_LABEL[pattern]} disabled={patternLocked}
             fontSize={Array.from(PATTERN_LABEL[pattern]).length > 3 ? 0.013 : undefined}
             active={editedBody?.pattern === pattern} onPress={() => change({ pattern })} />)}
-          {editedBody && <group position={[0, top - 0.425 - PATTERN_EXTRA, 0]}>
+          {editedBody && <group position={[0, top - 0.398 - PATTERN_EXTRA, 0]}>
             <MassSlider key={editedBody.id} body={editedBody} disabled={false} onChange={(mass) => change({ mass })} />
           </group>}
         </>}

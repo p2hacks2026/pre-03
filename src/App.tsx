@@ -823,8 +823,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
         {xrBusy === 'starting' && <p role="status">ARを開始しています…</p>}
         {device && !support.xr && <p role="status">このブラウザではARを開始できません。</p>}
         <div className="pc-flow-actions">
-          <button type="button" disabled={xrBusy !== null} onClick={() => void changeMode('pc')}>PCで開始</button>
-          <button type="button" className="primary" disabled={xrBusy !== null || !support.xr} onClick={enterAr}>ARで開始</button>
+          <button type="button" disabled={xrBusy !== null} onClick={() => void changeMode('pc')}>PC</button>
+          <button type="button" disabled={xrBusy !== null || !support.xr} onClick={enterAr}>AR</button>
         </div>
       </section>}
       <div inert={askToStartAr}>
