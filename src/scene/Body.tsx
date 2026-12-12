@@ -4,13 +4,15 @@ import { Component, Suspense, type ReactNode, type Ref } from 'react';
 import type { Group } from 'three';
 import { BODY_MODELS, isBodyModelId, type BodyModelId } from '../bodyModels';
 import { toMeters } from '../config';
-import type { CelestialBody } from '../types';
+import type { CelestialBody, SpecialEventType } from '../types';
+import { TransformedBody } from './TransformedBody';
 
 type BodyProps = {
   body: CelestialBody;
   ref?: Ref<Group>;
   onClick?: (event: ThreeEvent<MouseEvent>) => void;
   previewRadius?: number;
+  transformation?: SpecialEventType;
   onModelError: (model: BodyModelId) => void;
 };
 
@@ -51,14 +53,14 @@ function ExternalBodyModel({ model }: { model: BodyModelId }) {
   return <Clone object={scene} scale={1 / BODY_MODELS[model].sourceRadius} />;
 }
 
-export function Body({ body, ref, onClick, previewRadius, onModelError }: BodyProps) {
+export function Body({ body, ref, onClick, previewRadius, transformation, onModelError }: BodyProps) {
   const model = body.model && isBodyModelId(body.model) ? body.model : undefined;
   const sphere = <BodyModel kind={body.kind} color={body.color} preview={previewRadius !== undefined} />;
 
   return (
     <group ref={ref} onClick={onClick}>
       <group scale={previewRadius ?? toMeters(body.radius)}>
-        {model ? (
+        {transformation ? <TransformedBody transformation={transformation} /> : model ? (
           <ModelErrorBoundary key={model} fallback={sphere} onError={() => onModelError(model)}>
             <Suspense fallback={sphere}>
               <ExternalBodyModel model={model} />
@@ -68,7 +70,11 @@ export function Body({ body, ref, onClick, previewRadius, onModelError }: BodyPr
           sphere
         )}
       </group>
-      {body.kind === 'star' && previewRadius === undefined && <pointLight intensity={3} distance={0} decay={0} />}
+      {previewRadius === undefined && (transformation === 'ignite' ? (
+        <pointLight color="#ffbe65" intensity={1} distance={0} decay={0} />
+      ) : body.kind === 'star' && transformation !== 'blackhole' && (
+        <pointLight intensity={3} distance={0} decay={0} />
+      ))}
     </group>
   );
 }

@@ -1,7 +1,7 @@
 import type { CelestialBody, SimEvent } from '../types';
 
 /**
- * 衝突・飲み込み・飛び出しが発生したとき、次に何を変えればいいかの調整ヒントを返す
+ * 出来事が発生したとき、次に何を変えればいいかの調整ヒントを返す
  */
 export function hintFor(event: SimEvent, bodies: CelestialBody[]): string {
   const involved = event.bodyIds
@@ -11,6 +11,10 @@ export function hintFor(event: SimEvent, bodies: CelestialBody[]): string {
   const names = involved.map((b) => b.name);
 
   switch (event.type) {
+    case 'ignite':
+      return `${names[0] ? `「${names[0]}」` : '惑星'}が点火しました。光る前の姿で回したいときは質量を下げてみよう`;
+    case 'blackhole':
+      return `${names[0] ? `「${names[0]}」` : '恒星'}がブラックホールになりました。恒星のまま回したいときは質量を下げてみよう`;
     case 'collision': {
       const target = names.length >= 2 ? `「${names[0]}」と「${names[1]}」の` : '2つの天体の';
       return `${target}距離をもう少し離すか、速さを変えてみよう`;

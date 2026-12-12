@@ -62,10 +62,14 @@ export type SimBody = {
   radius: number;
   /** 衝突などで消えたら false */
   alive: boolean;
+  /** 再生中に起きた天体の変化 */
+  transformation?: SpecialEventType;
 };
 
-/** 出来事の種類（衝突・飲み込み・飛び出し） */
-export type SimEventType = 'collision' | 'swallow' | 'escape';
+export type SpecialEventType = 'ignite' | 'blackhole';
+
+/** 出来事の種類（衝突・飲み込み・飛び出し・特殊イベント） */
+export type SimEventType = 'collision' | 'swallow' | 'escape' | SpecialEventType;
 
 /** 計算側から見せ方の側に知らせる出来事 */
 export type SimEvent = {

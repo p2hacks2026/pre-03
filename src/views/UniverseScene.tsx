@@ -22,14 +22,21 @@ type Props = {
   onModelError: (model: BodyModelId) => void;
 };
 
+function transformationsOf(state: SimulationState) {
+  return new Map(state.bodies.map(({ id, transformation }) => [id, transformation]));
+}
+
 export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEvents, onModelError, onSelectBody }: Props) {
   const bodyGroups = useRef<Record<string, Group | null>>({});
   const camera = useThree((state) => state.camera);
   const nextExplosionId = useRef(0);
   const lastElapsed = useRef(simRef.current.elapsedTime);
+  const lastSimulation = useRef(simRef.current);
+  const [transformations, setTransformations] = useState(() => transformationsOf(simRef.current));
   const [explosions, setExplosions] = useState<{ id: number; position: SimEvent['position'] }[]>([]);
 
   useFrame((_, delta) => {
+    let refreshTransformations = lastSimulation.current !== simRef.current;
     if (simRef.current.elapsedTime < lastElapsed.current && explosions.length > 0) {
       setExplosions([]);
     }
@@ -40,6 +47,7 @@ export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEven
       const { nextState, newEvents } = stepSimulation(simRef.current, universe.bodies, delta, timeScale);
       simRef.current = nextState;
       lastElapsed.current = nextState.elapsedTime;
+      refreshTransformations ||= newEvents.some(({ type }) => type === 'ignite' || type === 'blackhole');
       const collisions = newEvents
         .filter((event) => event.type === 'collision')
         .map(({ position }) => ({ id: nextExplosionId.current++, position }));
@@ -50,6 +58,8 @@ export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEven
         onEvents?.(newEvents);
       }
     }
+    if (refreshTransformations) setTransformations(transformationsOf(simRef.current));
+    lastSimulation.current = simRef.current;
     for (const body of simRef.current.bodies) {
       const group = bodyGroups.current[body.id];
       if (!group) continue;
@@ -72,6 +82,7 @@ export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEven
         <Body
           key={body.id}
           body={body}
+          transformation={transformations.get(body.id)}
           ref={(group) => void (bodyGroups.current[body.id] = group)}
           onModelError={onModelError}
           onClick={onSelectBody && ((event) => {

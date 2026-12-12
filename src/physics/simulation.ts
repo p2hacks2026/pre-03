@@ -1,4 +1,5 @@
-import { CelestialBody, SimBody, SimEvent } from '../types';
+import { BLACK_HOLE_MASS, PLANET_IGNITION_MASS } from '../config';
+import type { CelestialBody, SimBody, SimEvent } from '../types';
 import { stepGravity } from './gravity';
 import { createInitialSimBodies } from './orbit';
 import { checkEvents } from './collision';
@@ -76,6 +77,23 @@ export function stepSimulation(
       allNewEvents.push(...stepEvents);
     }
   }
+
+  const kinds = new Map(initialBodies.map(({ id, kind }) => [id, kind]));
+  currentBodies = currentBodies.map((body) => {
+    if (!body.alive || body.transformation) return body;
+    const kind = kinds.get(body.id);
+    const transformation = kind === 'planet' && body.mass >= PLANET_IGNITION_MASS ? 'ignite'
+      : kind === 'star' && body.mass >= BLACK_HOLE_MASS ? 'blackhole'
+      : undefined;
+    if (!transformation) return body;
+    allNewEvents.push({
+      type: transformation,
+      position: [...body.position],
+      bodyIds: [body.id],
+      time: currentTime,
+    });
+    return { ...body, transformation };
+  });
 
   // 外していた天体を元の並び順に戻す
   if (held.size > 0) {

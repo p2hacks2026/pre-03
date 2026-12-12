@@ -27,6 +27,10 @@ export const ESCAPE_DISTANCE = 20;
 /** 地球の重さ（太陽 = 1）。惑星の重さを「地球の何倍か」から直すときに使う */
 export const EARTH_MASS = 3.003e-6;
 
+/** 特殊イベントの発生質量（アプリ内ルール、太陽 = 1） */
+export const PLANET_IGNITION_MASS = 750 * EARTH_MASS;
+export const BLACK_HOLE_MASS = 10;
+
 /** 早送りの倍率 */
 export const TIME_SCALES = [1, 2, 5, 10] as const;
 
