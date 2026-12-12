@@ -58,12 +58,12 @@ export function XrEditPanel({
   canChooseStar = true,
   canChoosePlanet = true,
 }: Props) {
-  const [tab, setTab] = useState<'preset' | 'new' | null>(null);
+  const [tab, setTab] = useState<'preset' | 'new'>('new');
   const [showHelp, setShowHelp] = useState(false);
   const editorOpen = Boolean(besideBody);
   useEffect(() => {
     if (!editorOpen) {
-      setTab(null);
+      setTab('new');
       setShowHelp(false);
     }
   }, [editorOpen]);
@@ -72,8 +72,9 @@ export function XrEditPanel({
   const showFinish = (onFinishEditing || onConfirmBody) && !choosingPrimary && !onChooseKind;
   const footerHeight = showFinish ? 0.065 : 0;
   const showSelectedName = !showHelp && tab === 'preset';
-  const detailRowHeight = !choosingPrimary && !onChooseKind && (onResumeDraft || showSelectedName) ? 0.045 : 0;
-  const editorHeight = (onChooseKind ? 0.125 : choosingPrimary ? 0.49 : showHelp ? 0.317 : tab === 'new' ? 0.553 + PATTERN_EXTRA : tab === 'preset' ? 0.401 : 0.221) + footerHeight + detailRowHeight;
+  // タブを切り替えても、見出しやフッターを同じ場所に置く。
+  const detailRowHeight = !choosingPrimary && !onChooseKind ? 0.045 : 0;
+  const editorHeight = (onChooseKind ? 0.125 : choosingPrimary ? 0.49 : 0.553 + PATTERN_EXTRA) + footerHeight + detailRowHeight;
   const panelTop = editorHeight / 2;
   const bottom = -panelTop;
   const headerY = panelTop - 0.037;
@@ -116,7 +117,7 @@ export function XrEditPanel({
         label={kind === 'star' ? '恒星' : '惑星'} disabled={kind === 'star' ? !canChooseStar : !canChoosePlanet}
         onPress={() => {
           setShowHelp(false);
-          setTab(kind === 'star' ? 'preset' : null);
+          setTab('new');
           onChooseKind(kind);
         }} />
     ))}
