@@ -969,16 +969,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
           </button>
         </div>
       )}
-      {hasHints && mode !== 'xr' && (
+      {hasHints && mode !== 'xr' && mode !== 'pseudo-ar' && (
         <div
           id="simulation-hints"
-          className={`sim-hint${
-            mode === 'pseudo-ar'
-              ? ' sim-hint--ar'
-              : inPcFlow && pcStage === 'play'
-                ? ' sim-hint--floating'
-                : ''
-          }`}
+          className={`sim-hint${inPcFlow && pcStage === 'play' ? ' sim-hint--floating' : ''}`}
           role="status"
           aria-live="polite"
           tabIndex={-1}
@@ -996,11 +990,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             )}
           </div>
           {placed && (
-            <button
-              type="button"
-              className={mode === 'pseudo-ar' ? 'primary' : undefined}
-              onClick={requestReturnFromHint}
-            >
+            <button type="button" onClick={requestReturnFromHint}>
               編集に戻る
             </button>
           )}
@@ -1216,7 +1206,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             <span />
           </button>
         )}
-        {showArPlayback && (
+       {showArPlayback && (
           <button
             type="button"
             className="ar-playback-button primary"
@@ -1227,6 +1217,37 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
           >
             {playing ? '一時停止' : inPcFlow && pcStage === 'play' ? '再開' : '再生'}
           </button>
+        )}
+        {hasHints && mode === 'pseudo-ar' && (
+          <div
+            id="simulation-hints"
+            className="sim-hint sim-hint--ar"
+            role="status"
+            aria-live="polite"
+            tabIndex={-1}
+          >
+            <div>
+              <strong>ヒント：</strong>
+              {hints.length === 1 ? (
+                <span>{hints[0]}</span>
+              ) : (
+                <ul>
+                  {hints.map((text, index) => (
+                    <li key={index}>{text}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            {placed && (
+              <button
+                type="button"
+                className="primary"
+                onClick={requestReturnFromHint}
+              >
+                編集に戻る
+              </button>
+            )}
+          </div>
         )}
       </div>
 

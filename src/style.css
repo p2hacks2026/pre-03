@@ -345,11 +345,11 @@ button.primary {
   width: 100%;
 }
 
-/* AR画面（pseudo-ar）用：他のARボタン・通知と統一したデザインで下部に配置 */
+/* AR画面（pseudo-ar）用：他のARボタン・通知と統一したデザインでシーン内下部に配置 */
 .sim-hint.sim-hint--ar {
-  position: fixed;
+  position: absolute;
   inset: auto 0.75rem 0.75rem;
-  z-index: 100;
+  z-index: 3;
   max-width: 26rem;
   margin-inline: auto;
   padding: 0.65rem 0.85rem;
