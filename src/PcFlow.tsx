@@ -139,7 +139,7 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
     <main className="pc-space-backdrop">
       <header className="app-bar">
         <h1>{screen.stage === 'detail' ? screen.record.name : titles[screen.stage]}</h1>
-        {screen.stage !== 'mode' && <>
+        {screen.stage !== 'mode' && screen.stage !== 'detail' && <>
           <button type="button" className="pc-home-button" aria-label="ホームに戻る" onClick={home} />
           <button type="button" aria-label="操作説明" onClick={() => show('help')}>？</button>
         </>}
@@ -177,11 +177,12 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
         <div className="pc-flow-actions">
           <button type="button" className="primary" onClick={() => openRecord('play')}>みる</button>
           <button type="button" onClick={() => openRecord('edit')}>{screen.record.id === sampleUniverse.id ? 'コピーして編集' : '編集'}</button>
-          <button type="button" onClick={() => goLibrary()}>保存一覧</button>
           {screen.record.id !== sampleUniverse.id && <>
-            <button type="button" onClick={() => show('rename')}>名前変更</button>
-            <button type="button" onClick={() => show('delete')}>削除</button>
+            <button type="button" onClick={() => show('rename')}>名前を変更</button>
+            <button type="button" onClick={() => show('delete')}>宇宙を削除</button>
           </>}
+          <button type="button" onClick={() => goLibrary()}>保存一覧へ</button>
+          <button type="button" className="pc-home-button" aria-label="ホームに戻る" onClick={home} />
         </div>
       </section>}
 
@@ -193,11 +194,13 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
         {dialogError && <p role="alert">{dialogError}</p>}
         <GalaxyNameForm initialName={screen.record.name} action="変更" busy={updatingRecord} onConfirm={rename} onCancel={() => show(null)} />
       </PcDialog>}
-      {screen.stage === 'detail' && dialog === 'delete' && <PcDialog title="宇宙を削除しますか？" onClose={() => { if (!updatingRecord) show(null); }}>
+      {screen.stage === 'detail' && dialog === 'delete' && <PcDialog title="本当に削除しますか？" onClose={() => { if (!updatingRecord) show(null); }}>
         <p>「{screen.record.name}」を保存一覧から削除します。</p>
         {dialogError && <p role="alert">{dialogError}</p>}
-        <div className="pc-flow-actions"><button type="button" disabled={updatingRecord} onClick={() => show(null)}>キャンセル</button>
-          <button type="button" disabled={updatingRecord} onClick={() => void remove()}>削除</button></div>
+        <div className="pc-flow-actions">
+          <button type="button" disabled={updatingRecord} onClick={() => show(null)}>いいえ</button>
+          <button type="button" className="pc-delete-confirm" disabled={updatingRecord} onClick={() => void remove()}>はい</button>
+        </div>
       </PcDialog>}
     </main>
   );
