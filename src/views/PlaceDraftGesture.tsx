@@ -32,7 +32,8 @@ type Props = {
   hands: Hands;
   simRef: RefObject<SimulationState>;
   handLock: RefObject<HandLockOwner | null>;
-  draft: { body: CelestialBody; position: Vec3 } | null;
+  /** 浮かべている天体と、その見えている位置（毎フレーム DraftBody が書き換える ref。体についてくるため） */
+  draft: { body: CelestialBody; position: Vec3 | RefObject<Vec3> } | null;
   onHoldChange: (holding: boolean) => void;
   onPlace: (distance: number) => void;
   draftScale: RefObject<number>;
@@ -167,7 +168,7 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
     const b = right.palmCenter;
     if (Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > CLASP_MAX_PALM_GAP_METERS) return false;
     const center = toLocal({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 }, new THREE.Vector3());
-    return center.distanceTo(new THREE.Vector3(...draft.position)) < CLASP_NEAR_DRAFT_METERS;
+    return center.distanceTo(draftAt(draft.position)) < CLASP_NEAR_DRAFT_METERS;
   };
 
   const squeezeScale = (): number => {
@@ -177,7 +178,7 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
     const a = left.palmCenter;
     const b = right.palmCenter;
     const center = toLocal({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 }, new THREE.Vector3());
-    if (center.distanceTo(new THREE.Vector3(...draft.position)) > CLASP_NEAR_DRAFT_METERS) return 1;
+    if (center.distanceTo(draftAt(draft.position)) > CLASP_NEAR_DRAFT_METERS) return 1;
     const room = Math.max(0, Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) - CLASP_HAND_THICKNESS_METERS - 2 * HAND_BODY_GAP_METERS);
     const radius = draftViewRadius(draft.body.radius, draft.body.kind);
     return Math.min(1, Math.max(0.1, room / 2 / radius));
@@ -224,4 +225,9 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
       </mesh>
     </group>
   );
+}
+
+/** 浮かべている天体の見えている位置（宇宙の置き場所の中、m） */
+function draftAt(position: Vec3 | RefObject<Vec3>): THREE.Vector3 {
+  return new THREE.Vector3(...(Array.isArray(position) ? position : position.current));
 }

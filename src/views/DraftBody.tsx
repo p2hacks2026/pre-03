@@ -1,15 +1,17 @@
 import { useFrame } from '@react-three/fiber';
-import { useRef, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import type { BodyModelId } from '../bodyModels';
 import { RADIUS_RANGE } from '../core/bodyEdits';
 import type { Hands } from '../input/hands';
 import { Body } from '../scene/Body';
 import type { BodyKind, CelestialBody, Vec3 } from '../types';
+import { EDIT_PANEL_DROP, EDIT_PANEL_FORWARD, editWorkspacePoint, resetEditWorkspace, updateEditWorkspace } from './editWorkspace';
+import { bodyBesidePanelOffset } from './panel/usePanelPlacement';
 import { useSwipeSpin } from './swipeSpin';
 
 // 両手で作ったばかりの天体（下書き）。編集の間は宇宙の一列には入れず、目の前に浮かべておく（#56）。
-// できた場所（両手の間）から、編集しやすい場所（目の前の少し先）へすっと動かし、ゆっくり回す。指でなでると、その勢いで回る（useSwipeSpin）。
+// できた場所（両手の間）から、編集しやすい場所（編集パネルの右隣）へすっと動かし、ゆっくり回す。指でなでると、その勢いで回る（useSwipeSpin）。
 
 /** 見せる半径（m）の範囲。本当の大きさのままだと小さすぎ、大きくするとパネルや顔にかぶるので、この範囲に収める */
 export const DRAFT_VIEW_RADIUS = { min: 0.03, max: 0.1 } as const;
@@ -58,25 +60,42 @@ type Props = BodyEditPlacement & {
   scaleRef?: RefObject<number>;
   /** 手の状態（指でなでて回すため）。ないときは、ゆっくり回すだけ */
   hands?: Hands;
+  /**
+   * true のときは position ではなく、編集パネルの右隣に浮かべ、歩いたり向きを変えたりしたらパネルと一緒についてくる（editWorkspace）。
+   * Quest の中にいないときは position に置く
+   */
+  follow?: boolean;
 };
 
-export function DraftBody({ body, from, position, onModelError, groupRef, displayedPositionRef, visible = true, scaleRef, hands }: Props) {
+export function DraftBody({ body, from, position, onModelError, groupRef, displayedPositionRef, visible = true, scaleRef, hands, follow = false }: Props) {
   const localGroup = useRef<THREE.Group>(null);
   const mover = groupRef ?? localGroup;
   const spin = useRef<THREE.Group>(null);
   const elapsed = useRef(0);
   const start = useRef(new THREE.Vector3());
   const end = useRef(new THREE.Vector3());
+  const followAt = useRef(new THREE.Vector3());
+  // 編集パネルを新しく出すときは、そのときの目の位置・向きを基準にする（いちばん操作しやすい場所に出す）
+  useEffect(() => {
+    if (follow) resetEditWorkspace();
+  }, [follow]);
   useSwipeSpin(spin, () => draftViewRadius(body.radius, body.kind) * (scaleRef?.current ?? 1), visible ? hands ?? null : null, DRAFT_SPIN_SPEED);
 
-  useFrame((_, delta) => {
+  useFrame(({ gl, camera, clock }, delta) => {
     const group = mover.current;
     if (!group?.parent) return;
     elapsed.current += delta;
     const t = Math.min(1, elapsed.current / MOVE_SECONDS);
     const eased = 1 - (1 - t) ** 3; // はじめ速く、最後はゆっくり止まる
     start.current.set(...from);
-    end.current.set(...position);
+    if (follow && gl.xr.isPresenting) {
+      updateEditWorkspace(gl.xr.getCamera(), delta, clock.elapsedTime);
+      const offset = bodyBesidePanelOffset(draftViewRadius(body.radius, body.kind));
+      editWorkspacePoint(offset, -EDIT_PANEL_DROP, EDIT_PANEL_FORWARD, followAt.current);
+      end.current.copy(group.parent.worldToLocal(followAt.current));
+    } else {
+      end.current.set(...position);
+    }
     group.position.lerpVectors(start.current, end.current, eased);
     if (displayedPositionRef) group.position.toArray(displayedPositionRef.current);
     spin.current?.scale.setScalar(scaleRef?.current ?? 1);
