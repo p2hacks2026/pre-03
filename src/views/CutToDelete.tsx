@@ -44,7 +44,7 @@ const FLASH_SECONDS = 0.35;
 /** 焼け跡の粒を置く間隔（m）。光線が当たっている所がこれだけ動くたびに1つ置く */
 const SCAR_SPACING = 0.0035;
 /** 焼け跡が冷えて消えるまでの秒数 */
-const SCAR_SECONDS = 2.6;
+const SCAR_SECONDS = 7;
 /** 切ったときに飛び散るマグマのしずくの数 */
 const DROPLET_COUNT = 36;
 
@@ -123,7 +123,7 @@ export function CutToDelete({ universe, hands, simRef, handLock, editing, draft,
   }), []);
   useEffect(() => () => Object.values(materials).forEach((material) => material.dispose()), [materials]);
   /** 焼け跡・火の粉・マグマのしずく（白熱から冷えて消える粒） */
-  const molten = useMemo(() => new HotParticles(320), []);
+  const molten = useMemo(() => new HotParticles(700), []);
   useEffect(() => () => molten.dispose(), [molten]);
   /** 最後に焼け跡を置いた所（離れたら次を置く） */
   const lastScar = useRef<THREE.Vector3 | null>(null);
