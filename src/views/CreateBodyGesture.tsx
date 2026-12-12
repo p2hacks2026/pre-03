@@ -16,6 +16,7 @@ import {
   PALMS_PARALLEL,
   PALMS_SIDE_OFFSET_METERS,
   PALMS_TOGETHER_METERS,
+  SHOW_XR_GUIDES,
 } from '../config';
 import { RADIUS_RANGE } from '../core/bodyEdits';
 import type { HandLockOwner, Hands, RoomPoint } from '../input/hands';
@@ -143,7 +144,7 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
     if (phase.current !== 'idle') handLock.current = 'create';
     else if (handLock.current === 'create') handLock.current = null;
 
-    ring.mesh.visible = phase.current === 'charging';
+    ring.mesh.visible = SHOW_XR_GUIDES && phase.current === 'charging';
     if (ring.mesh.visible && a && b) {
       ring.mesh.position.copy(center.current);
       ring.mesh.quaternion.setFromUnitVectors(Z_AXIS, new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z).normalize());
@@ -162,7 +163,7 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
     labelTimer.current += delta;
     if (labelTimer.current >= LABEL_INTERVAL) {
       labelTimer.current = 0;
-      label.mesh.visible = (phase.current === 'idle' || phase.current === 'releasing') && message.current !== null;
+      label.mesh.visible = SHOW_XR_GUIDES && (phase.current === 'idle' || phase.current === 'releasing') && message.current !== null;
       if (message.current) {
         label.draw([message.current.text, '']);
       }

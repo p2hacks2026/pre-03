@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { missHand, updateHand, type HandGesture, type Handedness, type HandLockOwner, type Hands } from '../input/hands';
 import { palmFacesUp } from './PalmToEdit';
+import { SHOW_XR_GUIDES } from '../config';
 
 // No.42（#45）パーで再生・グーで一時停止。Quest のモード（xr）のときだけ置く。
 // 手の形や再生の状態を出す板は、宇宙を見るじゃまになるので出さない。両手が長く見えないときの案内だけ、主星の上に出す（AR の中では HTML が見えないため）。
@@ -72,7 +73,7 @@ export function HandControls({ hands, playing, enabled = true, palmMenuOpen = fa
       label.draw(HANDS_UNSEEN_HINT);
       hintDrawn.current = true;
     }
-    label.mesh.visible = unseen;
+    label.mesh.visible = SHOW_XR_GUIDES && unseen;
   });
 
   return <primitive object={label.mesh} position={[0, 0.3, 0]} />;

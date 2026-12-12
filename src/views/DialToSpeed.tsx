@@ -1,7 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
-import { DIAL_DIRECTION, DIAL_STEP_DEGREES, TIME_SCALES } from '../config';
+import { DIAL_DIRECTION, DIAL_STEP_DEGREES, TIME_SCALES, SHOW_XR_GUIDES } from '../config';
 import type { Handedness, HandInfo, HandLockOwner, Hands } from '../input/hands';
 import { createLabel } from './HandControls';
 
@@ -109,7 +109,7 @@ export function DialToSpeed({ hands, handLock, editing, timeScale, onTimeScaleCh
     if (labelTimer.current >= LABEL_INTERVAL) {
       labelTimer.current = 0;
       const point = side.current ? hands[side.current].pinchPoint : null;
-      label.mesh.visible = !!point && !!anchor.current;
+      label.mesh.visible = SHOW_XR_GUIDES && !!point && !!anchor.current;
       if (point && anchor.current) {
         anchor.current.updateWorldMatrix(true, false);
         label.mesh.position.copy(anchor.current.worldToLocal(new THREE.Vector3(point.x, point.y + 0.08, point.z)));

@@ -7,6 +7,7 @@ import type { Hands } from '../input/hands';
 import { Body } from '../scene/Body';
 import type { BodyKind, CelestialBody, Vec3 } from '../types';
 import { useSwipeSpin } from './swipeSpin';
+import { SHOW_XR_GUIDES } from '../config';
 
 // 両手で作ったばかりの天体（下書き）。編集の間は宇宙の一列には入れず、目の前に浮かべておく（#56）。
 // できた場所（両手の間）から、編集しやすい場所（目の前の少し先）へすっと動かし、ゆっくり回す。指でなでると、その勢いで回る（useSwipeSpin）。
@@ -100,11 +101,11 @@ export function DraftLook({ body, onModelError = () => {} }: {
   return (
     <>
       <Body body={body} previewRadius={radius} onModelError={onModelError} />
-      {/* 編集中の印（白い網） */}
-      <mesh scale={1.2}>
+      {/* 編集中の印（白い網）。没入感のため、SHOW_XR_GUIDES が false なら出さない */}
+      {SHOW_XR_GUIDES && <mesh scale={1.2}>
         <sphereGeometry args={[radius, 16, 12]} />
         <meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.35} />
-      </mesh>
+      </mesh>}
     </>
   );
 }

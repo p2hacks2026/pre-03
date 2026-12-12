@@ -2,7 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import type { HorizontalOffset } from './ModeViews';
-import { bodySize, fromMeters, GRAB_REACH_METERS, toMeters, XR_HEIGHT_RANGE_METERS, XR_SIDE_RANGE_METERS } from '../config';
+import { bodySize, fromMeters, GRAB_REACH_METERS, toMeters, XR_HEIGHT_RANGE_METERS, XR_SIDE_RANGE_METERS, SHOW_XR_GUIDES } from '../config';
 import type { Handedness, HandLockOwner, Hands } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
 import type { SimBody, Universe, Vec3 } from '../types';
@@ -256,7 +256,7 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
     placeMarker(hoverMarker.current, universe, bodies, hoverId);
 
     // 主星の上の板は、天体をつかんでいる間だけ出す（ふだんの案内や、手から天体までの距離は、宇宙を見るじゃまになるので出さない）
-    label.mesh.visible = !!grabbed;
+    label.mesh.visible = SHOW_XR_GUIDES && !!grabbed;
     if (!grabbed) {
       labelTimer.current = LABEL_INTERVAL; // 次につかんだら、すぐ描く
       return;
@@ -293,7 +293,7 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
 
 function placeMarker(marker: THREE.Mesh | null, universe: Universe, bodies: SimBody[], id: string | null) {
   if (!marker) return;
-  const body = id ? bodies.find((b) => b.id === id) : undefined;
+  const body = SHOW_XR_GUIDES && id ? bodies.find((b) => b.id === id) : undefined;
   if (!body) {
     marker.visible = false;
     return;

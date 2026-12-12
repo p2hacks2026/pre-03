@@ -13,6 +13,7 @@ import {
   fromMeters,
   HAND_BODY_GAP_METERS,
   toMeters,
+  SHOW_XR_GUIDES,
 } from '../config';
 import { indexPointing, type HandLockOwner, type Hands, type RoomPoint } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
@@ -138,7 +139,7 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
 
     const tipVisible = holding && right.visible && !!right.indexTip;
     if (glow.current) {
-      glow.current.visible = tipVisible && phase.current === 'holding';
+      glow.current.visible = SHOW_XR_GUIDES && tipVisible && phase.current === 'holding';
       glow.current.position.copy(tip.current);
     }
     if (carried.current) {
@@ -152,7 +153,7 @@ export function PlaceDraftGesture({ hands, simRef, handLock, draft, onHoldChange
     if (landing.current) {
       const distance = phase.current === 'pointing' && tipVisible ? landingDistance(carriedCenter.current) : null;
       const primary = simRef.current.bodies[0];
-      landing.current.visible = distance !== null && !!primary && !!draft;
+      landing.current.visible = SHOW_XR_GUIDES && distance !== null && !!primary && !!draft;
       if (distance !== null && primary && draft) {
         landing.current.position.set(toMeters(primary.position[0] + distance), toMeters(primary.position[1]), toMeters(primary.position[2]));
         landing.current.scale.setScalar(Math.max(toMeters(bodySize(draft.body.radius)), 0.02) * 1.5);

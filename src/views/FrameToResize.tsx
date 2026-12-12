@@ -9,6 +9,7 @@ import {
   L_RESIZE_FOLLOW_SPEED,
   L_RESIZE_GAP_METERS,
   toMeters,
+  SHOW_XR_GUIDES,
 } from '../config';
 import { RADIUS_RANGE, updateBody } from '../core/bodyEdits';
 import type { HandLockOwner, Hands } from '../input/hands';
@@ -195,7 +196,7 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
     // 輪と数字は、宇宙に入った半径で出す（主星を大きくしすぎてほかの天体が収まらないときは、手の幅より小さく止まるため）
     const shown = t ? universe.bodies.find((body) => body.id === t.id)?.radius ?? radius.current : radius.current;
     if (r) {
-      r.visible = phase.current === 'resizing' && !!center;
+      r.visible = SHOW_XR_GUIDES && phase.current === 'resizing' && !!center;
       if (t && center) {
         r.position.copy(center);
         r.scale.setScalar(viewRadius(shown, t.kind, t.isDraft) * 1.25);
@@ -206,7 +207,7 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
     labelTimer.current += delta;
     if (labelTimer.current >= LABEL_INTERVAL) {
       labelTimer.current = 0;
-      label.mesh.visible = phase.current === 'resizing' && !!center;
+      label.mesh.visible = SHOW_XR_GUIDES && phase.current === 'resizing' && !!center;
       if (t && center) {
         const view = viewRadius(shown, t.kind, t.isDraft);
         label.mesh.position.set(center.x, center.y + view + 0.06, center.z);
