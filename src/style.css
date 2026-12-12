@@ -73,7 +73,6 @@ h1 {
   clip-path: inset(50%);
 }
 
-
 p {
   color: #bdc9e2;
 }
@@ -318,4 +317,41 @@ button.primary {
   border-radius: 0.5rem;
   background: #4c1d1d;
   color: #fecaca;
+}
+
+/* 再生画面では中央の宇宙（天体）を隠さないよう、右下にコンパクトに浮かせる */
+.sim-hint.sim-hint--floating {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 30;
+  width: min(340px, calc(100vw - 32px));
+  max-height: 40vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.86);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  color: #f8fafc;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  animation: sim-hint-fadein 0.25s ease-out;
+}
+
+.sim-hint.sim-hint--floating button {
+  margin-top: 8px;
+  width: 100%;
+}
+
+@keyframes sim-hint-fadein {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }

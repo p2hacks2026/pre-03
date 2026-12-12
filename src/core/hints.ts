@@ -1,8 +1,5 @@
 import type { CelestialBody, SimEvent } from '../types';
 
-/**
- * 衝突・飲み込み・飛び出しが発生したとき、次に何を変えればいいかの調整ヒントを返す
- */
 export function hintFor(event: SimEvent, bodies: CelestialBody[]): string {
   const involved = event.bodyIds
     .map((id) => bodies.find((b) => b.id === id))
@@ -12,18 +9,17 @@ export function hintFor(event: SimEvent, bodies: CelestialBody[]): string {
 
   switch (event.type) {
     case 'collision': {
-      const target = names.length >= 2 ? `「${names[0]}」と「${names[1]}」の` : '2つの天体の';
-      return `${target}距離をもう少し離すか、速さを変えてみよう`;
+      const target = names.length >= 2 ? `「${names[0]}」と「${names[1]}」が` : '2つの天体が';
+      return `${target}すれ違うとき、互いの重力で引っ張り合って進路が曲がった！重力の影響は距離が近いほど強くなるので、間隔を広げて試してみよう`;
     }
     case 'swallow': {
-      // 飲み込まれた側（惑星側）の名前を優先して表示する
       const planet = involved.find((b) => b.kind === 'planet') ?? involved[involved.length - 1];
-      const target = planet ? `「${planet.name}」の` : '';
-      return `${target}速さを少し上げるか、主星からの距離を離してみよう`;
+      const target = planet ? `「${planet.name}」は` : '';
+      return `${target}横に飛ぶ勢い（慣性）が足りず、カーブを描ききる前に主星へ引き寄せられた！速さを上げて横に飛び出す力を強めるか、距離を離してみよう`;
     }
     case 'escape': {
-      const target = names.length >= 1 ? `「${names[0]}」の` : '';
-      return `${target}速さを少し下げるか、主星を重くしてみよう`;
+      const target = names.length >= 1 ? `「${names[0]}」は` : '';
+      return `${target}主星の重力で進路を曲げきれないほどの猛スピードになり、宇宙の彼方へ直進！速さを下げるか、主星を重くして引力を強くしてみよう`;
     }
   }
 }

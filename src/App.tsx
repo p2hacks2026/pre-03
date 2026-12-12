@@ -715,6 +715,14 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const foregroundTarget = foreground && (activeDraft ? !draftInHand : editorPanelOpen)
     ? { id: foreground.body.id, position: activeDraft ? foreground.position : displayedPreviewPosition } : null;
   const hasHints = hints.length > 0;
+    // ヒントが表示されてから8秒後に自動で消す（再生中の視界を遮らないため）
+    useEffect(() => {
+      if (!hasHints) return;
+      const timer = window.setTimeout(() => {
+        setHints([]);
+      }, 8000);
+    return () => window.clearTimeout(timer);
+  }, [hints, hasHints]);
   const showTimeControls = placed && showWorkspace && (inPcFlow ? pcStage === 'play' : !editing);
   const showArPlayback = mode === 'pseudo-ar' && placed && showWorkspace;
 
@@ -961,8 +969,14 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
           </button>
         </div>
       )}
-      {hasHints && showWorkspace && mode !== 'xr' && (
-        <div id="simulation-hints" className="sim-hint" role="status" aria-live="polite" tabIndex={-1}>
+      {hasHints && mode !== 'xr' && (
+        <div
+          id="simulation-hints"
+          className={`sim-hint${!showWorkspace ? ' sim-hint--floating' : ''}`}
+          role="status"
+          aria-live="polite"
+          tabIndex={-1}
+        >
           <div>
             <strong>ヒント：</strong>
             {hints.length === 1 ? (
