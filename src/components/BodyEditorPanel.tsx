@@ -219,7 +219,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
       style={{
         marginTop: '16px',
         padding: '16px',
-        borderRadius: '12px',
         color: '#f0f4ff',
         display: 'grid',
         gap: '16px',
@@ -280,7 +279,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
         ))}
       </div>
       {creationTab === 'preset' && <div style={{ display: 'grid', gap: '10px' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+        <div className="pc-action-grid">
           {PRESET_BODIES.filter((preset) => preset.kind === customKind).map((preset) => {
             const isSelected = selectedPreset?.id === preset.id;
             const blockReason = getAddBlockReason(preset.kind, preset.radius);
@@ -288,17 +287,9 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
               <button
                 key={preset.id}
                 type="button"
+                aria-pressed={isSelected}
                 title={blockReason ?? `${preset.name}の特徴を見る`}
                 onClick={() => setSelectedPreset(isSelected ? null : preset)}
-                style={{
-                  padding: '6px 12px',
-                  borderRadius: '8px',
-                  border: isSelected ? '2px solid #60a5fa' : '1px solid #354a75',
-                  background: isSelected ? '#1e3a6e' : '#223357',
-                  color: '#ffffff',
-                  cursor: 'pointer',
-                  opacity: blockReason ? 0.65 : 1,
-                }}
               >
                 {preset.label}
               </button>
@@ -359,10 +350,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                   }}
                   style={{
                     padding: '6px 14px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    background: '#3b82f6',
-                    color: '#fff',
                     fontWeight: 'bold',
                     cursor: 'pointer',
                   }}
@@ -374,10 +361,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                   onClick={() => setSelectedPreset(null)}
                   style={{
                     padding: '6px 12px',
-                    borderRadius: '6px',
-                    border: '1px solid #475569',
-                    background: 'transparent',
-                    color: '#cbd5e1',
                     cursor: 'pointer',
                   }}
                 >
@@ -563,10 +546,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                     style={{
                       padding: '4px 10px',
                       fontSize: '0.8rem',
-                      borderRadius: '6px',
-                      border: '1px solid #3b82f6',
-                      background: isEditing ? '#1e3a6e' : '#172544',
-                      color: '#bfdbfe',
                       cursor: disabled ? 'not-allowed' : 'pointer',
                     }}
                   >
@@ -581,10 +560,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                       style={{
                         padding: '4px 8px',
                         fontSize: '0.8rem',
-                        borderRadius: '6px',
-                        border: '1px solid #6b303a',
-                        background: '#3b1c22',
-                        color: '#ffb3be',
                         cursor: disabled ? 'not-allowed' : 'pointer',
                       }}
                     >
@@ -618,10 +593,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                       onClick={() => handleConfirmRemove(body.id)}
                       style={{
                         padding: '4px 10px',
-                        borderRadius: '4px',
-                        border: 'none',
-                        background: '#e11d48',
-                        color: '#fff',
                         fontWeight: 'bold',
                         cursor: 'pointer',
                       }}
@@ -633,10 +604,6 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                       onClick={() => setConfirmDeleteId(null)}
                       style={{
                         padding: '4px 10px',
-                        borderRadius: '4px',
-                        border: '1px solid #94a3b8',
-                        background: 'transparent',
-                        color: '#f8fafc',
                         cursor: 'pointer',
                       }}
                     >

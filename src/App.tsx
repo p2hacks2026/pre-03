@@ -816,7 +816,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
 
   const askToStartAr = xrWorkflow && mode === 'xr' && !xrSession && !xrEnded && !xrWorkspaceOpen;
   return (
-    <main className={mode === 'pc' ? 'pc-space-backdrop' : undefined}>
+    <main className={mode !== 'xr' ? 'pc-space-backdrop pc-workspace' : undefined}>
       {askToStartAr && <section className="launch-screen ar-start-question" aria-labelledby="ar-start-question">
         <h1 id="ar-start-question">モードを選択してください</h1>
         {xrError && <p role="alert">{xrError}</p>}
@@ -1152,7 +1152,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                   { label: '変更を破棄', disabled: Boolean(xrBusy), run: () => {
                     void endAr().then((ended) => { if (ended) pcSession.onHome(); });
                   } },
-                ]} /> : <XrFlowPanel key="palm" title="メニューパネル" palm={xrActionsPalm} onClose={closePalmActions} actions={[
+                ]} /> : <XrFlowPanel key="palm" title="メニュー" palm={xrActionsPalm} onClose={closePalmActions} actions={[
                 { label: 'ホームに戻る', icon: 'home', run: () => setLegacyHomeConfirm(true) },
                 { label: 'PCに戻って保存', disabled: !placed || draft?.choosingKind, run: () => void changeMode('pc', true) },
               ]} />)}

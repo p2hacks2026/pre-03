@@ -45,7 +45,6 @@ type TextStyle = {
   fontSize: number;
   align: 'left' | 'center';
   wrap?: boolean;
-  cornerRadius?: number;
   icon?: 'home';
 };
 
@@ -80,11 +79,7 @@ function useTextTexture(lines: string[], width: number, height: number, style: T
     canvas.height = Math.round(height * PIXELS_PER_METER);
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = style.background;
-    if (style.cornerRadius !== undefined) {
-      ctx.beginPath();
-      ctx.roundRect(0, 0, canvas.width, canvas.height, style.cornerRadius * PIXELS_PER_METER);
-      ctx.fill();
-    } else ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = style.color;
     const fontPx = style.fontSize * PIXELS_PER_METER;
     ctx.font = `${fontPx}px sans-serif`;
@@ -122,7 +117,7 @@ function useTextTexture(lines: string[], width: number, height: number, style: T
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, width, height, style.background, style.color, style.fontSize, style.align, style.wrap, style.cornerRadius, style.icon]);
+  }, [key, width, height, style.background, style.color, style.fontSize, style.align, style.wrap, style.icon]);
   useEffect(() => () => texture.dispose(), [texture]);
   return texture;
 }
@@ -134,8 +129,6 @@ type ButtonProps = {
   label: string;
   icon?: 'home';
   fontSize?: number;
-  /** ボタンの色。色を選ぶボタンは、その色にする */
-  color?: string;
   destructive?: boolean;
   /** 今選ばれている（枠を付ける） */
   active?: boolean;
@@ -151,7 +144,6 @@ export function PanelButton({
   label,
   icon,
   fontSize = height * 0.5,
-  color = '#86caff',
   destructive = false,
   active = false,
   disabled = false,
@@ -176,16 +168,14 @@ export function PanelButton({
   const lastPressAt = useRef(performance.now());
   const [pressed, setPressed] = useState(false);
   const { light, text } = usePanelAppearance();
-  const fill = disabled ? '#829ab1' : destructive ? '#e86c77' : color;
   const glowColor = disabled ? '#829ab1' : destructive ? '#f995a2' : active ? '#fff1a6' : '#65eaff';
-  const opacity = disabled ? 0.12 : pressed ? 0.48 : hover || active ? 0.34 : destructive ? 0.3 : 0.16;
   const glowIntensity = disabled ? 0.32 : pressed || active ? 1 : hover ? 0.9 : 0.72;
+  const cornerCut = Math.min(height * HOLOGRAPHIC_CORNER_RATIO, width / 2);
   const texture = useTextTexture([label], width, height, {
-    background: fill + Math.round(opacity * 255).toString(16).padStart(2, '0'),
+    background: '#00000000',
     color: disabled ? (light ? '#3b4f67' : '#91a9c4') : text,
     fontSize,
     align: 'center',
-    cornerRadius: height * HOLOGRAPHIC_CORNER_RATIO,
     icon,
   });
 
@@ -270,7 +260,7 @@ export function PanelButton({
         <planeGeometry args={[width, height]} />
         <meshBasicMaterial map={texture} transparent alphaTest={0.01} toneMapped={false} />
       </mesh>
-      <HolographicButtonFrame width={width} height={height} color={glowColor} intensity={glowIntensity} />
+      <HolographicButtonFrame width={width} height={height} cornerCut={cornerCut} color={glowColor} intensity={glowIntensity} />
     </group>
   );
 }

@@ -190,7 +190,7 @@ export function XrEditPanel({
         </>}
         {/* 配置済みの天体は「決定」で一列に戻す。「編集を終える」もあるときは左右に並べる */}
         {showFinish && onConfirmBody && <PanelButton position={[onFinishEditing ? -0.082 : 0, bottom + 0.035]}
-          width={onFinishEditing ? 0.158 : 0.24} height={0.046} label="決定" color="#164a94" onPress={onConfirmBody} />}
+          width={onFinishEditing ? 0.158 : 0.24} height={0.046} label="決定" onPress={onConfirmBody} />}
         {showFinish && onFinishEditing && <PanelButton position={[onConfirmBody ? 0.082 : 0, bottom + 0.035]}
           width={onConfirmBody ? 0.158 : 0.24} height={0.046} label="編集を終える" onPress={onFinishEditing} />}
       </group>
@@ -213,13 +213,13 @@ function PrimaryChoices({ top, body, showHelp, onChoose, onConfirm }: {
           width={0.158} height={0.038} label={preset.body.name} disabled={!body}
           active={preset === chosen} onPress={() => onChoose(preset.body)} />
       ))}
-      <PanelText position={[0, top - 0.377]} width={0.33} height={0.064} align="center" fontSize={0.012} wrap
+      <PanelText position={[0, top - 0.322]} width={0.33} height={0.085} align="center" fontSize={0.013} wrap
         lines={[chosen?.feature ?? '']} />
     </>}
     <PanelText position={[0, top - 0.256]} width={0.33} height={0.028} align="center" fontSize={0.017}
       lines={[body?.name ?? '星を選んでください']} />
-    <PanelButton position={[0, top - 0.304]} width={0.28} height={0.046} label="主星にする"
-      color="#164a94" disabled={!body} onPress={onConfirm} />
+    <PanelButton position={[0, top - 0.406]} width={0.28} height={0.046} label="主星にする"
+      disabled={!body} onPress={onConfirm} />
   </>;
 }
 

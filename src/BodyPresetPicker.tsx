@@ -41,15 +41,17 @@ export function BodyPresetPicker({ primary, canAdd, onConfirm, onCancel }: Props
         <span className="preset-swatch" style={{ backgroundColor: body.color }} aria-hidden="true" />
         <div>
           <h3>{body.name}（{star ? '恒星' : '惑星'}）</h3>
-          {primary && <button type="button" className="primary preset-primary-confirm" disabled={!available}
-            onClick={() => onConfirm(selected)}>主星にする</button>}
           <p>{feature}</p>
           <p>質量 {Number((star ? body.mass : body.mass / EARTH_MASS).toPrecision(6))}（{star ? '太陽' : '地球'} = 1）</p>
         </div>
       </div>
       {!available && <p role="status">{star ? '恒星' : '天体'}の上限に達しています。</p>}
       <div className="preset-actions">
-        {primary ? <button type="button" className="pc-home-button" aria-label="ホームに戻る" onClick={onCancel} /> : <>
+        {primary ? <>
+          <button type="button" className="pc-home-button" aria-label="ホームに戻る" onClick={onCancel} />
+          <button type="button" className="primary preset-primary-confirm" disabled={!available}
+            onClick={() => onConfirm(selected)}>主星にする</button>
+        </> : <>
           <button type="button" onClick={onCancel}>キャンセル</button>
           <button type="button" className="primary" disabled={!available} onClick={() => onConfirm(selected)}>この天体を追加</button>
         </>}
