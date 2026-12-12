@@ -44,23 +44,28 @@ export function stepGravity(bodies: SimBody[], dt: number): SimBody[] {
         // 加速度 a = GM_SUN * mass / r^2 に方向ベクトル (dx/dist) を掛けるため r^3 で割る
         const invDist3 = 1 / (distSq * dist);
 
-        // config.ts の GM_SUN を使用（太陽質量=1 のためそのまま掛けられる）
-        const accelI = GM_SUN * current[j].mass * invDist3;
-        const accelJ = GM_SUN * current[i].mass * invDist3;
-
-        // 天体 i は j の方向へ引っ張られる
-        accelerations[i][0] += dx * accelI;
-        accelerations[i][1] += dy * accelI;
-        accelerations[i][2] += dz * accelI;
-
-        // 天体 j は i の方向へ引っ張られる（作用・反作用）
-        accelerations[j][0] -= dx * accelJ;
-        accelerations[j][1] -= dy * accelJ;
-        accelerations[j][2] -= dz * accelJ;
-
-        // ブラックホールは周囲の天体（非ブラックホール）を渦巻き状に引き寄せる
+        // ブラックホールはその場に固定し、他天体からの重力で動かないようにする
         const isBlackHoleI = current[i].transformation === 'blackhole';
         const isBlackHoleJ = current[j].transformation === 'blackhole';
+
+        // config.ts の GM_SUN を使用（太陽質量=1 のためそのまま掛けられる）
+        if (!isBlackHoleI) {
+          const accelI = GM_SUN * current[j].mass * invDist3;
+          // 天体 i は j の方向へ引っ張られる
+          accelerations[i][0] += dx * accelI;
+          accelerations[i][1] += dy * accelI;
+          accelerations[i][2] += dz * accelI;
+        }
+
+        if (!isBlackHoleJ) {
+          const accelJ = GM_SUN * current[i].mass * invDist3;
+          // 天体 j は i の方向へ引っ張られる（作用・反作用）
+          accelerations[j][0] -= dx * accelJ;
+          accelerations[j][1] -= dy * accelJ;
+          accelerations[j][2] -= dz * accelJ;
+        }
+
+        // ブラックホールは周囲の天体（非ブラックホール）を渦巻き状に引き寄せる
         if (isBlackHoleI !== isBlackHoleJ) {
           const bhIndex = isBlackHoleI ? i : j;
           const targetIndex = isBlackHoleI ? j : i;

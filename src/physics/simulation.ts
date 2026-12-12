@@ -74,7 +74,9 @@ export function stepSimulation(
       bodyIds: [body.id],
       time: currentTime,
     });
-    return { ...body, transformation };
+    return transformation === 'blackhole'
+      ? { ...body, transformation, velocity: [0, 0, 0] }
+      : { ...body, transformation };
   });
 
   for (let i = 0; i < subSteps; i++) {
