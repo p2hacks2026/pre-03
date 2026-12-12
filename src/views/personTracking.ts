@@ -7,10 +7,13 @@ const detectionIntervalMs = 100;
 
 export type PersonAnchor = { x: number; y: number; torsoPixels: number; width: number; height: number };
 
+function isVisible(point: NormalizedLandmark | undefined): point is NormalizedLandmark {
+  return Boolean(point && point.visibility >= 0.5 && Number.isFinite(point.x) && Number.isFinite(point.y));
+}
+
 export function personAnchor(landmarks: NormalizedLandmark[], width: number, height: number): PersonAnchor | null {
   const [leftShoulder, rightShoulder, leftHip, rightHip] = [11, 12, 23, 24].map((index) => landmarks[index]);
-  if (![leftShoulder, rightShoulder, leftHip, rightHip].every((point) =>
-    point && point.visibility >= 0.5 && Number.isFinite(point.x) && Number.isFinite(point.y))) return null;
+  if (![leftShoulder, rightShoulder, leftHip, rightHip].every(isVisible)) return null;
 
   const hipX = (leftHip.x + rightHip.x) / 2;
   const hipY = (leftHip.y + rightHip.y) / 2;
@@ -18,6 +21,11 @@ export function personAnchor(landmarks: NormalizedLandmark[], width: number, hei
   const torsoY = hipY - (leftShoulder.y + rightShoulder.y) / 2;
   const torsoPixels = Math.hypot(torsoX * width, torsoY * height);
   if (torsoPixels < 12) return null;
+  const feet = [landmarks[27], landmarks[28]].filter(isVisible).filter(({ y }) => y >= hipY && y <= 1);
+  if (feet.length > 0) {
+    const y = Math.max(...feet.map((foot) => foot.y));
+    return { x: hipX, y, torsoPixels, width, height };
+  }
   return { x: hipX + torsoX * 0.65, y: hipY + torsoY * 0.65, torsoPixels, width, height };
 }
 

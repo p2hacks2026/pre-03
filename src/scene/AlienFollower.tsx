@@ -4,7 +4,7 @@ import { Component, Suspense, useMemo, useRef, type ReactNode, type RefObject } 
 import { Box3, MathUtils, PerspectiveCamera, Vector3, type Group } from 'three';
 import type { PersonAnchor } from '../views/personTracking';
 
-export const alienModelPath = 'models/pickle_cyclops.glb';
+export const alienModelPath = 'models/alien_character.glb';
 const modelUrl = `${import.meta.env.BASE_URL}${alienModelPath}`;
 const alienHeight = 0.8;
 const estimatedTorsoMeters = 0.48;
