@@ -33,6 +33,8 @@ import { PlaceDraftGesture } from './views/PlaceDraftGesture';
 import { PokeToSelect } from './views/PokeToSelect';
 import { getArStarPosition, needsOrientationPermission, requestOrientation } from './views/pseudoAr';
 import { PseudoArCameraBackground } from './views/PseudoArView';
+import { AlienFollower, alienModelPath } from './scene/AlienFollower';
+import { usePersonTracking } from './views/personTracking';
 import { UniverseScene } from './views/UniverseScene';
 import { FingerTouchContext } from './views/panel/PanelParts';
 import { XrEditPanel } from './views/panel/XrEditPanel';
@@ -460,6 +462,11 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   // ---- モード ----
   const [support, setSupport] = useState<ModeSupport>({ pc: true, 'pseudo-ar': false, xr: false });
   const [mode, setMode] = useState<ViewMode>(xrWorkflow ? 'xr' : browserMode);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [alienEnabled, setAlienEnabled] = useState(false);
+  const [alienModelFailed, setAlienModelFailed] = useState(false);
+  const alienActive = mode === 'pseudo-ar' && alienEnabled;
+  const { anchor: personAnchor, status: personTrackingStatus } = usePersonTracking(videoRef, alienActive);
   const [device, setDevice] = useState<DeviceInfo | null>(null);
   const [xrError, setXrError] = useState<string | null>(null);
   const [failedModels, setFailedModels] = useState<BodyModelId[]>([]);
@@ -851,6 +858,14 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             正面に戻す
           </button>
         )}
+        {mode === 'pseudo-ar' && (
+          <button type="button" aria-pressed={alienEnabled} onClick={() => {
+            setAlienModelFailed(false);
+            setAlienEnabled(!alienEnabled);
+          }}>
+            {alienEnabled ? '宇宙人の追従を止める' : '宇宙人を追従させる'}
+          </button>
+        )}
       </div>
       {/* PC・スマホ再生中の個別天体の速さ変更（No.21 / #24） */}
       {placed && showWorkspace && mode !== 'xr' && (playing || (inPcFlow && pcStage === 'play')) && activeSpeedBody && (
@@ -923,6 +938,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
         </p>
       )}
       {mode === 'pseudo-ar' && orientationError && <p role="status">{orientationError}</p>}
+      {alienActive && personTrackingStatus && <p role="status">{personTrackingStatus}</p>}
+      {alienActive && alienModelFailed && <p role="alert">宇宙人のモデルを読み込めませんでした。public/{alienModelPath} を確認してください。</p>}
       <DeviceInfoView info={device} mode={mode} />
       {failedModels.filter((model) => universe.bodies.some((body) => body.model === model)).map((model) => (
         <p key={model} role="alert">
@@ -930,7 +947,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
         </p>
       ))}
       <div className={`scene ${mode === 'pseudo-ar' ? 'ar-mode' : mode === 'pc' ? 'pc-space-scene' : ''}`} role="region" aria-label="宇宙の3D表示">
-        {mode === 'pseudo-ar' && <PseudoArCameraBackground dimmed={device?.phoneBrowser ?? false} />}
+        {mode === 'pseudo-ar' && <PseudoArCameraBackground dimmed={device?.phoneBrowser ?? false} videoRef={videoRef} />}
         <Canvas
           className="scene-canvas"
           gl={{ alpha: true }}
@@ -950,6 +967,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               orientationEnabled={orientationEnabled}
               recenterRequest={recenterRequest}
             >
+              {alienActive && <AlienFollower anchor={personAnchor} onModelError={() => setAlienModelFailed(true)} />}
               {showWorkspace && (
                 <UniverseScene
                   universe={editPlaybackPlaying ? editUniverse : universe}

@@ -1,6 +1,6 @@
 import { OrbitControls } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { Vec3 } from '../types';
 import { useDeviceOrientationCamera } from './pseudoAr';
 
@@ -41,8 +41,10 @@ export function PseudoArView({ orientationEnabled, origin, recenterRequest, chil
   );
 }
 
-export function PseudoArCameraBackground({ dimmed }: { dimmed: boolean }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
+export function PseudoArCameraBackground({ dimmed, videoRef }: {
+  dimmed: boolean;
+  videoRef: RefObject<HTMLVideoElement | null>;
+}) {
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -93,7 +95,7 @@ export function PseudoArCameraBackground({ dimmed }: { dimmed: boolean }) {
       disposed = true;
       release();
     };
-  }, []);
+  }, [videoRef]);
 
   return (
     <>
