@@ -147,7 +147,7 @@ export function PcFlow({ immersive = false, browserMode = 'pc' }: { immersive?: 
 
       {screen.stage === 'ready' && <section className="pc-flow-panel">
         {browserMode === 'pseudo-ar' ? <>
-          <h2>スマホで操作する</h2><p>画面中央の照準で恒星を配置します。スマホの向きを変えて見回せます。</p>
+          <h2>スマホで操作する</h2><p>画面中央の照準で恒星を配置します。スマホを動かすか、センサーが使えないときは画面をドラッグして見回せます。</p>
         </> : <>
           <h2>PCで操作する</h2><p>クリックで配置し、ドラッグで見回します。スクロールで拡大・縮小できます。</p>
         </>}

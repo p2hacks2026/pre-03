@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { type Camera, Euler, MathUtils, Quaternion, Vector3 } from 'three';
 import { PLACE_STAR_AR_DISTANCE_METERS } from '../config';
 import type { Vec3 } from '../types';
@@ -40,57 +40,53 @@ export async function requestOrientation(): Promise<boolean> {
 
 /** 端末の向きに合わせて、カメラを回す（enabled の間だけ） */
 export function useDeviceOrientationCamera(camera: Camera, enabled: boolean) {
+  const [hasPose, setHasPose] = useState(false);
   const tracking = useRef({
     ready: false,
+    devicePose: new Quaternion(),
+    worldOffset: new Quaternion(),
+    screenRotation: new Quaternion(),
     target: new Quaternion(),
   });
+  const screenAngle = () => window.screen.orientation?.angle ?? window.orientation ?? 0;
 
   useEffect(() => {
+    setHasPose(false);
     if (!enabled) return;
 
     const deviceAngles = new Euler();
-    const screenRotation = new Quaternion();
-    const devicePose = new Quaternion();
-    const worldOffset = new Quaternion();
-    let lastAngles: { alpha: number; beta: number; gamma: number } | undefined;
-    const updateTarget = () => {
-      if (!lastAngles) return;
-      const { alpha, beta, gamma } = lastAngles;
-      const screenAngle = window.screen.orientation?.angle ?? window.orientation ?? 0;
-      deviceAngles.set(MathUtils.degToRad(beta), MathUtils.degToRad(alpha), MathUtils.degToRad(-gamma), 'YXZ');
-      devicePose
-        .setFromEuler(deviceAngles)
-        .multiply(uprightCamera)
-        .multiply(screenRotation.setFromAxisAngle(cameraAxis, MathUtils.degToRad(-screenAngle)));
-
-      // 最初に届いた姿勢を基準にして、センサーの許可直後も配置済みの天体が跳ねないようにする。
-      if (!tracking.current.ready) {
-        worldOffset.copy(devicePose).invert().premultiply(camera.quaternion);
-        tracking.current.ready = true;
-      }
-      tracking.current.target.copy(worldOffset).multiply(devicePose);
-    };
+    const pose = tracking.current;
+    let heading = 0;
     const readOrientation = ({ alpha, beta, gamma }: DeviceOrientationEvent) => {
       if (beta == null || gamma == null || !Number.isFinite(beta) || !Number.isFinite(gamma)) return;
-      lastAngles = { alpha: alpha != null && Number.isFinite(alpha) ? alpha : lastAngles?.alpha ?? 0, beta, gamma };
-      updateTarget();
+      if (alpha != null && Number.isFinite(alpha)) heading = alpha;
+      deviceAngles.set(MathUtils.degToRad(beta), MathUtils.degToRad(heading), MathUtils.degToRad(-gamma), 'YXZ');
+      pose.devicePose.setFromEuler(deviceAngles).multiply(uprightCamera);
+
+      // 最初に届いた姿勢を基準にして、センサーの許可直後も配置済みの天体が跳ねないようにする。
+      if (!pose.ready) {
+        pose.screenRotation.setFromAxisAngle(cameraAxis, MathUtils.degToRad(-screenAngle()));
+        pose.worldOffset.copy(pose.devicePose).multiply(pose.screenRotation).invert().premultiply(camera.quaternion);
+        pose.ready = true;
+        setHasPose(true);
+      }
     };
 
     window.addEventListener('deviceorientation', readOrientation);
-    const screenOrientation = window.screen.orientation;
-    screenOrientation?.addEventListener('change', updateTarget);
-    window.addEventListener('orientationchange', updateTarget);
     return () => {
-      tracking.current.ready = false;
+      pose.ready = false;
       window.removeEventListener('deviceorientation', readOrientation);
-      screenOrientation?.removeEventListener('change', updateTarget);
-      window.removeEventListener('orientationchange', updateTarget);
     };
   }, [camera, enabled]);
 
   useFrame((_, delta) => {
-    if (enabled && tracking.current.ready) {
-      camera.quaternion.slerp(tracking.current.target, 1 - Math.exp(-delta / 0.045));
-    }
+    const pose = tracking.current;
+    if (!enabled || !pose.ready) return;
+    // センサーと画面回転のイベント順に依存せず、描画時の画面の向きで補正する。
+    pose.screenRotation.setFromAxisAngle(cameraAxis, MathUtils.degToRad(-screenAngle()));
+    pose.target.copy(pose.worldOffset).multiply(pose.devicePose).multiply(pose.screenRotation);
+    camera.quaternion.slerp(pose.target, 1 - Math.exp(-delta / 0.045));
   });
+
+  return enabled && hasPose;
 }

@@ -1,17 +1,24 @@
+import { OrbitControls } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { Vec3 } from '../types';
 import { useDeviceOrientationCamera } from './pseudoAr';
 
-export function PseudoArView({ orientationEnabled, children }: { orientationEnabled: boolean; children: ReactNode }) {
+export function PseudoArView({ orientationEnabled, origin, children }: {
+  orientationEnabled: boolean;
+  origin: Vec3 | null;
+  children: ReactNode;
+}) {
   const camera = useThree((state) => state.camera);
   useLayoutEffect(() => {
     camera.position.set(0, 0, 4);
     camera.lookAt(0, 0, 0);
   }, [camera]);
-  useDeviceOrientationCamera(camera, orientationEnabled);
+  const tracking = useDeviceOrientationCamera(camera, orientationEnabled);
 
   return (
     <>
+      {!tracking && <OrbitControls target={origin ?? undefined} enablePan={false} />}
       <ambientLight intensity={0.5} />
       <directionalLight position={[3, 4, 5]} intensity={1.5} />
       {children}

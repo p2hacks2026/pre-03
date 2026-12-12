@@ -566,7 +566,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
     setOrientationError('');
     requestOrientation().then((ok) => {
       setOrientationEnabled(ok);
-      if (!ok) setOrientationError('端末の向きを取得できないため、正面に配置します。');
+      if (!ok) setOrientationError('端末の向きを取得できません。画面をドラッグして見回せます。');
     });
   };
 

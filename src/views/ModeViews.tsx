@@ -46,7 +46,7 @@ export function ModeView({ mode, xrHeight, origin, onPlace, orientationEnabled, 
   if (mode === 'xr') return <XrView height={xrHeight}>{children}</XrView>;
   if (mode === 'pseudo-ar') {
     return (
-      <PseudoArView orientationEnabled={orientationEnabled}>
+      <PseudoArView orientationEnabled={orientationEnabled} origin={origin}>
         <AtOrigin origin={origin}>{children}</AtOrigin>
       </PseudoArView>
     );
