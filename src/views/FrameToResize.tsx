@@ -63,7 +63,8 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
   /** L字を作っている途中で、L字が途切れている秒数 */
   const flickerSeconds = useRef(0);
   const lostSeconds = useRef(0);
-  const target = useRef<{ id: string; kind: BodyKind; isDraft: boolean; original: number } | null>(null);
+  /** 大きさを変えている天体。始めたときの半径と、全部の天体の距離を覚えておき、取り消したときにまとめて戻す（主星を大きくすると、ほかの天体が外へ出るため） */
+  const target = useRef<{ id: string; kind: BodyKind; isDraft: boolean; original: number; distances: Map<string, number> } | null>(null);
   /** もう片方の手が前のフレームでつまんでいたか（つまみ始めた瞬間だけ「決める」にする） */
   const otherWasPinching = useRef(true);
   const radius = useRef(0);
@@ -76,6 +77,16 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
   const apply = (id: string, value: number) => {
     applied.current = value;
     onBodiesChange((current) => updateBody(current, id, { radius: value }));
+  };
+
+  /** 大きさを変える前に戻す：半径と、押し出された天体の距離 */
+  const restore = (t: { id: string; original: number; distances: Map<string, number> }) => {
+    applied.current = t.original;
+    onBodiesChange((current) => current.map((body) => {
+      if (body.id === t.id) return body.radius === t.original ? body : { ...body, radius: t.original };
+      const distance = t.distances.get(body.id);
+      return distance === undefined || distance === body.distance ? body : { ...body, distance };
+    }));
   };
 
   const release = () => {
@@ -117,7 +128,8 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
         flickerSeconds.current = 0;
         if (formingSeconds.current >= GESTURE_CONFIRM_SECONDS) {
           phase.current = 'resizing';
-          target.current = { id: body.id, kind: body.kind, isDraft: body.id === draft?.id, original: body.radius };
+          target.current = { id: body.id, kind: body.kind, isDraft: body.id === draft?.id, original: body.radius,
+            distances: new Map(universe.bodies.map((b) => [b.id, b.distance])) };
           radius.current = body.radius;
           applied.current = body.radius;
           lostSeconds.current = 0;
@@ -147,12 +159,12 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
       } else if (hand.gesture === 'open') {
         // L字の手を開いた（パー）：元の大きさに戻す。
         // パーが確定したフレームはまだ手を使っている（handLock）ので、パーで再生は始まらない
-        apply(t.id, t.original);
+        restore(t);
         release();
       } else if (!hand.visible || hand.pinchGap === null) {
         lostSeconds.current += delta;
         if (lostSeconds.current > HAND_LOST_GRACE_SECONDS) {
-          apply(t.id, t.original); // 手を見失ったままなら、元に戻す
+          restore(t); // 手を見失ったままなら、元に戻す
           release();
         }
       } else {

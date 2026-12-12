@@ -78,7 +78,8 @@ export function removeBody(bodies: CelestialBody[], id: string): CelestialBody[]
 
 /**
  * 天体の一部を変える。範囲の外の値は、範囲の中に収める。主星の距離は 0 のまま。
- * 距離は、主星に飲み込まれない距離（minDistanceFrom）より外にする。主星を大きくしたときは、近すぎる天体を外へ出す
+ * 変えた天体の距離は、主星に飲み込まれない距離（minDistanceFrom）より外にする。
+ * 主星を大きくしたときは、近すぎる天体を外へ出す（pushOutFromPrimary）
  */
 export function updateBody(bodies: CelestialBody[], id: string, patch: Partial<Omit<CelestialBody, 'id' | 'kind'>>): CelestialBody[] {
   const edited = bodies.map((body, index) => {
@@ -91,11 +92,41 @@ export function updateBody(bodies: CelestialBody[], id: string, patch: Partial<O
     return next;
   });
   const primaryRadius = edited[0]?.radius ?? 0;
-  const primaryEdited = bodies[0]?.id === id;
+  if (bodies[0]?.id === id) {
+    // 主星の半径が増えたときだけ押し出す（色などを変えただけでは動かさない）
+    return primaryRadius > bodies[0].radius ? pushOutFromPrimary(edited) : edited;
+  }
   return edited.map((body, index) => {
-    if (index === 0 || (body.id !== id && !primaryEdited)) return body;
+    if (index === 0 || body.id !== id) return body;
     const distance = clamp(body.distance, minDistanceFrom(primaryRadius, body.radius), DISTANCE_RANGE.max);
     return distance === body.distance ? body : { ...body, distance };
+  });
+}
+
+/**
+ * 主星に近すぎる天体を、主星に飲み込まれない距離まで外へ出す。
+ * 外へ出した天体が、その外側の天体とぶつからないように、内側から順に見て、ぶつかるものも続けて外へ出す
+ */
+function pushOutFromPrimary(bodies: CelestialBody[]): CelestialBody[] {
+  const primaryRadius = bodies[0]?.radius ?? 0;
+  const order = bodies.slice(1).sort((a, b) => a.distance - b.distance);
+  const moved = new Map<string, number>();
+  let previous: { distance: number; radius: number; moved: boolean } | null = null;
+  for (const body of order) {
+    let distance = Math.max(body.distance, minDistanceFrom(primaryRadius, body.radius));
+    // 内側の天体を動かしたときだけ、その天体との間を空ける（動かしていない天体どうしの並びは変えない）
+    if (previous?.moved) {
+      distance = Math.max(distance, previous.distance + bodySize(previous.radius) + bodySize(body.radius) + ORBIT_GAP);
+    }
+    distance = Math.min(DISTANCE_RANGE.max, Math.round(distance * 100) / 100);
+    const isMoved = distance !== body.distance;
+    if (isMoved) moved.set(body.id, distance);
+    previous = { distance, radius: body.radius, moved: isMoved };
+  }
+  if (moved.size === 0) return bodies;
+  return bodies.map((body) => {
+    const distance = moved.get(body.id);
+    return distance === undefined ? body : { ...body, distance };
   });
 }
 
