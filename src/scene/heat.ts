@@ -65,6 +65,8 @@ export type HotParticleSpawn = {
   gravity?: number;
   /** 速さが毎秒どれだけ残るか（0〜1）。小さいほどすぐ止まる */
   drag?: number;
+  /** 冷え具合をどこから始めるか（0〜1）。マグマは白熱ではなく、オレンジから始める */
+  heatStart?: number;
 };
 
 /**
@@ -127,12 +129,12 @@ export class HotParticles {
     }
   }
 
-  spawn({ position, velocity, life, size, gravity = 0, drag = 1 }: HotParticleSpawn) {
+  spawn({ position, velocity, life, size, gravity = 0, drag = 1, heatStart = 0 }: HotParticleSpawn) {
     const i = this.next;
     this.next = (this.next + 1) % this.count;
     this.position.set([position.x, position.y, position.z], i * 3);
     this.velocity.set(velocity ? [velocity.x, velocity.y, velocity.z] : [0, 0, 0], i * 3);
-    this.age[i] = 0;
+    this.age[i] = life * heatStart;
     this.life[i] = life;
     this.size[i] = size;
     this.gravity[i] = gravity;

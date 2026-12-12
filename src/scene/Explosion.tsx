@@ -6,7 +6,7 @@ import type { Vec3 } from '../types';
 import { HotParticles, NOISE_GLSL, randomDirection } from './heat';
 
 /** 全部が消えるまでの秒数（終わったら onComplete） */
-const DURATION_SECONDS = 2.6;
+const DURATION_SECONDS = 3;
 /** 火の玉の大きさ（m）：はじめ → いちばん広がったとき */
 const START_RADIUS = toMeters(0.04);
 const END_RADIUS = toMeters(0.75);
@@ -18,9 +18,21 @@ const SHOCK_SECONDS = 1.1;
 const DEBRIS_COUNT = 90;
 /** 細かく速く飛ぶ火花の数 */
 const SPARK_COUNT = 70;
+/** 中からマグマが噴き出す流れの数と、噴き出し続ける秒数 */
+const MAGMA_JETS = 7;
+const MAGMA_SECONDS = 0.9;
+/** マグマのかたまりを一度に出せる数 */
+const MAGMA_CAPACITY = 480;
+/** 1本の流れから、1秒あたりに出すマグマのかたまりの数（はじめの勢いのとき） */
+const MAGMA_RATE = 70;
+/** 溶岩の芯が見えている秒数 */
+const CORE_SECONDS = 2.2;
+/** 火の玉が燃えて消えるまでの秒数（マグマと芯が見えるよう、全体より早く消す） */
+const FIRE_SECONDS = 2;
 
 const SPHERE = new THREE.SphereGeometry(1, 24, 16);
 const RING = new THREE.RingGeometry(0.9, 1, 64).rotateX(-Math.PI / 2);
+const scratch = new THREE.Vector3();
 
 /** 光を足し合わせて描く材質の共通の設定 */
 const additive = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false } as const;
@@ -70,6 +82,51 @@ function fireballMaterial() {
   });
 }
 
+/**
+ * 溶岩の芯の材質。黒っぽい岩の殻に、光るひびが入る。時間がたつほどひびが広がって明るくなり（uOpen）、最後は冷えて消える
+ */
+function lavaMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    uniforms: { uTime: { value: 0 }, uOpen: { value: 0 }, uCool: { value: 0 }, uOpacity: { value: 1 }, uSeed: { value: Math.random() * 100 } },
+    vertexShader: /* glsl */ `
+      varying vec3 vNormal;
+      varying vec3 vView;
+      varying vec3 vLocal;
+      void main() {
+        vLocal = position;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vView = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uOpen;
+      uniform float uCool;
+      uniform float uOpacity;
+      uniform float uSeed;
+      varying vec3 vNormal;
+      varying vec3 vView;
+      varying vec3 vLocal;
+      ${NOISE_GLSL}
+      void main() {
+        float facing = abs(dot(normalize(vNormal), normalize(vView)));
+        float n = fbm3(vLocal * 3.2 + vec3(uSeed, uTime * 0.25, 0.0));
+        // ひび：ノイズの「尾根」の所を光らせる。uOpen が大きいほど太く
+        float ridge = 1.0 - abs(n * 2.0 - 1.0);
+        float crack = smoothstep(0.9 - uOpen * 0.14, 0.97, ridge);
+        vec3 crust = vec3(0.10, 0.03, 0.02) + vec3(0.25, 0.05, 0.0) * pow(1.0 - facing, 2.0);
+        vec3 lava = mix(vec3(2.2, 1.3, 0.35), vec3(1.1, 0.25, 0.04), uCool);
+        float flicker = 0.85 + 0.15 * sin(uTime * 13.0 + n * 20.0);
+        vec3 color = mix(crust, lava * flicker, crack);
+        gl_FragColor = vec4(color, uOpacity);
+      }`,
+  });
+}
+
 type ExplosionProps = {
   position: Vec3;
   onComplete: () => void;
@@ -84,6 +141,9 @@ export const Explosion = memo(function Explosion({ position: [x, y, z], onComple
   const fireball = useRef<THREE.Mesh>(null);
   const shock = useRef<THREE.Mesh>(null);
   const shock2 = useRef<THREE.Mesh>(null);
+  const core = useRef<THREE.Mesh>(null);
+  /** まだ出していないマグマのかたまりの数（フレームの間隔によらず、同じ量を出すため） */
+  const magmaPending = useRef(0);
   const elapsed = useRef(0);
   const done = useRef(false);
   const onCompleteRef = useRef(onComplete);
@@ -119,8 +179,13 @@ export const Explosion = memo(function Explosion({ position: [x, y, z], onComple
         drag: 0.4,
       });
     }
+    // マグマの流れの向き（爆発ごとにばらばら）
+    const jets = Array.from({ length: MAGMA_JETS }, () => randomDirection(new THREE.Vector3()));
     return {
       debris,
+      jets,
+      magma: new HotParticles(MAGMA_CAPACITY, 10),
+      lava: lavaMaterial(),
       flash: new THREE.MeshBasicMaterial({ ...additive, color: new THREE.Color(3, 2.7, 2.2) }),
       fire: fireballMaterial(),
       shock: new THREE.MeshBasicMaterial({ ...additive, color: new THREE.Color(1.8, 0.95, 0.35), side: THREE.DoubleSide }),
@@ -129,6 +194,8 @@ export const Explosion = memo(function Explosion({ position: [x, y, z], onComple
   }, []);
   useEffect(() => () => {
     parts.debris.dispose();
+    parts.magma.dispose();
+    parts.lava.dispose();
     parts.flash.dispose();
     parts.fire.dispose();
     parts.shock.dispose();
@@ -150,10 +217,12 @@ export const Explosion = memo(function Explosion({ position: [x, y, z], onComple
     }
     // 火の玉：はじめ速く、だんだんゆっくり広がる
     if (fireball.current) {
-      const grow = Math.min(t / (DURATION_SECONDS * 0.75), 1);
+      const fire = Math.min(t / FIRE_SECONDS, 1);
+      const grow = Math.min(t / (FIRE_SECONDS * 0.75), 1);
+      fireball.current.visible = fire < 1;
       fireball.current.scale.setScalar(START_RADIUS + (END_RADIUS - START_RADIUS) * (1 - (1 - grow) ** 3));
       fireball.current.rotation.y += delta * 0.4;
-      parts.fire.uniforms.uProgress.value = progress;
+      parts.fire.uniforms.uProgress.value = fire;
       parts.fire.uniforms.uTime.value = t;
     }
     // 衝撃波：公転の面に沿って、薄い輪が速く広がる
@@ -172,10 +241,45 @@ export const Explosion = memo(function Explosion({ position: [x, y, z], onComple
     }
     parts.debris.update(delta);
 
+    // 溶岩の芯：閃光のあとに中から現れ、ひびが広がりながらふくらみ、冷えて消える
+    if (core.current) {
+      const c = Math.min(t / CORE_SECONDS, 1);
+      core.current.visible = c < 1;
+      core.current.scale.setScalar(END_RADIUS * (0.15 + 0.2 * Math.sin(Math.min(c * 1.4, 1) * Math.PI * 0.5)));
+      core.current.rotation.y += delta * 0.3;
+      parts.lava.uniforms.uTime.value = t;
+      parts.lava.uniforms.uOpen.value = Math.min(1, c * 2.2);
+      parts.lava.uniforms.uCool.value = Math.max(0, (c - 0.45) / 0.55);
+      parts.lava.uniforms.uOpacity.value = 1 - Math.max(0, (c - 0.75) / 0.25);
+    }
+    // マグマ：芯のひびから、何本かの流れになって噴き出し続ける（どろっと重く、だんだん止まって冷える）
+    if (t < MAGMA_SECONDS) {
+      const strength = 1 - t / MAGMA_SECONDS;
+      const coreRadius = END_RADIUS * 0.2;
+      magmaPending.current += delta * MAGMA_RATE * (0.4 + 0.6 * strength);
+      const count = Math.floor(magmaPending.current);
+      magmaPending.current -= count;
+      for (const jet of parts.jets) {
+        for (let i = 0; i < count; i++) {
+          const dir = jet.clone().addScaledVector(randomDirection(scratch), 0.28).normalize();
+          parts.magma.spawn({
+            position: dir.clone().multiplyScalar(coreRadius * 0.9),
+            velocity: dir.multiplyScalar((END_RADIUS / 0.45) * (0.45 + 0.75 * strength) * (0.8 + 0.4 * Math.random())),
+            life: 1.6 + 0.9 * Math.random(),
+            size: toMeters(0.012 + 0.018 * Math.random()) * (0.6 + 0.6 * strength),
+            drag: 0.45,
+            heatStart: 0.08,
+          });
+        }
+      }
+    }
+    parts.magma.update(delta);
+
     if (progress >= 1) {
       done.current = true;
       if (fireball.current) fireball.current.visible = false;
       parts.debris.mesh.visible = false;
+      parts.magma.mesh.visible = false;
       onCompleteRef.current();
     }
   });
@@ -187,6 +291,8 @@ export const Explosion = memo(function Explosion({ position: [x, y, z], onComple
       <mesh ref={shock} geometry={RING} material={parts.shock} scale={START_RADIUS} />
       <mesh ref={shock2} geometry={RING} material={parts.shock2} scale={START_RADIUS} rotation={[0.9, 0, 0.5]} visible={false} />
       <primitive object={parts.debris.mesh} />
+      <mesh ref={core} geometry={SPHERE} material={parts.lava} scale={START_RADIUS} />
+      <primitive object={parts.magma.mesh} />
     </group>
   );
 });
