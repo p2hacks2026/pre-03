@@ -1,10 +1,8 @@
-import { useEffect } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { type Camera, Euler, MathUtils, Quaternion, Vector3 } from 'three';
 import { PLACE_STAR_AR_DISTANCE_METERS } from '../config';
 import type { Vec3 } from '../types';
-
-// スマホ（疑似AR）の部品。こうすけの #63（恒星の配置）の main.tsx から、モードの切り替え（#6）に合わせて移した。
-// 中身は変えていない。
 
 type OrientationEventWithPermission = typeof DeviceOrientationEvent & {
   requestPermission?: () => Promise<'granted' | 'denied'>;
@@ -12,6 +10,7 @@ type OrientationEventWithPermission = typeof DeviceOrientationEvent & {
 
 const uprightCamera = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
 const cameraAxis = new Vector3(0, 0, 1);
+const screenAngle = () => window.screen.orientation?.angle ?? window.orientation ?? 0;
 
 /** 画面中央の照準が示す場所（カメラの正面 PLACE_STAR_AR_DISTANCE_METERS 先、m） */
 export function getArStarPosition(camera: Camera): Vec3 {
@@ -42,65 +41,57 @@ export async function requestOrientation(): Promise<boolean> {
 
 /** 端末の向きに合わせて、カメラを回す（enabled の間だけ） */
 export function useDeviceOrientationCamera(camera: Camera, enabled: boolean) {
+  const [hasPose, setHasPose] = useState(false);
+  const tracking = useRef({
+    ready: false,
+    devicePose: new Quaternion(),
+    worldOffset: new Quaternion(),
+    screenRotation: new Quaternion(),
+    target: new Quaternion(),
+  });
+  const recenter = useCallback(() => {
+    const pose = tracking.current;
+    if (!pose.ready) return;
+    pose.screenRotation.setFromAxisAngle(cameraAxis, MathUtils.degToRad(-screenAngle()));
+    pose.worldOffset.copy(pose.devicePose).multiply(pose.screenRotation).invert().premultiply(camera.quaternion);
+  }, [camera]);
+
   useEffect(() => {
+    setHasPose(false);
     if (!enabled) return;
 
     const deviceAngles = new Euler();
-    const screenRotation = new Quaternion();
-    const updateCamera = ({ alpha, beta, gamma }: DeviceOrientationEvent) => {
-      if (alpha == null || beta == null || gamma == null) return;
+    const pose = tracking.current;
+    let heading = 0;
+    const readOrientation = ({ alpha, beta, gamma }: DeviceOrientationEvent) => {
+      if (beta == null || gamma == null || !Number.isFinite(beta) || !Number.isFinite(gamma)) return;
+      if (alpha != null && Number.isFinite(alpha)) heading = alpha;
+      deviceAngles.set(MathUtils.degToRad(beta), MathUtils.degToRad(heading), MathUtils.degToRad(-gamma), 'YXZ');
+      pose.devicePose.setFromEuler(deviceAngles).multiply(uprightCamera);
 
-      const screenAngle = window.screen.orientation?.angle ?? window.orientation ?? 0;
-      deviceAngles.set(MathUtils.degToRad(beta), MathUtils.degToRad(alpha), MathUtils.degToRad(-gamma), 'YXZ');
-      // 端末の座標から背面カメラの向きに変換し、画面の回転も補正する。
-      camera.quaternion
-        .setFromEuler(deviceAngles)
-        .multiply(uprightCamera)
-        .multiply(screenRotation.setFromAxisAngle(cameraAxis, MathUtils.degToRad(-screenAngle)));
+      // 最初に届いた姿勢を基準にして、センサーの許可直後も配置済みの天体が跳ねないようにする。
+      if (!pose.ready) {
+        pose.ready = true;
+        recenter();
+        setHasPose(true);
+      }
     };
 
-    window.addEventListener('deviceorientation', updateCamera);
-    return () => window.removeEventListener('deviceorientation', updateCamera);
-  }, [camera, enabled]);
-}
-
-/** 背面カメラの映像を video に流す（enabled の間だけ）。失敗したら onError に理由を渡す */
-export function useCameraFeed(video: React.RefObject<HTMLVideoElement | null>, enabled: boolean, onError: (message: string) => void) {
-  useEffect(() => {
-    if (!enabled) {
-      onError('');
-      return;
-    }
-    if (!navigator.mediaDevices?.getUserMedia) {
-      onError('このブラウザではカメラを利用できません。');
-      return;
-    }
-
-    let cancelled = false;
-    let stream: MediaStream | null = null;
-    onError('');
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
-      .then((s) => {
-        if (cancelled) {
-          s.getTracks().forEach((track) => track.stop());
-          return;
-        }
-        stream = s;
-        if (video.current) video.current.srcObject = s;
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        console.error('カメラを起動できませんでした。', error);
-        onError('カメラを起動できませんでした。カメラの許可とHTTPS接続を確認してください。');
-      });
-
+    window.addEventListener('deviceorientation', readOrientation);
     return () => {
-      cancelled = true;
-      stream?.getTracks().forEach((track) => track.stop());
-      if (video.current) video.current.srcObject = null;
+      pose.ready = false;
+      window.removeEventListener('deviceorientation', readOrientation);
     };
-    // onError は毎回作り直されても、カメラを付け直さない
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, video]);
+  }, [enabled, recenter]);
+
+  useFrame((_, delta) => {
+    const pose = tracking.current;
+    if (!enabled || !pose.ready) return;
+    // センサーと画面回転のイベント順に依存せず、描画時の画面の向きで補正する。
+    pose.screenRotation.setFromAxisAngle(cameraAxis, MathUtils.degToRad(-screenAngle()));
+    pose.target.copy(pose.worldOffset).multiply(pose.devicePose).multiply(pose.screenRotation);
+    camera.quaternion.slerp(pose.target, 1 - Math.exp(-delta / 0.045));
+  });
+
+  return { tracking: enabled && hasPose, recenter };
 }

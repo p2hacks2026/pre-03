@@ -5,13 +5,14 @@ import { PanelButton, PanelText } from './PanelParts';
 import { PanelBackdrop } from './PanelAppearance';
 import { usePanelPlacement } from './usePanelPlacement';
 
-export type XrPanelAction = { id?: string; label: string; run: () => void; disabled?: boolean; active?: boolean; icon?: 'home' };
+export type XrPanelAction = { id?: string; label: string; run: () => void; disabled?: boolean; active?: boolean; icon?: 'home'; destructive?: boolean };
+export type XrFooterActions = [XrPanelAction] | [XrPanelAction, XrPanelAction];
 
 export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies, children, nameField }: {
   title: string;
   lines?: string[];
   actions: XrPanelAction[];
-  footerActions?: [XrPanelAction, XrPanelAction];
+  footerActions?: XrFooterActions;
   side?: boolean;
   bodies?: CelestialBody[];
   children?: ReactNode;
@@ -21,8 +22,12 @@ export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies,
   const buttons = actions;
   const footerRow = Math.ceil(buttons.length / 2);
   const rows = footerRow + (footerActions ? 1 : 0);
-  const placedButtons = [...buttons.map((action, index) => ({ action, column: index % 2, row: Math.floor(index / 2) })),
-    ...(footerActions?.map((action, column) => ({ action, column, row: footerRow })) ?? [])];
+  const placedButtons = [
+    ...buttons.map((action, index) => ({ action, x: index % 2 ? 0.124 : -0.124, row: Math.floor(index / 2) })),
+    ...(footerActions?.map((action, index) => ({
+      action, x: footerActions.length === 1 ? 0 : index ? 0.124 : -0.124, row: footerRow,
+    })) ?? []),
+  ];
   const width = 0.53;
   const textRows = lines.reduce((sum, line) => sum + Math.max(1, Math.ceil(Array.from(line).length / 26)), 0);
   const textHeight = textRows ? Math.max(0.045, textRows * 0.027) : 0;
@@ -51,10 +56,10 @@ export function XrFlowPanel({ title, lines = [], actions, footerActions, bodies,
           <meshBasicMaterial color={body.color} />
         </mesh>
       ))}
-      {placedButtons.map(({ action: { id, label, run, disabled, active, icon }, column, row }) => (
+      {placedButtons.map(({ action: { id, label, run, disabled, active, icon, destructive }, x, row }) => (
         <group key={id ?? label} name={label}>
-          <PanelButton position={[column ? 0.124 : -0.124, height / 2 - 0.12 - fieldHeight - textHeight - previewHeight - controlsHeight - row * 0.07]}
-            width={0.23} height={0.05} label={label} icon={icon} onPress={run} disabled={disabled} active={active} />
+          <PanelButton position={[x, height / 2 - 0.12 - fieldHeight - textHeight - previewHeight - controlsHeight - row * 0.07]}
+            width={0.23} height={0.05} label={label} icon={icon} onPress={run} disabled={disabled} active={active} destructive={destructive} />
         </group>
       ))}
     </group>

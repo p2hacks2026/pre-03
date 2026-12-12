@@ -4,7 +4,7 @@ import { useXR } from '@react-three/xr';
 import { type ComponentRef, type ReactNode, type RefObject, useLayoutEffect, useMemo, useRef } from 'react';
 import type { Camera, Group } from 'three';
 import type { Vec3 } from '../types';
-import { useDeviceOrientationCamera } from './pseudoAr';
+import { PseudoArView } from './PseudoArView';
 import type { ViewMode } from './viewMode';
 
 // モードごとの見せ方。宇宙そのもの（children）はどのモードでも同じものを使い、
@@ -44,15 +44,16 @@ type ModeViewProps = {
   onPlace: (position: Vec3) => void;
   /** スマホで向きセンサーを使えるか */
   orientationEnabled: boolean;
+  recenterRequest: number;
   children: ReactNode;
 };
 
-export function ModeView({ mode, xrHeight, xrSide, origin, onPlace, orientationEnabled, children }: ModeViewProps) {
+export function ModeView({ mode, xrHeight, xrSide, origin, onPlace, orientationEnabled, recenterRequest, children }: ModeViewProps) {
   if (mode === 'xr') return <XrView height={xrHeight} side={xrSide}>{children}</XrView>;
   if (mode === 'pseudo-ar') {
     return (
-      <PseudoArView origin={origin} orientationEnabled={orientationEnabled}>
-        {children}
+      <PseudoArView orientationEnabled={orientationEnabled} origin={origin} recenterRequest={recenterRequest}>
+        <AtOrigin origin={origin}>{children}</AtOrigin>
       </PseudoArView>
     );
   }
@@ -128,27 +129,6 @@ function PcView({ origin, onPlace, children }: { origin: Vec3 | null; onPlace: (
         </mesh>
       )}
       <gridHelper args={[10, 20, '#52698e', '#263755']} position={[0, -0.02, 0]} />
-      <AtOrigin origin={origin}>{children}</AtOrigin>
-    </>
-  );
-}
-
-/**
- * スマホ（疑似AR）：背景は透明にして、後ろのカメラ映像（App の video）を見せる。
- * 端末の向きでカメラを回す。主星は画面中央の照準（App のボタン）で置く
- */
-function PseudoArView({ origin, orientationEnabled, children }: { origin: Vec3 | null; orientationEnabled: boolean; children: ReactNode }) {
-  const camera = useThree((s) => s.camera);
-  useLayoutEffect(() => {
-    camera.position.set(0, 0, 4);
-    camera.lookAt(0, 0, 0);
-  }, [camera]);
-  useDeviceOrientationCamera(camera, orientationEnabled);
-
-  return (
-    <>
-      <ambientLight intensity={0.5} />
-      <directionalLight position={[3, 4, 5]} intensity={1.5} />
       <AtOrigin origin={origin}>{children}</AtOrigin>
     </>
   );

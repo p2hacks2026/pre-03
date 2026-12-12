@@ -28,6 +28,8 @@ type Props = {
     timeScale: (typeof TIME_SCALES)[number];
     onTimeScaleChange: (value: (typeof TIME_SCALES)[number]) => void;
     onSave: () => void;
+    /** 編集を終えて再生に戻る（天体を足さなくても、今の宇宙を再生できるように）。宇宙に天体がないときは渡さない */
+    onFinishEditing?: () => void;
     onHints?: () => void;
   };
   onReturnToBrowserForSave?: () => void;
@@ -104,8 +106,13 @@ export function XrEditPanel({
   const hintsRowHeight = playbackControls?.onHints ? 0.045 : 0;
   const saveRowHeight = 0.055;
   const footerHeight = showFooter ? 0.135 + hintsRowHeight + saveRowHeight : 0;
-  const editorHeight = (onChooseKind ? 0.125 : choosingPrimary ? 0.49 : showHelp ? 0.317 : tab === 'new' ? 0.553 + PATTERN_EXTRA : tab === 'preset' ? 0.401 : 0.221) + footerHeight;
-  const top = editorHeight / 2;
+  const showSelectedName = !showHelp && tab === 'preset';
+  const detailRowHeight = !choosingPrimary && !onChooseKind && (onResumeDraft || showSelectedName) ? 0.045 : 0;
+  const editorHeight = (onChooseKind ? 0.125 : choosingPrimary ? 0.49 : showHelp ? 0.317 : tab === 'new' ? 0.553 + PATTERN_EXTRA : tab === 'preset' ? 0.401 : 0.221) + footerHeight + detailRowHeight;
+  const panelTop = editorHeight / 2;
+  const bottom = -panelTop;
+  const headerY = panelTop - 0.037;
+  const top = panelTop - detailRowHeight;
   const panel = usePanelPlacement(editing ? palm : null, editorHeight, editing && besideDraft ? {
     group: besideDraft.group,
     radius: draftViewRadius(besideDraft.radius, besideDraft.kind) * 1.2,
@@ -287,17 +294,20 @@ export function XrEditPanel({
           <>
             <Background height={editorHeight} centerY={0} />
             <group name="一手戻る">
-              <PanelButton position={[-0.143, top - 0.037]} width={0.046} label="↶" disabled={!canUndo} onPress={onUndo} />
+              <PanelButton position={[-0.143, headerY]} width={0.046} label="↶" disabled={!canUndo} onPress={onUndo} />
             </group>
+            <PanelButton position={[0, headerY]} width={0.052} label="ホームに戻る" icon="home"
+              disabled={!onHome} onPress={() => onHome?.()} />
             <group name="操作説明">
-              <PanelButton position={[0.143, top - 0.037]} width={0.046} label="？" active={showHelp} onPress={() => setShowHelp((open) => !open)} />
+              <PanelButton position={[0.143, headerY]} width={0.046} label="？"
+                active={showHelp} onPress={() => setShowHelp((open) => !open)} />
             </group>
-            {onConfirmPrimary ? <PrimaryChoices top={top} body={editedBody} showHelp={showHelp} onConfirm={onConfirmPrimary}
+            {onConfirmPrimary ? <PrimaryChoices top={top - 0.045} body={editedBody} showHelp={showHelp} onConfirm={onConfirmPrimary}
               onChoose={(body) => change({ name: body.name, color: body.color, radius: body.radius,
                 mass: body.mass, pattern: body.pattern, model: body.model })} />
             : <>
             {onResumeDraft ? <PanelButton position={[0, top - 0.037]} width={0.205} label="作成中の天体に戻る" fontSize={0.012} onPress={onResumeDraft} />
-              : !showHelp && tab === 'preset' && <PanelText position={[0, top - 0.037]} width={0.215} height={0.034} align="center"
+              : showSelectedName && <PanelText position={[0, top - 0.037]} width={0.215} height={0.034} align="center"
                 fontSize={0.012} wrap lines={[editedBody?.name ?? '天体を選んでください']} />}
             <group name="天体のタブ">
               <mesh position={[0, top - 0.109, 0.002]}>
@@ -342,19 +352,19 @@ export function XrEditPanel({
               lines={['手のひらを上に向けて2秒で編集を開く', 'つまんで距離を調整・両手の枠で大きさを調整', '↶ で直前の編集を取り消す',
                 ...(onReturnToBrowserForSave ? ['PC表示に戻ったら「保存」を押す'] : [])]} />}
             </>}
-            {!showFooter && (onReturnToBrowserForSave && !choosingPrimary
-              ? <PanelButton position={[0, -top + 0.03]} width={0.324} height={0.044} label="PCに戻って保存" color="#164a94"
+            {!showFooter && onReturnToBrowserForSave && !choosingPrimary && (
+              <PanelButton position={[0, bottom + 0.03]} width={0.324} height={0.044} label="PCに戻って保存" color="#164a94"
                 onPress={onReturnToBrowserForSave} />
-              : <PanelButton position={[0, -top + 0.029]} width={0.06} height={0.042} label="ホームに戻る" icon="home"
-                disabled={!onHome} onPress={() => onHome?.()} />)}
+            )}
             {showFooter && playbackControls && <>
-              <group position={[0, -top + 0.088 + hintsRowHeight + saveRowHeight, 0]}>
+              <group position={[0, bottom + 0.088 + hintsRowHeight + saveRowHeight, 0]}>
                 <XrPlaybackSpeed scale={playbackControls.timeScale} onChange={playbackControls.onTimeScaleChange} trackWidth={0.27} />
               </group>
-              <PanelButton position={[-0.137, -top + 0.026 + hintsRowHeight + saveRowHeight]} width={0.055}
-                label="ホームに戻る" icon="home" onPress={() => onHome?.()} />
-              {playbackControls.onHints && <PanelButton position={[0, -top + 0.024 + saveRowHeight]} width={0.25} label="調整のヒント" onPress={playbackControls.onHints} />}
-              <PanelButton position={[0, -top + 0.035]} width={0.324} height={0.056} label="保存"
+              {playbackControls.onHints && <PanelButton position={[0, bottom + 0.024 + saveRowHeight]} width={0.25} label="調整のヒント" onPress={playbackControls.onHints} />}
+              {/* 保存の段を左右に分け、左に「編集を終える」を置く（パネルの高さは変えない） */}
+              <PanelButton position={[-0.082, bottom + 0.035]} width={0.158} height={0.056} label="編集を終える"
+                disabled={!playbackControls.onFinishEditing} onPress={() => playbackControls.onFinishEditing?.()} />
+              <PanelButton position={[0.082, bottom + 0.035]} width={0.158} height={0.056} label="保存"
                 color="#164a94" onPress={playbackControls.onSave} />
             </>}
           </>
@@ -395,7 +405,9 @@ function Background({ height, centerY }: { height: number; centerY: number }) {
 }
 
 const sliderWidth = 0.27;
-const earthMassFormat = new Intl.NumberFormat('ja-JP', { maximumSignificantDigits: 3 });
+const massFormat = new Intl.NumberFormat('ja-JP', { maximumSignificantDigits: 3 });
+/** 重さを表す基準：恒星は太陽、惑星は地球（PC の編集画面と同じ） */
+const massUnit = (kind: CelestialBody['kind']) => kind === 'star' ? { name: '太陽', mass: 1 } : { name: '地球', mass: EARTH_MASS };
 function MassSlider({ body, disabled, onChange }: { body: CelestialBody; disabled: boolean; onChange: (mass: number) => void }) {
   const [preview, setPreview] = useState<number | null>(null);
   const drag = useRef(false);
@@ -404,18 +416,19 @@ function MassSlider({ body, disabled, onChange }: { body: CelestialBody; disable
   const range = Math.log(max / min);
   const mass = preview ?? body.mass;
   const fraction = THREE.MathUtils.clamp(Math.log(mass / min) / range, 0, 1);
-  const ratio = earthMassFormat.format(mass / EARTH_MASS);
+  const unit = massUnit(body.kind);
+  const ratio = massFormat.format(mass / unit.mass);
 
   function read(event: ThreeEvent<PointerEvent | MouseEvent>) {
     const local = event.object.worldToLocal(event.point.clone());
     const amount = THREE.MathUtils.clamp(local.x / sliderWidth + 0.5, 0, 1);
-    const earthMasses = (min / EARTH_MASS) * Math.exp(amount * range);
-    return THREE.MathUtils.clamp(Number(earthMasses.toPrecision(3)) * EARTH_MASS, min, max);
+    const ratio = (min / unit.mass) * Math.exp(amount * range);
+    return THREE.MathUtils.clamp(Number(ratio.toPrecision(3)) * unit.mass, min, max);
   }
 
   return <>
     <PanelText position={[0, 0.051]} width={0.32} height={0.032} fontSize={0.016} align="center"
-      lines={[disabled ? '重さ（地球の何倍）' : `重さ　地球の${ratio}倍`]} />
+      lines={[disabled ? `重さ（${unit.name}の何倍）` : `重さ　${unit.name}の${ratio}倍`]} />
     <group position={[0, 0, 0.006]}>
       <mesh position={[0, 0, -0.001]}>
         <planeGeometry args={[sliderWidth, 0.009]} /><meshBasicMaterial color={disabled ? '#536a86' : '#86caff'} />
