@@ -165,7 +165,7 @@ export function XrEditPanel({
                 mass: body.mass, pattern: body.pattern, model: body.model })} />
           ))}
           {selectedPreset && <PanelText position={[0, top - 0.386]} width={0.34} height={0.122} fontSize={0.023}
-            wrap lines={[selectedPreset.feature]} />}
+            align="center" wrap="balance" lines={[selectedPreset.feature]} />}
         </>}
         {!showHelp && tab === 'new' && <>
           {editedBody && hasBodyModel(editedBody) && <PanelText position={[0, top - 0.113]} width={0.33}
@@ -214,7 +214,7 @@ function PrimaryChoices({ top, body, showHelp, onChoose, onConfirm }: {
           width={0.158} height={0.038} label={preset.body.name} disabled={!body}
           active={preset === chosen} onPress={() => onChoose(preset.body)} />
       ))}
-      {chosen && <PanelText position={[0, top - 0.383]} width={0.34} height={0.12} fontSize={0.023} wrap
+      {chosen && <PanelText position={[0, top - 0.383]} width={0.34} height={0.12} fontSize={0.023} align="center" wrap="balance"
         lines={[chosen.feature]} />}
     </>}
     <PanelText position={[0, top - 0.288]} width={0.33} height={0.034} align="center" fontSize={0.022}

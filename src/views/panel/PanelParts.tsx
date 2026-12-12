@@ -45,7 +45,7 @@ type TextStyle = {
   /** 文字の高さ（m） */
   fontSize: number;
   align: 'left' | 'center';
-  wrap?: boolean;
+  wrap?: boolean | 'balance';
   icon?: 'home';
 };
 
@@ -72,6 +72,38 @@ function wrapLines(ctx: CanvasRenderingContext2D, lines: string[], maxWidth: num
   return wrapped;
 }
 
+const NO_LINE_START = /^[。、，．！？!?：；・）］｝」』】〉》”’]/u;
+const NO_LINE_END = /[（［｛「『【〈《“‘]$/u;
+
+/** 禁則を守り、同じ行数で収まる中で各行の文字数の差が小さい改行を選ぶ。 */
+function balanceLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const chars = Array.from(text);
+  const layouts: Array<{ rows: number; score: number; previous: number; line: string } | undefined> = [
+    { rows: 0, score: 0, previous: 0, line: '' },
+  ];
+  for (let start = 0; start < chars.length; start++) {
+    const layout = layouts[start];
+    if (!layout) continue;
+    for (let end = start + 1; end <= chars.length; end++) {
+      const line = chars.slice(start, end).join('');
+      if (ctx.measureText(line).width > maxWidth) break;
+      if (end < chars.length && (NO_LINE_START.test(chars[end]) || NO_LINE_END.test(line))) continue;
+      const rows = layout.rows + 1;
+      const score = layout.score + (end - start) ** 2;
+      const current = layouts[end];
+      if (!current || rows < current.rows || (rows === current.rows && score < current.score)) {
+        layouts[end] = { rows, score, previous: start, line };
+      }
+    }
+  }
+  if (!layouts[chars.length]) return wrapLines(ctx, [text], maxWidth);
+  const lines: string[] = [];
+  for (let row = layouts[chars.length]; row && row.rows > 0; row = layouts[row.previous]) {
+    lines.push(row.line);
+  }
+  return lines.reverse();
+}
+
 function useTextTexture(lines: string[], width: number, height: number, style: TextStyle) {
   const key = lines.join('\n');
   const texture = useMemo(() => {
@@ -91,7 +123,10 @@ function useTextTexture(lines: string[], width: number, height: number, style: T
     ctx.textBaseline = 'middle';
     ctx.textAlign = style.align;
     const pad = fontPx * 0.4;
-    const displayLines = style.wrap ? wrapLines(ctx, lines, canvas.width - pad * 2) : lines;
+    const maxWidth = canvas.width - pad * 2;
+    const displayLines = style.wrap === 'balance'
+      ? lines.flatMap((line) => balanceLines(ctx, line, maxWidth))
+      : style.wrap ? wrapLines(ctx, lines, maxWidth) : lines;
     const x = style.align === 'center' ? canvas.width / 2 : pad;
     const lineHeight = fontPx * 1.3;
     const top = canvas.height / 2 - (lineHeight * (displayLines.length - 1)) / 2;
@@ -278,7 +313,7 @@ type TextProps = {
   fontSize?: number;
   align?: 'left' | 'center';
   background?: string;
-  wrap?: boolean;
+  wrap?: boolean | 'balance';
 };
 
 /** 文字だけの板 */

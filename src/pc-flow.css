@@ -46,6 +46,9 @@
   font-size: clamp(1.2rem, 4vw, 1.4rem);
   line-height: 1.7;
   color: #fff;
+  text-align: center;
+  text-wrap: balance;
+  line-break: strict;
 }
 
 .preset-preview-detail {
@@ -204,15 +207,44 @@
   color: #fff;
 }
 
-.xr-start-screen {
+.ar-start-question {
   position: fixed;
   inset: 0;
   z-index: 10;
   overflow: auto;
 }
 
-.xr-start-screen.pc-space-backdrop {
+.launch-screen.ar-start-question {
   background-color: #0a1020;
+}
+
+.ar-start-question .pc-flow-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 38rem);
+  gap: clamp(0.75rem, 4vw, 1.5rem);
+}
+
+.launch-screen.ar-start-question h1 {
+  font-size: clamp(1.35rem, 5vw, 2.5rem);
+}
+
+.launch-screen.ar-start-question button {
+  position: relative;
+  min-width: 0;
+  min-height: clamp(4.5rem, 15vw, 8rem);
+  border: 0;
+  clip-path: none;
+  font-size: clamp(1.85rem, 7vw, 3.75rem);
+  font-weight: 700;
+}
+
+.ar-start-question button::before {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  content: '';
+  background: center / 100% 100% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 100' preserveAspectRatio='none'%3E%3Cpath d='M13 1H227L239 13V87L227 99H13L1 87V13Z' fill='none' stroke='%2365eaff' stroke-width='2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
 }
 
 .pc-space-backdrop {
