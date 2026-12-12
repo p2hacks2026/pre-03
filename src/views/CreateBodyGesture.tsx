@@ -2,6 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import {
+  BODY_SIZE_SCALE,
   CLASP_HAND_THICKNESS_METERS,
   CREATE_HOLD_SECONDS,
   CREATE_LOST_GRACE_SECONDS,
@@ -16,6 +17,7 @@ import {
   PALMS_SIDE_OFFSET_METERS,
   PALMS_TOGETHER_METERS,
 } from '../config';
+import { RADIUS_RANGE } from '../core/bodyEdits';
 import type { HandLockOwner, Hands, RoomPoint } from '../input/hands';
 import { createPresetBody, starPresets } from '../presets';
 import type { SimulationState } from '../physics/simulation';
@@ -227,7 +229,8 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
       kind: 'planet',
       name: `新しい惑星${count}`,
       color: '#ffffff',
-      radius: fromMeters(radiusMeters.current),
+      // 手の間の白い天体と同じ大きさに見えるように、倍率（BODY_SIZE_SCALE）で割って半径にする
+      radius: Math.max(RADIUS_RANGE.min, fromMeters(radiusMeters.current) / BODY_SIZE_SCALE),
       mass: EARTH_MASS,
       pattern: 'none',
       distance: placed.distance,

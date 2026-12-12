@@ -1,5 +1,5 @@
 import { CelestialBody, SimBody, SimEvent } from '../types';
-import { ESCAPE_DISTANCE } from '../config';
+import { bodySize, ESCAPE_DISTANCE } from '../config';
 
 /**
  * No.19: 衝突の判定（＆ 飲み込み・飛び出しの判定）
@@ -44,8 +44,8 @@ export function checkEvents(
       const dz = bodyB.position[2] - bodyA.position[2];
       const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
-      // お互いの半径の合計以下になったら衝突
-      if (distance <= bodyA.radius + bodyB.radius) {
+      // お互いの（見える大きさの）半径の合計以下になったら衝突
+      if (distance <= bodySize(bodyA.radius) + bodySize(bodyB.radius)) {
         const kindA = kindMap.get(bodyA.id);
         const kindB = kindMap.get(bodyB.id);
 

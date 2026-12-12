@@ -9,6 +9,17 @@ export const GM_SUN = (4 * Math.PI ** 2) / ORBIT_SECONDS ** 2;
 /** 部屋の中での大きさ：距離1 が何メートルか（仮の値。⑬で調整） */
 export const METERS_PER_DISTANCE = 0.5;
 
+/**
+ * 天体の大きさの倍率。天体のデータの半径（radius）に掛けたものを、見える大きさとぶつかる大きさにする。
+ * 距離（軌道）はそのままで、天体だけを大きく見せる。描く・手で触る・衝突を判定する所は、どれも bodySize を通す
+ */
+export const BODY_SIZE_SCALE = 2;
+
+/** 天体の見える・ぶつかる半径（距離の単位） */
+export function bodySize(radius: number): number {
+  return radius * BODY_SIZE_SCALE;
+}
+
 /** 疑似ARで画面中央の照準が示す主星の距離（メートル） */
 export const PLACE_STAR_AR_DISTANCE_METERS = 2;
 
