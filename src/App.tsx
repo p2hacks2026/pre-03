@@ -652,6 +652,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const canEditWithHands = xrGesturesEnabled && !editPlaybackPlaying;
   const hasHints = hints.length > 0;
   const showTimeControls = placed && showWorkspace && (inPcFlow ? pcStage === 'play' : !editing);
+  const showArPlayback = mode === 'pseudo-ar' && placed && showWorkspace;
 
   // PC/スマホ再生中の個別速度調整用：選択中の天体（未選択なら2番目の天体）
   const activeSpeedBody = useMemo(() => {
@@ -804,9 +805,11 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       <div className="app-bar">
         {showTimeControls && (
           <>
-            <button type="button" onClick={() => changePlaying(!playing)}>
-              {playing ? '一時停止' : '再生'}
-            </button>
+            {mode !== 'pseudo-ar' && (
+              <button type="button" onClick={() => changePlaying(!playing)}>
+                {playing ? '一時停止' : '再生'}
+              </button>
+            )}
             {inPcFlow ? <label className="pc-speed-control">
               再生速度 {timeScale}倍
               <input type="range" min={0} max={TIME_SCALES.length - 1} step={1}
@@ -1105,6 +1108,18 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
         {mode === 'pseudo-ar' && !starPosition && (
           <button type="button" className="crosshair" aria-label="画面中央の照準の先に恒星を置く" onClick={placeWithArCrosshair}>
             <span />
+          </button>
+        )}
+        {showArPlayback && (
+          <button
+            type="button"
+            className="ar-playback-button primary"
+            onClick={() => {
+              if (!playing && inPcFlow && pcStage === 'edit') setPcStage('play');
+              changePlaying(!playing);
+            }}
+          >
+            {playing ? '一時停止' : inPcFlow && pcStage === 'play' ? '再開' : '再生'}
           </button>
         )}
       </div>

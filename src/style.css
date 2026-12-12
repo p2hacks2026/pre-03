@@ -201,6 +201,18 @@ button.active {
   pointer-events: none;
 }
 
+.ar-playback-button {
+  position: absolute;
+  inset: 0.75rem 0.75rem auto auto;
+  z-index: 3;
+  min-height: 2.75rem;
+  min-width: 5.5rem;
+}
+
+.ar-mode:has(.ar-playback-button) .camera-feed-error {
+  inset-inline-end: 7rem;
+}
+
 .crosshair {
   position: absolute;
   z-index: 2;
