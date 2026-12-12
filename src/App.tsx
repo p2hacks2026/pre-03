@@ -235,10 +235,13 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const activeDraft = draft?.body.id === selectedId ? draft : null;
   const foreground = activeDraft ?? (placedPreview && placedBody ? { ...placedPreview, body: placedBody } : null);
 
+  /** 編集パネルを開いているか（手のひらで開いた・作りかけの天体の横に出ている）。既存の天体のプレビューは、このときだけ出す */
+  const editPanelShown = editing && Boolean(xrEditorPalm || draft);
+
   function selectBodyForEdit(id: string, placement?: BodyEditPlacement) {
     if (latestEdit.current.draft?.choosingKind) return;
     setSelectedId(id);
-    if (placement) {
+    if (placement && editPanelShown) {
       setPlacedPreview((previous) => {
         if (previous?.id === id) return previous;
         displayedPreviewPosition.current = [...placement.from];
@@ -294,6 +297,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   useEffect(() => {
     if (placedPreview) displayedPreviewPosition.current = [...placedPreview.from];
   }, [placedPreview]);
+  // 編集パネルを閉じたら、既存の天体のプレビューも消す
+  useEffect(() => {
+    if (!editPanelShown) setPlacedPreview(null);
+  }, [editPanelShown]);
   const foregroundTarget = foreground && !(activeDraft && draftInHand)
     ? { id: foreground.body.id, position: activeDraft ? foreground.position : displayedPreviewPosition } : null;
   // 浮かべている下書きを見せる大きさの倍率（両手で握るとき、手の幅に合わせて小さくなる）
@@ -993,7 +1000,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                   <PalmToEdit hands={hands} handLock={handLock} enabled={xrGesturesEnabled && !xrEditorPalm}
                     onOpen={openEditingAt}
                     onIdle={() => { recordedGesture.current = null; }} />
-                  {editing && foreground && !(activeDraft && draftInHand) && <DraftBody key={foreground.body.id} body={foreground.body}
+                  {/* 既存の天体のプレビューは、編集パネルが実際に出ているときだけ見せる（保存の確認などでパネルが隠れたら一緒に隠す） */}
+                  {editing && foreground && !(activeDraft && draftInHand) && (activeDraft || editorPanelOpen) && <DraftBody key={foreground.body.id} body={foreground.body}
                     from={foreground.from} position={foreground.position} visible={!editPlaybackPlaying}
                     groupRef={activeDraft ? draftGroup : undefined} scaleRef={activeDraft ? draftScale : undefined}
                     besideEditor={!activeDraft && editorPanelOpen ? editorGroup : undefined}
@@ -1027,7 +1035,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                       onHints: hints.length ? () => setXrEditorRequest({ action: 'hints' }) : undefined } : undefined}
                     onReturnToBrowserForSave={pcSession && placed ? () => void changeMode('pc') : undefined}
                     showPlayback={!inXrFlow && !playing}
-                    selectedId={editing ? foreground?.body.id ?? null : selectedId}
+                    // パネルを閉じたまま選んだ天体（プレビューなし）も、パネルを開いたら編集できるようにする
+                    selectedId={editing ? foreground?.body.id ?? selectedId : selectedId}
                     onSelect={setSelectedId}
                     onResumeDraft={draft && draft.body.id !== selectedId ? () => setSelectedId(draft.body.id) : undefined}
                     onEditingChange={changeEditing}
@@ -1055,7 +1064,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     editing={editing}
                     enabled={canEditWithHands}
                     draft={foregroundTarget}
-                    selectedId={foreground?.body.id ?? null}
+                    selectedId={foreground?.body.id ?? selectedId}
                     onBodiesChange={changeBodies}
                   />
                   <PinchToMove
