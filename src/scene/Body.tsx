@@ -6,6 +6,8 @@ import { BODY_MODELS, isBodyModelId, type BodyModelId } from '../bodyModels';
 import { bodySize, toMeters } from '../config';
 import type { CelestialBody } from '../types';
 import { patternTurn, usePatternTextures } from './patternTexture';
+import { StarGlow } from './StarGlow';
+import { StarSurfaceMaterial } from './StarSurfaceMaterial';
 
 type BodyProps = {
   body: CelestialBody;
@@ -46,7 +48,7 @@ function BodyModel({ id, kind, color, pattern, preview }: Pick<CelestialBody, 'i
     <mesh rotation={map ? patternTurn(id) : undefined}>
       <sphereGeometry args={map ? [1, 64, 48] : [1, 32, 32]} />
       {kind === 'star' ? (
-        <meshBasicMaterial key={look} color={surfaceColor} map={map} />
+        <StarSurfaceMaterial color={color} map={map} />
       ) : (
         <meshStandardMaterial key={look} color={surfaceColor} map={map}
           bumpMap={bump} bumpScale={bump ? 2 : 1}
@@ -68,6 +70,7 @@ export function Body({ body, ref, onClick, previewRadius, onModelError }: BodyPr
   return (
     <group ref={ref} onClick={onClick}>
       <group scale={previewRadius ?? toMeters(bodySize(body.radius))}>
+        {body.kind === 'star' && <StarGlow color={body.color} />}
         {model ? (
           <ModelErrorBoundary key={model} fallback={sphere} onError={() => onModelError(model)}>
             <Suspense fallback={sphere}>
