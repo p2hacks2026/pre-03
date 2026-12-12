@@ -1,5 +1,5 @@
 import { SimBody, Vec3 } from '../types';
-import { GM_SUN } from '../config';
+import { BLACK_HOLE_SUCTION_DRAG, BLACK_HOLE_SUCTION_PULL, GM_SUN } from '../config';
 
 // 天体同士が近づきすぎたときに計算が無限大に発散するのを防ぐ値
 const SOFTENING = 0.001;
@@ -44,19 +44,49 @@ export function stepGravity(bodies: SimBody[], dt: number): SimBody[] {
         // 加速度 a = GM_SUN * mass / r^2 に方向ベクトル (dx/dist) を掛けるため r^3 で割る
         const invDist3 = 1 / (distSq * dist);
 
+        // ブラックホールはその場に固定し、他天体からの重力で動かないようにする
+        const isBlackHoleI = current[i].transformation === 'blackhole';
+        const isBlackHoleJ = current[j].transformation === 'blackhole';
+
         // config.ts の GM_SUN を使用（太陽質量=1 のためそのまま掛けられる）
-        const accelI = GM_SUN * current[j].mass * invDist3;
-        const accelJ = GM_SUN * current[i].mass * invDist3;
+        if (!isBlackHoleI) {
+          const accelI = GM_SUN * current[j].mass * invDist3;
+          // 天体 i は j の方向へ引っ張られる
+          accelerations[i][0] += dx * accelI;
+          accelerations[i][1] += dy * accelI;
+          accelerations[i][2] += dz * accelI;
+        }
 
-        // 天体 i は j の方向へ引っ張られる
-        accelerations[i][0] += dx * accelI;
-        accelerations[i][1] += dy * accelI;
-        accelerations[i][2] += dz * accelI;
+        if (!isBlackHoleJ) {
+          const accelJ = GM_SUN * current[i].mass * invDist3;
+          // 天体 j は i の方向へ引っ張られる（作用・反作用）
+          accelerations[j][0] -= dx * accelJ;
+          accelerations[j][1] -= dy * accelJ;
+          accelerations[j][2] -= dz * accelJ;
+        }
 
-        // 天体 j は i の方向へ引っ張られる（作用・反作用）
-        accelerations[j][0] -= dx * accelJ;
-        accelerations[j][1] -= dy * accelJ;
-        accelerations[j][2] -= dz * accelJ;
+        // ブラックホールは周囲の天体（非ブラックホール）を渦巻き状に引き寄せる
+        if (isBlackHoleI !== isBlackHoleJ) {
+          const bhIndex = isBlackHoleI ? i : j;
+          const targetIndex = isBlackHoleI ? j : i;
+          const toBhX = (current[bhIndex].position[0] - current[targetIndex].position[0]) / dist;
+          const toBhY = (current[bhIndex].position[1] - current[targetIndex].position[1]) / dist;
+          const toBhZ = (current[bhIndex].position[2] - current[targetIndex].position[2]) / dist;
+
+          const relVx = current[targetIndex].velocity[0] - current[bhIndex].velocity[0];
+          const relVy = current[targetIndex].velocity[1] - current[bhIndex].velocity[1];
+          const relVz = current[targetIndex].velocity[2] - current[bhIndex].velocity[2];
+          const radialSpeed = relVx * toBhX + relVy * toBhY + relVz * toBhZ;
+          const tanVx = relVx - radialSpeed * toBhX;
+          const tanVy = relVy - radialSpeed * toBhY;
+          const tanVz = relVz - radialSpeed * toBhZ;
+
+          const inwardAccel = BLACK_HOLE_SUCTION_PULL * (1 + 1 / (dist + 0.5))
+            + (radialSpeed < 0 ? -radialSpeed * BLACK_HOLE_SUCTION_DRAG : 0);
+          accelerations[targetIndex][0] += -tanVx * BLACK_HOLE_SUCTION_DRAG + toBhX * inwardAccel;
+          accelerations[targetIndex][1] += -tanVy * BLACK_HOLE_SUCTION_DRAG + toBhY * inwardAccel;
+          accelerations[targetIndex][2] += -tanVz * BLACK_HOLE_SUCTION_DRAG + toBhZ * inwardAccel;
+        }
       }
     }
 

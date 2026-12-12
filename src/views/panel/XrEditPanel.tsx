@@ -238,7 +238,7 @@ function Background({ height, centerY }: { height: number; centerY: number }) {
   return <PanelBackdrop width={EDITOR_PANEL_WIDTH} height={height} centerY={centerY} />;
 }
 
-const sliderWidth = 0.27;
+const sliderWidth = 0.21;
 const massFormat = new Intl.NumberFormat('ja-JP', { maximumSignificantDigits: 3 });
 /** 重さを表す基準：恒星は太陽、惑星は地球（PC の編集画面と同じ） */
 const massUnit = (kind: CelestialBody['kind']) => kind === 'star' ? { name: '太陽', mass: 1 } : { name: '地球', mass: EARTH_MASS };
@@ -256,6 +256,8 @@ function MassSlider({ body, disabled, onChange }: { body: CelestialBody; disable
   /** スライダーの上の位置 x（中心が 0、m）の重さ */
   function massAt(x: number) {
     const amount = THREE.MathUtils.clamp(x / sliderWidth + 0.5, 0, 1);
+    if (amount <= 0.03) return min;
+    if (amount >= 0.94) return max;
     const ratio = (min / unit.mass) * Math.exp(amount * range);
     return THREE.MathUtils.clamp(Number(ratio.toPrecision(3)) * unit.mass, min, max);
   }
@@ -274,7 +276,7 @@ function MassSlider({ body, disabled, onChange }: { body: CelestialBody; disable
   return <>
     <PanelText position={[0, 0.051]} width={0.32} height={0.032} fontSize={0.016} align="center"
       lines={[disabled ? `重さ（${unit.name}の何倍）` : `重さ　${unit.name}の${ratio}倍`]} />
-    <group position={[0, 0, 0.006]}>
+    <group position={[-0.048, 0, 0.006]}>
       <mesh position={[0, 0, -0.001]}>
         <planeGeometry args={[sliderWidth, 0.009]} /><meshBasicMaterial color={disabled ? '#536a86' : '#86caff'} />
       </mesh>
@@ -301,5 +303,18 @@ function MassSlider({ body, disabled, onChange }: { body: CelestialBody; disable
         <planeGeometry args={[sliderWidth, 0.044]} /><meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>}
     </group>
+    <PanelButton
+      position={[0.125, 0]}
+      width={0.078}
+      height={0.034}
+      fontSize={0.013}
+      label="最大"
+      disabled={disabled}
+      active={!disabled && mass >= max - 1e-9}
+      onPress={() => {
+        setPreview(null);
+        onChange(max);
+      }}
+    />
   </>;
 }

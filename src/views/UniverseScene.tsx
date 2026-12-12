@@ -4,6 +4,7 @@ import { useRef, useState, type RefObject } from 'react';
 import type { Group } from 'three';
 import type { BodyModelId } from '../bodyModels';
 import { toMeters } from '../config';
+import { hasBlackHoleSwallowedAll } from '../endingCredits';
 import { stepSimulation, type SimulationState } from '../physics/simulation';
 import { Body } from '../scene/Body';
 import { Explosion } from '../scene/Explosion';
@@ -18,18 +19,30 @@ type Props = {
   playing: boolean;
   timeScale?: number;
   onEvents?: (events: SimEvent[]) => void;
+  onEnding?: () => void;
   onSelectBody?: (id: string, placement: BodyEditPlacement) => void;
   onModelError: (model: BodyModelId) => void;
 };
 
-export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEvents, onModelError, onSelectBody }: Props) {
+function transformationsOf(state: SimulationState) {
+  return new Map(state.bodies.map(({ id, transformation }) => [id, transformation]));
+}
+
+export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEvents, onEnding, onModelError, onSelectBody }: Props) {
   const bodyGroups = useRef<Record<string, Group | null>>({});
   const camera = useThree((state) => state.camera);
   const nextExplosionId = useRef(0);
   const lastElapsed = useRef(simRef.current.elapsedTime);
+  const lastSimulation = useRef(simRef.current);
+  const endingNotified = useRef(false);
+  const [transformations, setTransformations] = useState(() => transformationsOf(simRef.current));
   const [explosions, setExplosions] = useState<{ id: number; position: SimEvent['position'] }[]>([]);
 
   useFrame((_, delta) => {
+    let refreshTransformations = lastSimulation.current !== simRef.current;
+    if (simRef.current.elapsedTime < lastElapsed.current || refreshTransformations) {
+      endingNotified.current = false;
+    }
     if (simRef.current.elapsedTime < lastElapsed.current && explosions.length > 0) {
       setExplosions([]);
     }
@@ -40,6 +53,7 @@ export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEven
       const { nextState, newEvents } = stepSimulation(simRef.current, universe.bodies, delta, timeScale);
       simRef.current = nextState;
       lastElapsed.current = nextState.elapsedTime;
+      refreshTransformations ||= newEvents.some(({ type }) => type === 'ignite' || type === 'blackhole');
       const collisions = newEvents
         .filter((event) => event.type === 'collision')
         .map(({ position }) => ({ id: nextExplosionId.current++, position }));
@@ -49,7 +63,13 @@ export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEven
       if (newEvents.length > 0) {
         onEvents?.(newEvents);
       }
+      if (!endingNotified.current && hasBlackHoleSwallowedAll(nextState)) {
+        endingNotified.current = true;
+        onEnding?.();
+      }
     }
+    if (refreshTransformations) setTransformations(transformationsOf(simRef.current));
+    lastSimulation.current = simRef.current;
     for (const body of simRef.current.bodies) {
       const group = bodyGroups.current[body.id];
       if (!group) continue;
@@ -72,6 +92,7 @@ export function UniverseScene({ universe, simRef, playing, timeScale = 1, onEven
         <Body
           key={body.id}
           body={body}
+          transformation={transformations.get(body.id)}
           ref={(group) => void (bodyGroups.current[body.id] = group)}
           onModelError={onModelError}
           onClick={onSelectBody && ((event) => {

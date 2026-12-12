@@ -3,6 +3,7 @@ import { XR } from '@react-three/xr';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Camera, Group } from 'three';
 import { BodyEditorPanel } from './components/BodyEditorPanel';
+import { EndingCredits } from './components/EndingCredits';
 import { BODY_MODELS, type BodyModelId } from './bodyModels';
 import { bodySize, TIME_SCALES } from './config';
 import { canAddBody, DISTANCE_RANGE, SPEED_RATIO_RANGE, updateBody } from './core/bodyEdits';
@@ -42,6 +43,7 @@ import { PalmToEdit } from './views/PalmToEdit';
 import { PanelAppearanceProvider } from './views/panel/PanelAppearance';
 import type { BrowserNameRequest } from './views/panel/XrNamePanel';
 import { XrUniverseFlow } from './views/panel/XrUniverseFlow';
+import { XrEndingCredits } from './views/panel/XrEndingCredits';
 import { XrFlowPanel } from './views/panel/XrFlowPanel';
 import { detectDevice, modeSupportOf, onXrDeviceChange, pickInitialMode, type DeviceInfo, type ModeSupport, type ViewMode } from './views/viewMode';
 import { exitXr, xrStore } from './views/xrStore';
@@ -102,6 +104,32 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const [pcRewindTrigger, setPcRewindTrigger] = useState(0);
   const [pcSaveRequested, setPcSaveRequested] = useState(false);
   const [xrRewindTrigger, setXrRewindTrigger] = useState(0);
+  const [showEnding, setShowEnding] = useState(false);
+  const endingTimerRef = useRef<number | null>(null);
+
+  const clearEnding = useCallback(() => {
+    if (endingTimerRef.current !== null) {
+      window.clearTimeout(endingTimerRef.current);
+      endingTimerRef.current = null;
+    }
+    setShowEnding(false);
+  }, []);
+
+  const handleEnding = useCallback(() => {
+    if (endingTimerRef.current !== null) {
+      window.clearTimeout(endingTimerRef.current);
+    }
+    endingTimerRef.current = window.setTimeout(() => {
+      endingTimerRef.current = null;
+      setShowEnding(true);
+    }, 900);
+  }, []);
+
+  useEffect(() => () => {
+    if (endingTimerRef.current !== null) {
+      window.clearTimeout(endingTimerRef.current);
+    }
+  }, []);
 
   const handleSimEvents = (newEvents: SimEvent[]) => {
     setInactiveBodyIds(simRef.current.bodies.filter((body) => !body.alive).map((body) => body.id));
@@ -110,14 +138,16 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   };
 
   const resetSimulation = useCallback((nextBodies: CelestialBody[]) => {
+    clearEnding();
     setEditPlayback('ready');
     simRef.current = initSimulation(nextBodies);
     setInactiveBodyIds((ids) => ids.length ? [] : ids);
     setHints([]);
-  }, []);
+  }, [clearEnding]);
 
   /** 再生画面から「編集に戻る」：初期配置に戻し、ユーザー変更速度(speedRatio)のみ保持し、衝突結果を破棄する */
   const returnToEdit = () => {
+    clearEnding();
     setPlaying(false);
     setTimeScale(1);
     setEditing(mode === 'xr');
@@ -438,7 +468,10 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       setPlaying(next);
       return;
     }
-    if (next && editPlayback === 'ready') editPlaybackSim.current = initSimulation(editUniverse.bodies);
+    if (next && editPlayback === 'ready') {
+      clearEnding();
+      editPlaybackSim.current = initSimulation(editUniverse.bodies);
+    }
     setEditPlayback(next ? 'playing' : 'paused');
   };
 
@@ -1039,6 +1072,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                   playing={editPlaybackActive ? editPlaybackPlaying && xrGesturesEnabled : playing}
                   timeScale={timeScale}
                   onEvents={editPlaybackActive ? undefined : handleSimEvents}
+                  onEnding={handleEnding}
                   onModelError={handleModelError}
                   onSelectBody={mode === 'xr' && canSelectXrBody
                     ? selectBodyForEdit : undefined}
@@ -1180,6 +1214,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               onPlay={() => setPlaying(true)}
               onEdit={returnToEdit}
               onBrowserInput={openBrowserNameInput} />}
+            {mode === 'xr' && showEnding && <XrEndingCredits onClose={() => setShowEnding(false)} />}
             </FingerTouchContext.Provider>
           </XR>
           </PanelAppearanceProvider>
@@ -1242,6 +1277,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
           onCancel={cancelBrowserName} />
       </PcDialog>}
       </div>
+      {mode !== 'xr' && showEnding && <EndingCredits onClose={() => setShowEnding(false)} />}
     </main>
   );
 }

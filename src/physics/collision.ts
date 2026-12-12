@@ -46,11 +46,11 @@ export function checkEvents(
 
       // お互いの（見える大きさの）半径の合計以下になったら衝突
       if (distance <= bodySize(bodyA.radius) + bodySize(bodyB.radius)) {
-        const kindA = kindMap.get(bodyA.id);
-        const kindB = kindMap.get(bodyB.id);
+        const isBlackHoleA = bodyA.transformation === 'blackhole';
+        const isBlackHoleB = bodyB.transformation === 'blackhole';
 
-        // どちらかが恒星で、もう片方が惑星なら「飲み込み（swallow）」
-        if (kindA === 'star' && kindB === 'planet') {
+        // ブラックホールに当たった天体（惑星・他恒星など）はブラックホールを残して消滅する
+        if (isBlackHoleA && !isBlackHoleB) {
           bodyB.alive = false;
           events.push({
             type: 'swallow',
@@ -58,7 +58,7 @@ export function checkEvents(
             bodyIds: [bodyA.id, bodyB.id],
             time: elapsedTime,
           });
-        } else if (kindB === 'star' && kindA === 'planet') {
+        } else if (isBlackHoleB && !isBlackHoleA) {
           bodyA.alive = false;
           events.push({
             type: 'swallow',
@@ -67,19 +67,41 @@ export function checkEvents(
             time: elapsedTime,
           });
         } else {
-          // 惑星同士（または恒星同士）の衝突は「collision」で両方消える（仮ルール⑩）
-          bodyA.alive = false;
-          bodyB.alive = false;
-          events.push({
-            type: 'collision',
-            position: [
-              (bodyA.position[0] + bodyB.position[0]) / 2,
-              (bodyA.position[1] + bodyB.position[1]) / 2,
-              (bodyA.position[2] + bodyB.position[2]) / 2,
-            ],
-            bodyIds: [bodyA.id, bodyB.id],
-            time: elapsedTime,
-          });
+          const kindA = kindMap.get(bodyA.id);
+          const kindB = kindMap.get(bodyB.id);
+
+          // どちらかが恒星で、もう片方が惑星なら「飲み込み（swallow）」
+          if (kindA === 'star' && kindB === 'planet') {
+            bodyB.alive = false;
+            events.push({
+              type: 'swallow',
+              position: [...bodyB.position],
+              bodyIds: [bodyA.id, bodyB.id],
+              time: elapsedTime,
+            });
+          } else if (kindB === 'star' && kindA === 'planet') {
+            bodyA.alive = false;
+            events.push({
+              type: 'swallow',
+              position: [...bodyA.position],
+              bodyIds: [bodyB.id, bodyA.id],
+              time: elapsedTime,
+            });
+          } else {
+            // 惑星同士（または恒星同士）の衝突は「collision」で両方消える（仮ルール⑩）
+            bodyA.alive = false;
+            bodyB.alive = false;
+            events.push({
+              type: 'collision',
+              position: [
+                (bodyA.position[0] + bodyB.position[0]) / 2,
+                (bodyA.position[1] + bodyB.position[1]) / 2,
+                (bodyA.position[2] + bodyB.position[2]) / 2,
+              ],
+              bodyIds: [bodyA.id, bodyB.id],
+              time: elapsedTime,
+            });
+          }
         }
 
         // 修正点1：Aが消えた場合、同じフレーム内でさらに別の天体Cと衝突しないよう内側ループを抜ける
