@@ -208,7 +208,8 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
     if (labelTimer.current >= LABEL_INTERVAL) {
       labelTimer.current = 0;
       label.mesh.visible = SHOW_XR_GUIDES && phase.current === 'resizing' && !!center;
-      if (t && center) {
+      // 案内を出さない設定なら、文字も描かない（出さないときは描かない。見えない板の描き直しで、Quest の処理を重くしないように）
+      if (SHOW_XR_GUIDES && t && center) {
         const view = viewRadius(shown, t.kind, t.isDraft);
         label.mesh.position.set(center.x, center.y + view + 0.06, center.z);
         label.mesh.quaternion.copy(camera.quaternion);

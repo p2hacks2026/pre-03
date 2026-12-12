@@ -257,7 +257,8 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
 
     // 主星の上の板は、天体をつかんでいる間だけ出す（ふだんの案内や、手から天体までの距離は、宇宙を見るじゃまになるので出さない）
     label.mesh.visible = SHOW_XR_GUIDES && !!grabbed;
-    if (!grabbed) {
+    // 案内を出さない設定なら、文字も描かない（出さないときは描かない。見えない板の描き直しで、Quest の処理を重くしないように）
+    if (!SHOW_XR_GUIDES || !grabbed) {
       labelTimer.current = LABEL_INTERVAL; // 次につかんだら、すぐ描く
       return;
     }

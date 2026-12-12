@@ -164,7 +164,8 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
     if (labelTimer.current >= LABEL_INTERVAL) {
       labelTimer.current = 0;
       label.mesh.visible = SHOW_XR_GUIDES && (phase.current === 'idle' || phase.current === 'releasing') && message.current !== null;
-      if (message.current) {
+      // 案内を出さない設定なら、文字も描かない（出さないときは描かない。見えない板の描き直しで、Quest の処理を重くしないように）
+      if (SHOW_XR_GUIDES && message.current) {
         label.draw([message.current.text, '']);
       }
     }

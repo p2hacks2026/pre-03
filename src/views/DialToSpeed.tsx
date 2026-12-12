@@ -110,7 +110,8 @@ export function DialToSpeed({ hands, handLock, editing, timeScale, onTimeScaleCh
       labelTimer.current = 0;
       const point = side.current ? hands[side.current].pinchPoint : null;
       label.mesh.visible = SHOW_XR_GUIDES && !!point && !!anchor.current;
-      if (point && anchor.current) {
+      // 案内を出さない設定なら、文字も描かない（出さないときは描かない。見えない板の描き直しで、Quest の処理を重くしないように）
+      if (SHOW_XR_GUIDES && point && anchor.current) {
         anchor.current.updateWorldMatrix(true, false);
         label.mesh.position.copy(anchor.current.worldToLocal(new THREE.Vector3(point.x, point.y + 0.08, point.z)));
         label.mesh.quaternion.copy(camera.quaternion);

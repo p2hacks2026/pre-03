@@ -69,7 +69,8 @@ export function HandControls({ hands, playing, enabled = true, palmMenuOpen = fa
 
     // 手の形や再生の状態は出さない（編集中も再生画面も）。両手が長く見えないときだけ、手で操作できない理由を案内する
     const unseen = enabled && unseenSeconds.current > HANDS_UNSEEN_HINT_SECONDS;
-    if (unseen && !hintDrawn.current) {
+    // 案内も出さない設定なら描かない（出さないときは描かない。見えない板の描き直しで、Quest の処理を重くしないように）
+    if (SHOW_XR_GUIDES && unseen && !hintDrawn.current) {
       label.draw(HANDS_UNSEEN_HINT);
       hintDrawn.current = true;
     }
