@@ -20,12 +20,16 @@ import {
 import { RADIUS_RANGE } from '../core/bodyEdits';
 import type { HandLockOwner, Hands, RoomPoint } from '../input/hands';
 import { createPresetBody, starPresets } from '../presets';
+import { createLightGather } from '../scene/lightGather';
 import type { SimulationState } from '../physics/simulation';
 import type { CelestialBody, Universe, Vec3 } from '../types';
 import { bodyEditPosition } from './DraftBody';
 import { placeOnOrbit, type OrbitObstacle } from './placeOnOrbit';
 
 // No.52（#67）両手を合わせて開くと、新しい天体が出てくる。Quest のモード（xr）のときだけ置く。
+// 1. 両手を合わせている間（CREATE_HOLD_SECONDS）、まわりから光の粒が集まり、両手の間に白い球がだんだんできていく
+// 2. 白い球ができたら、手を広げるとその幅に合わせて白い球が大きくなる
+// 3. どちらかの手で親指と人差し指をつまむと、その大きさで新しい天体ができる
 
 type Props = {
   universe: Universe;
@@ -44,7 +48,7 @@ const MAX_RADIUS_METERS = 0.1;
 export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled = true, onCreate }: Props) {
   const anchor = useRef<THREE.Group>(null);
   const camera = useThree((s) => s.camera);
-  const ring = useMemo(() => createProgressRing(), []);
+  const gather = useMemo(() => createLightGather(), []);
   const sphere = useRef<THREE.Mesh>(null);
 
   const phase = useRef<Phase>('idle');
@@ -53,12 +57,13 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
   const radiusMeters = useRef(MIN_RADIUS_METERS);
   const wasPinching = useRef(false);
   const center = useRef(new THREE.Vector3());
+  const axis = useRef(new THREE.Vector3());
 
   useEffect(
     () => () => {
-      ring.dispose();
+      gather.dispose();
     },
-    [ring],
+    [gather],
   );
 
   const reset = () => {
@@ -80,7 +85,7 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
     if (!enabled && phase.current !== 'releasing') {
       reset();
       if (handLock.current === 'create') handLock.current = null;
-      ring.mesh.visible = false;
+      gather.update(delta, { gathering: false, progress: 0, holding: false, coreRadius: 0 });
       if (sphere.current) sphere.current.visible = false;
       return;
     }
@@ -105,7 +110,11 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
       if (a && b && palmsTogether(a, b, left.palmNormal, right.palmNormal)) {
         progress.current += delta;
         lostSeconds.current = 0;
-        if (progress.current >= CREATE_HOLD_SECONDS) phase.current = 'growing';
+        if (progress.current >= CREATE_HOLD_SECONDS) {
+          phase.current = 'growing';
+          radiusMeters.current = MIN_RADIUS_METERS;
+          gather.burst();
+        }
       } else {
         lostSeconds.current += delta;
         if (lostSeconds.current > (a && b ? HAND_LOST_GRACE_SECONDS : CREATE_LOST_GRACE_SECONDS)) reset();
@@ -130,17 +139,23 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
     if (phase.current !== 'idle') handLock.current = 'create';
     else if (handLock.current === 'create') handLock.current = null;
 
-    ring.mesh.visible = phase.current === 'charging';
-    if (ring.mesh.visible && a && b) {
-      ring.mesh.position.copy(center.current);
-      ring.mesh.quaternion.setFromUnitVectors(Z_AXIS, new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z).normalize());
-      ring.setProgress(progress.current / CREATE_HOLD_SECONDS);
-    }
+    // 白い球：集めている間は、進みに合わせて小さな光の点から少しずつ育つ。できたあとは手の幅に合わせた大きさ
+    const charging = phase.current === 'charging';
+    const growing = phase.current === 'growing';
+    const fraction = clamp(progress.current / CREATE_HOLD_SECONDS, 0, 1);
+    const coreRadius = growing ? radiusMeters.current : charging ? MIN_RADIUS_METERS * (1 - (1 - fraction) ** 2) : 0;
     if (sphere.current) {
-      sphere.current.visible = phase.current === 'growing';
+      sphere.current.visible = (charging && coreRadius > 0.0005) || growing;
       sphere.current.position.copy(center.current);
-      sphere.current.scale.setScalar(radiusMeters.current);
+      sphere.current.scale.setScalar(Math.max(coreRadius, 0.0005));
     }
+    // まわりから集まる光の粒と、白い球を包む光。両手を結ぶ向きを軸にして渦を巻く
+    gather.group.position.copy(center.current);
+    if (a && b && (charging || growing)) {
+      axis.current.set(b.x - a.x, b.y - a.y, b.z - a.z);
+      if (axis.current.lengthSq() > 1e-8) gather.group.quaternion.setFromUnitVectors(Y_AXIS, axis.current.normalize());
+    }
+    gather.update(delta, { gathering: charging, progress: fraction, holding: growing, coreRadius });
   });
 
   const planetCount = () => universe.bodies.filter((b) => b.kind === 'planet').length;
@@ -194,7 +209,7 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
 
   return (
     <group ref={anchor}>
-      <primitive object={ring.mesh} />
+      <primitive object={gather.group} />
       <mesh ref={sphere} visible={false}>
         <sphereGeometry args={[1, 32, 32]} />
         <meshStandardMaterial color="#ffffff" emissive="#ffffff" emissiveIntensity={0.4} />
@@ -203,7 +218,7 @@ export function CreateBodyGesture({ universe, hands, simRef, handLock, enabled =
   );
 }
 
-const Z_AXIS = new THREE.Vector3(0, 0, 1);
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 function palmsTogether(a: RoomPoint, b: RoomPoint, na: RoomPoint | null, nb: RoomPoint | null): boolean {
   if (!na || !nb) return false;
@@ -231,30 +246,3 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-function createProgressRing() {
-  const material = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, side: THREE.DoubleSide });
-  const background = new THREE.Mesh(
-    new THREE.RingGeometry(0.06, 0.07, 48),
-    new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.2, side: THREE.DoubleSide }),
-  );
-  const mesh = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.07, 48, 1, Math.PI / 2, 0), material);
-  mesh.add(background);
-  mesh.visible = false;
-  let lastStep = -1;
-  return {
-    mesh,
-    setProgress(value: number) {
-      const step = Math.round(clamp(value, 0, 1) * 48);
-      if (step === lastStep) return;
-      lastStep = step;
-      mesh.geometry.dispose();
-      mesh.geometry = new THREE.RingGeometry(0.06, 0.07, 48, 1, Math.PI / 2, (-step / 48) * Math.PI * 2);
-    },
-    dispose() {
-      mesh.geometry.dispose();
-      material.dispose();
-      background.geometry.dispose();
-      (background.material as THREE.Material).dispose();
-    },
-  };
-}
