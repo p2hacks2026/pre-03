@@ -22,6 +22,11 @@ export const FingerTouchContext = createContext<Hands | null>(null);
 const TOUCH_PRESS_DEPTH = 0.01;
 /** 指先がボタンの正面で、面からこの距離（m）より手前に離れたら、次に押せるようにする。面の奥にこの距離より入ったら、押せないようにする */
 const TOUCH_RELEASE_DEPTH = 0.03;
+/**
+ * なぞる操作（useFingerDrag）で、値を動かす指先の面からの距離（m）。面に当たった感触がないので、なぞる途中で少し浮いても動くようにする。
+ * これより手前（TOUCH_RELEASE_DEPTH まで）は、離していく途中として値を止める
+ */
+const TOUCH_DRAG_DEPTH = 0.02;
 /** 次に押せるようにする「正面」の広さ。ボタンの縁から、この幅（m）だけ外まで（斜めから近づいても押せるように） */
 const TOUCH_ARM_MARGIN = 0.02;
 /** 指先が面のすぐ前（この距離 m 以内）にあれば、近づいている印にボタンを明るくする */
@@ -307,7 +312,7 @@ export type FingerDragHandlers = {
  * 人差し指の先で面に触れて、なぞる操作（スライダー・色の輪）。ボタン（PanelButton）と同じく、
  * 正面で面から離れているのを見てから、面に触れたら始め（onStart）、触れたまま動かすと onMove、面から手前に離すと onEnd。
  * mesh は平らな面（planeGeometry・circleGeometry）で、width・height はその範囲（m）。round なら丸い面（色の輪）として、丸の中に触れたときだけ始める。
- * 値を動かすのは、指先が面に触れている間（面から TOUCH_PRESS_DEPTH まで）だけ。離していく途中で指が横にずれても、値は変わらない
+ * 値を動かすのは、指先が面の近く（面から TOUCH_DRAG_DEPTH まで）にある間だけ。離していく途中で指が横にずれても、値は変わらない
  */
 export function useFingerDrag(mesh: RefObject<THREE.Object3D | null>, width: number, height: number,
   handlers: FingerDragHandlers, enabled = true, round = false) {
@@ -350,8 +355,8 @@ export function useFingerDrag(mesh: RefObject<THREE.Object3D | null>, width: num
         active.current = null;
         armed.current[side] = true;
         latest.current.onEnd?.(last.current.clone());
-      } else if (seen.p.z <= TOUCH_PRESS_DEPTH) {
-        // 触れている間だけ動かす（離していく途中は、最後に触れていた値のまま）
+      } else if (seen.p.z <= TOUCH_DRAG_DEPTH) {
+        // 面の近くにある間だけ動かす（離していく途中は、最後の値のまま）
         last.current.set(THREE.MathUtils.clamp(seen.p.x, -width / 2, width / 2), THREE.MathUtils.clamp(seen.p.y, -height / 2, height / 2), 0);
         latest.current.onMove?.(last.current.clone());
         if (seen.p.z < 0) {
