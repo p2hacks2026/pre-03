@@ -152,7 +152,9 @@ export const PUSH_STOP_MAX_DEPTH_METERS = 0.08;
 // 人差し指で天体をつつくと選択し、編集パネルを開く
 
 /** 人差し指の先が、天体の表面からこの距離（m）より近ければ、触れたとする（指先の位置の揺れのぶん） */
-export const POKE_MARGIN_METERS = 0.015;
+export const POKE_MARGIN_METERS = 0.025;
+/** 天体に触れて選ぶとき、人差し指がこれ以上伸びていればよい（ほかの指は開いていてもよい。指していなくても触れれば選べるように） */
+export const POKE_INDEX_STRAIGHTNESS = 0.7;
 
 // 手元に浮かべた天体（パネルの横の見本・作ったばかりの下書き）を、指でなでると回る
 
