@@ -124,15 +124,15 @@ function pushOutFromPrimary(bodies: CelestialBody[]): CelestialBody[] | null {
   const moved = new Map<string, number>();
   let previous: { distance: number; radius: number; moved: boolean } | null = null;
   for (const body of order) {
-    let distance = Math.max(body.distance, minDistanceFrom(primaryRadius, body.radius));
+    let needed = minDistanceFrom(primaryRadius, body.radius);
     // 内側の天体を動かしたときだけ、その天体との間を空ける（動かしていない天体どうしの並びは変えない）
     if (previous?.moved) {
-      distance = Math.max(distance, previous.distance + bodySize(previous.radius) + bodySize(body.radius) + ORBIT_GAP);
+      needed = Math.max(needed, previous.distance + bodySize(previous.radius) + bodySize(body.radius) + ORBIT_GAP);
     }
-    // 0.01 単位に切り上げる（切り捨てると、わずかに重なることがある）
-    distance = Math.ceil(distance * 100 - 1e-9) / 100;
+    const isMoved = needed > body.distance + 1e-9;
+    // 押し出す天体だけ、0.01 単位に切り上げる（切り捨てると、わずかに重なることがある）。押し出さない天体の距離はそのまま
+    const distance = isMoved ? Math.ceil(needed * 100 - 1e-9) / 100 : body.distance;
     if (distance > DISTANCE_RANGE.max) return null;
-    const isMoved = distance !== body.distance;
     if (isMoved) moved.set(body.id, distance);
     previous = { distance, radius: body.radius, moved: isMoved };
   }

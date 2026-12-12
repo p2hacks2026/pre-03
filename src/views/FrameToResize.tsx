@@ -192,11 +192,13 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
     const r = ring.current;
     const t = target.current;
     const center = t ? bodyCenter(t.id) : null;
+    // 輪と数字は、宇宙に入った半径で出す（主星を大きくしすぎてほかの天体が収まらないときは、手の幅より小さく止まるため）
+    const shown = t ? universe.bodies.find((body) => body.id === t.id)?.radius ?? radius.current : radius.current;
     if (r) {
       r.visible = phase.current === 'resizing' && !!center;
       if (t && center) {
         r.position.copy(center);
-        r.scale.setScalar(viewRadius(radius.current, t.kind, t.isDraft) * 1.25);
+        r.scale.setScalar(viewRadius(shown, t.kind, t.isDraft) * 1.25);
         r.quaternion.copy(camera.quaternion);
       }
     }
@@ -206,10 +208,10 @@ export function FrameToResize({ universe, hands, simRef, handLock, editing, enab
       labelTimer.current = 0;
       label.mesh.visible = phase.current === 'resizing' && !!center;
       if (t && center) {
-        const view = viewRadius(radius.current, t.kind, t.isDraft);
+        const view = viewRadius(shown, t.kind, t.isDraft);
         label.mesh.position.set(center.x, center.y + view + 0.06, center.z);
         label.mesh.quaternion.copy(camera.quaternion);
-        label.draw([`大きさ ${radius.current.toFixed(2)}（直径 ${Math.round(view * 200)}cm）`, 'もう片方の手でつまむと決まる・手を開くと戻る']);
+        label.draw([`大きさ ${shown.toFixed(2)}（直径 ${Math.round(view * 200)}cm）`, 'もう片方の手でつまむと決まる・手を開くと戻る']);
       }
     }
   });
