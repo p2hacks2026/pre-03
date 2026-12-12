@@ -28,8 +28,8 @@ type Props = {
     timeScale: (typeof TIME_SCALES)[number];
     onTimeScaleChange: (value: (typeof TIME_SCALES)[number]) => void;
     onSave: () => void;
-    /** 編集を終えて再生に戻る（天体を足さなくても、今の宇宙を再生できるように） */
-    onFinishEditing: () => void;
+    /** 編集を終えて再生に戻る（天体を足さなくても、今の宇宙を再生できるように）。宇宙に天体がないときは渡さない */
+    onFinishEditing?: () => void;
     onHints?: () => void;
   };
   onReturnToBrowserForSave?: () => void;
@@ -363,7 +363,7 @@ export function XrEditPanel({
               {playbackControls.onHints && <PanelButton position={[0, bottom + 0.024 + saveRowHeight]} width={0.25} label="調整のヒント" onPress={playbackControls.onHints} />}
               {/* 保存の段を左右に分け、左に「編集を終える」を置く（パネルの高さは変えない） */}
               <PanelButton position={[-0.082, bottom + 0.035]} width={0.158} height={0.056} label="編集を終える"
-                disabled={bodies.length === 0} onPress={playbackControls.onFinishEditing} />
+                disabled={!playbackControls.onFinishEditing} onPress={() => playbackControls.onFinishEditing?.()} />
               <PanelButton position={[0.082, bottom + 0.035]} width={0.158} height={0.056} label="保存"
                 color="#164a94" onPress={playbackControls.onSave} />
             </>}
