@@ -5,12 +5,12 @@
   padding: 1.25rem;
   border: 1px solid #52698e;
   border-radius: 0.75rem;
-  background: #131c31;
+  background: transparent;
   color: inherit;
 }
 
 .preset-picker::backdrop {
-  background: #080c18aa;
+  background: transparent;
 }
 
 .preset-picker h2,
@@ -32,7 +32,7 @@
   margin-block: 1rem;
   padding: 0.75rem;
   border-radius: 0.5rem;
-  background: #0e172b;
+  background: transparent;
 }
 
 .preset-detail p {
@@ -72,7 +72,7 @@
   padding: 1rem;
   border: 1px solid #334365;
   border-radius: 0.75rem;
-  background: #131c31;
+  background: transparent;
   color: inherit;
 }
 
@@ -82,7 +82,7 @@
 }
 
 .pc-flow-dialog::backdrop {
-  background: #080c18aa;
+  background: transparent;
 }
 
 .pc-save-options {
@@ -284,12 +284,11 @@
   font-size: clamp(1.2rem, 4vw, 1.6rem);
 }
 
-:is(.pc-flow-panel, .pc-flow-dialog, .preset-picker, .pc-body-panel, .pc-session-actions, .pc-workspace .ar-preparation) {
+:is(.pc-flow-panel, .pc-flow-dialog, .preset-picker, .pc-body-panel, .pc-session-actions, .ar-preparation) {
   --cut: 0.85rem;
   border-radius: 0;
   border: 1px solid #6bc5f770;
-  background: linear-gradient(155deg, #1d416867, transparent 68%), #102542c4;
-  box-shadow: inset 0 0 1.5rem #65eaff13;
+  background: transparent;
   clip-path: polygon(
     var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut),
     100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%,
@@ -303,6 +302,14 @@
 
 .pc-workspace .pc-body-panel {
   min-width: 0;
+}
+
+.pc-body-panel {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  color: #f0f4ff;
+  display: grid;
+  gap: 0.6rem;
 }
 
 button:not(.pc-start-button, .crosshair, .body-color-swatch) {

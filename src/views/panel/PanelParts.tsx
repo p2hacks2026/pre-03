@@ -83,6 +83,10 @@ function useTextTexture(lines: string[], width: number, height: number, style: T
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = style.color;
     const fontPx = style.fontSize * PIXELS_PER_METER;
+    if (style.background === '#00000000') {
+      ctx.shadowColor = style.color === '#091a32' || style.color === '#3b4f67' ? '#ffffff' : '#000000';
+      ctx.shadowBlur = fontPx * 0.13;
+    }
     ctx.font = `${fontPx}px ${UI_FONT}`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = style.align;
