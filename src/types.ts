@@ -34,6 +34,8 @@ export type Universe = {
   id: string;
   /** 銀河の名前 */
   name: string;
+  /** 保存時に自動で付けた連番名。旧データや手動で付けた名前には付かない。 */
+  autoNamed?: true;
   ownerId: string;
   /** 作った人のニックネーム（みんなの宇宙の一覧に出す） */
   ownerName: string;

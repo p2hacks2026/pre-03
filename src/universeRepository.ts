@@ -3,7 +3,7 @@ import { MAX_PLANETS, MAX_STARS } from './config';
 import type { CelestialBody, Universe } from './types';
 
 type UniverseSettings = Pick<Universe, 'bodies'>;
-export type SavedUniverse = Pick<Universe, 'id' | 'createdAt' | 'name'> & UniverseSettings & { updatedAt: string };
+export type SavedUniverse = Pick<Universe, 'id' | 'createdAt' | 'name' | 'autoNamed'> & UniverseSettings & { updatedAt: string };
 type Library = { universes: SavedUniverse[]; lastNumber?: string };
 
 const storageKey = 'my-universe:library';
@@ -57,8 +57,8 @@ function read(): Library {
 
 function write({ universes, lastNumber }: Library) {
   if (!universes.every(isUniverse)) throw new Error('宇宙の設定を確認してください。');
-  const snapshots = universes.map(({ id, name, createdAt, updatedAt, bodies }) => ({
-    id, name, createdAt, updatedAt,
+  const snapshots = universes.map(({ id, name, autoNamed, createdAt, updatedAt, bodies }) => ({
+    id, name, autoNamed: autoNamed === true ? true : undefined, createdAt, updatedAt,
     bodies: bodies.map(({ id, kind, model, name, color, radius, mass, pattern, distance, speedRatio }) => ({
       id, kind, model, name, color, radius, mass, pattern, distance, speedRatio,
     })),
@@ -103,7 +103,7 @@ export const universeRepository = {
       }
       const name = String(highest + 1n);
       const now = new Date().toISOString();
-      const record = { ...settings, name, id: createId(), createdAt: now, updatedAt: now };
+      const record: SavedUniverse = { ...settings, name, autoNamed: true, id: createId(), createdAt: now, updatedAt: now };
       write({ universes: [...universes, record], lastNumber: name });
       return record;
     });
@@ -116,7 +116,7 @@ export const universeRepository = {
     });
   },
   rename(id: string, name: string) {
-    return writeLocked(() => change(id, (record) => ({ ...record, name, updatedAt: new Date().toISOString() })));
+    return writeLocked(() => change(id, (record) => ({ ...record, name, autoNamed: undefined, updatedAt: new Date().toISOString() })));
   },
   remove(id: string) {
     return writeLocked(() => { change(id, () => null); });

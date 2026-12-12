@@ -1,4 +1,9 @@
 import { MAX_UNIVERSE_NAME_LENGTH } from './config';
+import type { Universe } from './types';
+
+export function formatUniverseName({ name, autoNamed }: Pick<Universe, 'name' | 'autoNamed'>): string {
+  return autoNamed === true && /^[0-9]+$/.test(name) ? `宇宙 ${name}` : name;
+}
 
 export function validateUniverseName(input: string): { name: string } | { error: string } {
   const name = input.trim();

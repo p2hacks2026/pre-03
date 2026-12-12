@@ -30,7 +30,7 @@ export function useUniverseSave() {
     try {
       const settings = { bodies: universe.bodies };
       const record = await (overwriteId ? universeRepository.update(overwriteId, settings) : universeRepository.create(settings));
-      onSaved({ ...universe, id: record.id, name: record.name, createdAt: record.createdAt });
+      onSaved({ ...universe, id: record.id, name: record.name, autoNamed: record.autoNamed, createdAt: record.createdAt });
     } catch (cause) {
       return cause instanceof DOMException ? 'このブラウザに保存できませんでした。設定や空き容量を確認してください。' :
         cause instanceof Error ? cause.message : '宇宙を保存できませんでした。';

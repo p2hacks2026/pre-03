@@ -17,6 +17,7 @@ import { sampleUniverse } from './sample';
 import { starPresets } from './presets';
 import type { BodyKind, CelestialBody, SimEvent, Universe, Vec3 } from './types';
 import { createDraftUniverse } from './universeRepository';
+import { formatUniverseName } from './universeName';
 import { UsageHelp } from './UsageNotice';
 import { CreateBodyGesture } from './views/CreateBodyGesture';
 import { CutToDelete } from './views/CutToDelete';
@@ -768,7 +769,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       </section>}
       <div inert={askToStartAr}>
       <header className="app-bar">
-        <h1>{universe.name || (inXrFlow ? 'My宇宙' : pcStage === 'place' ? '恒星を配置する' : '宇宙をつくる')}</h1>
+        <h1>{formatUniverseName(universe) || (inXrFlow ? 'My宇宙' : pcStage === 'place' ? '恒星を配置する' : '宇宙をつくる')}</h1>
         <ModeSwitcher mode={mode} support={support} busy={xrBusy !== null} onChange={changeMode} />
         {!inPcFlow && <button type="button" aria-label="操作説明" onClick={() => setHelpOpen(true)}>？</button>}
       </header>
