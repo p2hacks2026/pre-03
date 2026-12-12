@@ -33,6 +33,8 @@ import { PlaceDraftGesture } from './views/PlaceDraftGesture';
 import { PokeToSelect } from './views/PokeToSelect';
 import { getArStarPosition, needsOrientationPermission, requestOrientation } from './views/pseudoAr';
 import { PseudoArCameraBackground } from './views/PseudoArView';
+import { AlienFollower, alienModelPath } from './scene/AlienFollower';
+import { usePersonTracking } from './views/personTracking';
 import { UniverseScene } from './views/UniverseScene';
 import { FingerTouchContext } from './views/panel/PanelParts';
 import { XrEditPanel } from './views/panel/XrEditPanel';
@@ -43,6 +45,7 @@ import { XrUniverseFlow } from './views/panel/XrUniverseFlow';
 import { XrFlowPanel } from './views/panel/XrFlowPanel';
 import { detectDevice, modeSupportOf, onXrDeviceChange, pickInitialMode, type DeviceInfo, type ModeSupport, type ViewMode } from './views/viewMode';
 import { exitXr, xrStore } from './views/xrStore';
+import { resolveNonOverlappingDistance } from './views/placeOnOrbit';
 
 // 宇宙の編集画面（銀河の名前とビッグバン #66 のあと）。
 // 恒星の配置（#63）・天体の編集（#64 + #68）と、モードの切り替え（#6）をまとめる。
@@ -264,9 +267,23 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
       setSelectedId(null);
       return;
     }
-    const body = keepSecondaryStarClear(current.bodies, {
-      ...current.draft.body, distance: distance ?? current.draft.body.distance,
+    const targetDistance = distance ?? current.draft.body.distance;
+    const baseBody = keepSecondaryStarClear(current.bodies, {
+      ...current.draft.body,
+      distance: targetDistance,
     });
+    // 主星（bodies.length === 0）以外の保存時は、確定した半径で既存天体すべてとの空き位置を再確認・補正する
+    const primary = current.bodies[0];
+    const resolvedDistance = !primary
+      ? baseBody.distance
+      : resolveNonOverlappingDistance(
+          baseBody.distance,
+          Math.max(DISTANCE_RANGE.min, bodySize(primary.radius) + bodySize(baseBody.radius) + 0.05),
+          baseBody.radius,
+          current.bodies.slice(1).map((b) => ({ distance: b.distance, radius: b.radius })),
+        );
+    if (resolvedDistance === null) return;
+    const body = { ...baseBody, distance: resolvedDistance };
     const nextBodies = [...current.bodies, body];
     latestEdit.current = { ...current, bodies: nextBodies, draft: null };
     setUniverse((u) => ({ ...u, bodies: nextBodies }));
@@ -278,14 +295,11 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   function keepSecondaryStarClear(bodies: CelestialBody[], body: CelestialBody) {
     const primary = bodies[0];
     if (!primary || body.kind !== 'star') return body;
-    // 見える大きさ（bodySize）で、ぶつからない距離を決める
-    const clearance = bodySize(primary.radius) + bodySize(body.radius) + 0.02;
-    // 通常の初速は主星の質量だけで計算する。恒星同士では近星点が手前に来る分も空ける。
-    const minimumDistance = body.speedRatio === 1
-      ? Math.min(DISTANCE_RANGE.max, clearance * (1 + 2 * body.mass / primary.mass))
-      : clearance;
+    // 合計質量で円軌道速度を計算するため、配置マーカーと同じく実際の半径と bodySize の合計＋余裕を最小距離とする
+    const minimumDistance = Math.min(DISTANCE_RANGE.max, bodySize(primary.radius) + bodySize(body.radius) + 0.05);
     return body.distance < minimumDistance ? { ...body, distance: minimumDistance } : body;
   }
+
   // まっさらな宇宙で、最初に作った天体（主星）を編集している間（3Dパネルに主星の候補を出す。手で置く操作は使わない）
   const choosingPrimary = draft !== null && universe.bodies.length === 0;
   /** 主星を決める：宇宙の中心に入れ、パネルを閉じる（編集は続ける。次に両手を合わせると惑星ができる） */
@@ -488,6 +502,11 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   // ---- モード ----
   const [support, setSupport] = useState<ModeSupport>({ pc: true, 'pseudo-ar': false, xr: false });
   const [mode, setMode] = useState<ViewMode>(xrWorkflow ? 'xr' : browserMode);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [alienEnabled, setAlienEnabled] = useState(false);
+  const [alienModelFailed, setAlienModelFailed] = useState(false);
+  const alienActive = mode === 'pseudo-ar' && alienEnabled;
+  const { anchor: personAnchor, status: personTrackingStatus } = usePersonTracking(videoRef, alienActive);
   const [device, setDevice] = useState<DeviceInfo | null>(null);
   const [xrError, setXrError] = useState<string | null>(null);
   const [failedModels, setFailedModels] = useState<BodyModelId[]>([]);
@@ -890,6 +909,14 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
             正面に戻す
           </button>
         )}
+        {mode === 'pseudo-ar' && (
+          <button type="button" aria-pressed={alienEnabled} onClick={() => {
+            setAlienModelFailed(false);
+            setAlienEnabled(!alienEnabled);
+          }}>
+            {alienEnabled ? '宇宙人の追従を止める' : '宇宙人を追従させる'}
+          </button>
+        )}
       </div>
       {/* PC・スマホ再生中の個別天体の速さ変更（No.21 / #24） */}
       {placed && showWorkspace && mode !== 'xr' && (playing || (inPcFlow && pcStage === 'play')) && activeSpeedBody && (
@@ -962,6 +989,8 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
         </p>
       )}
       {mode === 'pseudo-ar' && orientationError && <p role="status">{orientationError}</p>}
+      {alienActive && personTrackingStatus && <p role="status">{personTrackingStatus}</p>}
+      {alienActive && alienModelFailed && <p role="alert">宇宙人のモデルを読み込めませんでした。public/{alienModelPath} を確認してください。</p>}
       <DeviceInfoView info={device} mode={mode} />
       {failedModels.filter((model) => universe.bodies.some((body) => body.model === model)).map((model) => (
         <p key={model} role="alert">
@@ -969,7 +998,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
         </p>
       ))}
       <div className={`scene ${mode === 'pseudo-ar' ? 'ar-mode' : mode === 'pc' ? 'pc-space-scene' : ''}`} role="region" aria-label="宇宙の3D表示">
-        {mode === 'pseudo-ar' && <PseudoArCameraBackground dimmed={device?.phoneBrowser ?? false} />}
+        {mode === 'pseudo-ar' && <PseudoArCameraBackground dimmed={device?.phoneBrowser ?? false} videoRef={videoRef} />}
         <Canvas
           className="scene-canvas"
           gl={{ alpha: true }}
@@ -990,6 +1019,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
               orientationEnabled={orientationEnabled}
               recenterRequest={recenterRequest}
             >
+              {alienActive && <AlienFollower anchor={personAnchor} onModelError={() => setAlienModelFailed(true)} />}
               {showWorkspace && (
                 <UniverseScene
                   universe={editPlaybackPlaying ? editUniverse : universe}

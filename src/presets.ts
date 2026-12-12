@@ -1,6 +1,6 @@
 import { BODY_MODELS, type BodyModelId } from './bodyModels';
 import { EARTH_MASS } from './config';
-import { addBody } from './core/bodyEdits';
+import { canAddBody, findSafeDistance, updateBody } from './core/bodyEdits';
 import { sampleUniverse } from './sample';
 import type { CelestialBody } from './types';
 
@@ -73,7 +73,9 @@ export function createPresetBody(preset: BodyPreset): CelestialBody {
 }
 
 export function appendPresetBody(bodies: CelestialBody[], presetBody: CelestialBody): CelestialBody[] {
-  const updated = addBody(bodies, presetBody.kind, presetBody.id);
-  const slot = updated[bodies.length];
-  return slot ? [...bodies, { ...presetBody, distance: slot.distance }] : bodies;
+  if (!canAddBody(bodies, presetBody.kind)) return bodies;
+  const distance = findSafeDistance(bodies, presetBody.radius);
+  if (distance === null) return bodies;
+  const nextBody: CelestialBody = { ...presetBody, distance };
+  return updateBody([...bodies, nextBody], nextBody.id, nextBody);
 }
