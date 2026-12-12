@@ -190,7 +190,7 @@ export function XrEditPanel({
         </>}
         {/* 配置済みの天体は「決定」で一列に戻す。「編集を終える」もあるときは左右に並べる */}
         {showFinish && onConfirmBody && <PanelButton position={[onFinishEditing ? -0.082 : 0, bottom + 0.035]}
-          width={onFinishEditing ? 0.158 : 0.24} height={0.046} label="決定" color="#164a94" onPress={onConfirmBody} />}
+          width={onFinishEditing ? 0.158 : 0.24} height={0.046} label="決定" onPress={onConfirmBody} />}
         {showFinish && onFinishEditing && <PanelButton position={[onConfirmBody ? 0.082 : 0, bottom + 0.035]}
           width={onConfirmBody ? 0.158 : 0.24} height={0.046} label="編集を終える" onPress={onFinishEditing} />}
       </group>
