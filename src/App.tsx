@@ -921,7 +921,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
         </p>
       ))}
       <div className={`scene ${mode === 'pseudo-ar' ? 'ar-mode' : mode === 'pc' ? 'pc-space-scene' : ''}`} role="region" aria-label="宇宙の3D表示">
-        {mode === 'pseudo-ar' && <PseudoArCameraBackground />}
+        {mode === 'pseudo-ar' && <PseudoArCameraBackground dimmed={device?.phoneBrowser ?? false} />}
         <Canvas
           className="scene-canvas"
           gl={{ alpha: true }}

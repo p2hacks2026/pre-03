@@ -19,7 +19,7 @@ export function PseudoArView({ orientationEnabled, children }: { orientationEnab
   );
 }
 
-export function PseudoArCameraBackground() {
+export function PseudoArCameraBackground({ dimmed }: { dimmed: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState('');
 
@@ -75,7 +75,8 @@ export function PseudoArCameraBackground() {
 
   return (
     <>
-      <video ref={videoRef} className="camera-feed" autoPlay muted playsInline aria-hidden="true" />
+      <video ref={videoRef} className={dimmed ? 'camera-feed camera-feed-dimmed' : 'camera-feed'}
+        autoPlay muted playsInline aria-hidden="true" />
       {error && <p className="camera-feed-error" role="alert">{error}</p>}
     </>
   );

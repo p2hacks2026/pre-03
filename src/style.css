@@ -176,9 +176,12 @@ button.active {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0.58;
   pointer-events: none;
   z-index: 0;
+}
+
+.camera-feed-dimmed {
+  opacity: 0.58;
 }
 
 .ar-mode .scene-canvas {

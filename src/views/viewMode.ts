@@ -30,6 +30,7 @@ export type DeviceInfo = {
   arSupport: SessionSupport;
   immersiveVr: boolean;
   mobileBrowser: boolean;
+  phoneBrowser: boolean;
   /** ブラウザの名前に Quest・Oculus が入っているか */
   headset: boolean;
   touch: boolean;
@@ -72,6 +73,7 @@ export async function detectDevice(): Promise<DeviceInfo> {
     arSupport,
     immersiveVr: vrSupport === 'supported',
     mobileBrowser: isMobileBrowser(userAgent),
+    phoneBrowser: !isHeadset(userAgent) && /iPhone|iPod|Android.*Mobile/i.test(userAgent),
     headset: isHeadset(userAgent),
     touch: window.matchMedia('(pointer: coarse)').matches && 'DeviceOrientationEvent' in window,
   };
