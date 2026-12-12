@@ -7,7 +7,6 @@ import { planetPresets, starPresets } from '../../presets';
 import type { SimulationState } from '../../physics/simulation';
 import { hasBodyModel, MODEL_PATTERN_NOTE } from '../../bodyModels';
 import type { BodyKind, CelestialBody, Universe } from '../../types';
-import { draftViewRadius } from '../DraftBody';
 import { PanelButton, PanelText, useFingerDrag } from './PanelParts';
 import { PanelBackdrop } from './PanelAppearance';
 import { XrColorWheel } from './XrColorWheel';
@@ -77,11 +76,7 @@ export function XrEditPanel({
   const bottom = -panelTop;
   const headerY = panelTop - (choosingPrimary ? 0.037 : 0.029);
   const top = panelTop;
-  const panel = usePanelPlacement(null, editorHeight, besideBody ? {
-    group: besideBody.group,
-    radius: draftViewRadius(besideBody.radius, besideBody.kind) * 1.2,
-    panelWidth: EDITOR_PANEL_WIDTH,
-  } : undefined);
+  const panel = usePanelPlacement(null, editorHeight, Boolean(besideBody));
 
   const editedBody = universe.bodies.find((body) => body.id === selectedId);
   // 3Dモデルの天体には柄が貼られないので、柄のボタンは押せなくする

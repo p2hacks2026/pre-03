@@ -1,21 +1,22 @@
 import { useFrame } from '@react-three/fiber';
-import { useRef, type RefObject } from 'react';
+import { useRef } from 'react';
 import { type Group, Vector3 } from 'three';
 import type { RoomPoint } from '../../input/hands';
+import { EDIT_PANEL_DROP, EDIT_PANEL_FORWARD, EDIT_PANEL_TILT, editWorkspacePoint, editWorkspaceYaw, updateEditWorkspace } from '../editWorkspace';
 
 const distance = 0.58;
 const palmGap = 0.05;
 const bodyGap = 0.025;
 
-export type BodyPanelAnchor = {
-  group: RefObject<Group | null>;
-  radius: number;
-  panelWidth: number;
-};
-
 export const EDITOR_PANEL_WIDTH = 0.37;
 
-export function usePanelPlacement(palm: RoomPoint | null = null, height = 0, besideBody?: BodyPanelAnchor) {
+/** 編集パネルの真ん中から、右隣に浮かべる天体の真ん中までの距離（m）。viewRadius は天体の見えている半径 */
+export function bodyBesidePanelOffset(viewRadius: number): number {
+  return viewRadius * 1.2 + bodyGap + EDITOR_PANEL_WIDTH / 2;
+}
+
+/** editWorkspace が true のときは、編集パネルとして、体についてくる編集の場所に置く */
+export function usePanelPlacement(palm: RoomPoint | null = null, height = 0, editWorkspace = false) {
   const panel = useRef<Group>(null);
   const previous = useRef<{ session: XRSession | null; palm: RoomPoint | null }>(null);
   const position = useRef(new Vector3());
@@ -23,7 +24,7 @@ export function usePanelPlacement(palm: RoomPoint | null = null, height = 0, bes
   const direction = useRef(new Vector3());
   const target = useRef(new Vector3());
 
-  useFrame(({ gl, camera }, delta) => {
+  useFrame(({ gl, camera, clock }, delta) => {
     const group = panel.current;
     if (!group?.parent) return;
     const session = gl.xr.getSession();
@@ -43,19 +44,18 @@ export function usePanelPlacement(palm: RoomPoint | null = null, height = 0, bes
     if (palm) {
       target.current.set(palm.x, palm.y + palmGap + height / 2, palm.z);
       yaw = Math.atan2(eye.current.x - palm.x, eye.current.z - palm.z);
-    } else if (besideBody?.group.current) {
-      besideBody.group.current.getWorldPosition(target.current);
-      direction.current.subVectors(eye.current, target.current).setY(0);
-      if (direction.current.lengthSq() < 0.0001) direction.current.set(Math.sin(yaw), 0, Math.cos(yaw));
-      direction.current.normalize();
-      const offset = besideBody.radius + bodyGap + besideBody.panelWidth / 2;
-      // 天体の正面から見た左に、天体とパネルの端が重ならない間隔で並べる。
-      target.current.x -= direction.current.z * offset;
-      target.current.z += direction.current.x * offset;
-      yaw = Math.atan2(direction.current.x, direction.current.z);
+    } else if (editWorkspace) {
+      // 編集パネルは、指で押しやすい胸の前に出し、歩いたり向きを変えたりしたらついてくる（editWorkspace）。
+      // 天体は、パネルの右隣に浮かべる（DraftBody が bodyBesidePanelOffset で並べる）
+      updateEditWorkspace(view, delta, clock.elapsedTime);
+      editWorkspacePoint(0, -EDIT_PANEL_DROP, EDIT_PANEL_FORWARD, target.current);
+      yaw = editWorkspaceYaw();
     }
+    // 編集パネルだけ、見下ろしたときに目のほうを向くよう上に傾ける
+    group.rotation.order = 'YXZ';
+    group.rotation.x = editWorkspace && !palm ? -EDIT_PANEL_TILT : 0;
 
-    if (palm || besideBody || !previous.current || previous.current.session !== session || previous.current.palm !== palm) {
+    if (palm || editWorkspace || !previous.current || previous.current.session !== session || previous.current.palm !== palm) {
       previous.current = { session, palm };
       position.current.copy(target.current);
       group.rotation.y = yaw;
