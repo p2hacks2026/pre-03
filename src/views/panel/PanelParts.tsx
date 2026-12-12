@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import * as THREE from 'three';
 import type { Handedness, Hands } from '../../input/hands';
 import { reportFingerPush } from '../PushStopHand';
+import { HolographicButtonFrame, HOLOGRAPHIC_CORNER_RATIO } from './HolographicButtonFrame';
 import { readableTextColor, usePanelAppearance } from './PanelAppearance';
 
 // 3Dパネルの部品（ボタンと文字）。AR・VR の中では HTML が見えないので、文字をキャンバスに描いて板に貼る。
@@ -39,8 +40,7 @@ type TextStyle = {
   fontSize: number;
   align: 'left' | 'center';
   wrap?: boolean;
-  cutCorners?: boolean;
-  selected?: boolean;
+  cornerRadius?: number;
   icon?: 'home';
 };
 
@@ -75,32 +75,10 @@ function useTextTexture(lines: string[], width: number, height: number, style: T
     canvas.height = Math.round(height * PIXELS_PER_METER);
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = style.background;
-    if (style.cutCorners) {
-      const w = canvas.width;
-      const h = canvas.height;
-      const cut = Math.round(Math.min(w, h) * 0.16);
+    if (style.cornerRadius !== undefined) {
       ctx.beginPath();
-      ctx.moveTo(cut, 0);
-      ctx.lineTo(w - cut, 0);
-      ctx.lineTo(w, cut);
-      ctx.lineTo(w, h - cut);
-      ctx.lineTo(w - cut, h);
-      ctx.lineTo(cut, h);
-      ctx.lineTo(0, h - cut);
-      ctx.lineTo(0, cut);
-      ctx.closePath();
+      ctx.roundRect(0, 0, canvas.width, canvas.height, style.cornerRadius * PIXELS_PER_METER);
       ctx.fill();
-      if (style.selected) {
-        ctx.save();
-        ctx.clip();
-        ctx.lineWidth = 20;
-        ctx.strokeStyle = '#101b2d';
-        ctx.stroke();
-        ctx.lineWidth = 8;
-        ctx.strokeStyle = '#ffffff';
-        ctx.stroke();
-        ctx.restore();
-      }
     } else ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = style.color;
     const fontPx = style.fontSize * PIXELS_PER_METER;
@@ -139,7 +117,7 @@ function useTextTexture(lines: string[], width: number, height: number, style: T
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, width, height, style.background, style.color, style.fontSize, style.align, style.wrap, style.cutCorners, style.selected, style.icon]);
+  }, [key, width, height, style.background, style.color, style.fontSize, style.align, style.wrap, style.cornerRadius, style.icon]);
   useEffect(() => () => texture.dispose(), [texture]);
   return texture;
 }
@@ -193,17 +171,16 @@ export function PanelButton({
   const lastPressAt = useRef(performance.now());
   const [pressed, setPressed] = useState(false);
   const { light, text } = usePanelAppearance();
-  const showDestructiveTint = destructive && !disabled;
-  const background = showDestructiveTint
-    ? `rgba(232, 108, 119, ${pressed ? 0.5 : hover ? 0.4 : 0.3})`
-    : disabled ? (light ? '#829ab1' : '#334b61') : pressed ? '#167aa9' : hover ? lighten(color) : color;
+  const fill = disabled ? '#829ab1' : destructive ? '#e86c77' : color;
+  const glowColor = disabled ? '#829ab1' : destructive ? '#f995a2' : active ? '#fff1a6' : '#65eaff';
+  const opacity = disabled ? 0.12 : pressed ? 0.48 : hover || active ? 0.34 : destructive ? 0.3 : 0.16;
+  const glowIntensity = disabled ? 0.32 : pressed || active ? 1 : hover ? 0.9 : 0.72;
   const texture = useTextTexture([label], width, height, {
-    background,
-    color: showDestructiveTint ? text : readableTextColor(background),
+    background: fill + Math.round(opacity * 255).toString(16).padStart(2, '0'),
+    color: disabled ? (light ? '#3b4f67' : '#91a9c4') : text,
     fontSize,
     align: 'center',
-    cutCorners: true,
-    selected: active,
+    cornerRadius: height * HOLOGRAPHIC_CORNER_RATIO,
     icon,
   });
 
@@ -286,8 +263,9 @@ export function PanelButton({
         onPointerLeave={() => { setHover(false); setPressed(false); }}
       >
         <planeGeometry args={[width, height]} />
-        <meshBasicMaterial map={texture} transparent alphaTest={0.01} />
+        <meshBasicMaterial map={texture} transparent alphaTest={0.01} toneMapped={false} />
       </mesh>
+      <HolographicButtonFrame width={width} height={height} color={glowColor} intensity={glowIntensity} />
     </group>
   );
 }
@@ -319,9 +297,4 @@ export function PanelText({ position, width, height, lines, fontSize = 0.016, al
 function shownInWorld(object: THREE.Object3D): boolean {
   for (let o: THREE.Object3D | null = object; o; o = o.parent) if (!o.visible) return false;
   return true;
-}
-
-/** 色を少し明るくする（指を近づけたとき） */
-function lighten(color: string): string {
-  return '#' + new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.25).getHexString();
 }

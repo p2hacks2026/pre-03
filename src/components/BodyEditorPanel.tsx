@@ -9,6 +9,7 @@ import {
   BODY_PATTERNS,
   PATTERN_LABEL,
   RADIUS_RANGE,
+  minDistanceFrom,
   removeBody,
   updateBody,
 } from '../core/bodyEdits';
@@ -269,7 +270,11 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
       <div className="pc-editor-tabs" role="group" aria-label="天体の種類">
         {(['star', 'planet'] as const).map((kind) => (
           <button type="button" key={kind} aria-pressed={customKind === kind} disabled={disabled}
-            onClick={() => { setCustomKind(kind); setSelectedPreset(null); }}>
+            onClick={() => {
+              setCustomKind(kind);
+              setSelectedPreset(null);
+              setCustomRadius((radius) => Math.min(radius, RADIUS_RANGE[kind].max));
+            }}>
             {kind === 'star' ? '恒星' : '惑星'}
           </button>
         ))}
@@ -444,8 +449,8 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
             <span>大きさ（半径）: {customRadius.toFixed(2)}</span>
             <input
               type="range"
-              min={RADIUS_RANGE.min}
-              max={RADIUS_RANGE.max}
+              min={RADIUS_RANGE[customKind].min}
+              max={RADIUS_RANGE[customKind].max}
               step={0.01}
               value={customRadius}
               disabled={disabled}
@@ -713,8 +718,8 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                     <span>大きさ（半径）: {body.radius.toFixed(2)}</span>
                     <input
                       type="range"
-                      min={RADIUS_RANGE.min}
-                      max={RADIUS_RANGE.max}
+                      min={RADIUS_RANGE[body.kind].min}
+                      max={RADIUS_RANGE[body.kind].max}
                       step={0.01}
                       value={body.radius}
                       disabled={disabled}
@@ -760,7 +765,7 @@ export function BodyEditorPanel({ bodies, onChangeBodies, disabled = false }: Bo
                   <span>主星からの距離: {body.distance.toFixed(1)}（地球 = 1）</span>
                   <input
                     type="range"
-                    min={DISTANCE_RANGE.min}
+                    min={minDistanceFrom(bodies[0]?.radius ?? 0, body.radius)}
                     max={DISTANCE_RANGE.max}
                     step={0.1}
                     value={body.distance}

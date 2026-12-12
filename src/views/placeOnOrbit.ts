@@ -1,10 +1,10 @@
+import { minDistanceFrom } from '../core/bodyEdits';
 import { calcCircularSpeed } from '../physics/orbit';
 import type { SimBody, Vec3 } from '../types';
 
 // 手で置いた天体（つまんで動かす #43・両手で作る #67）を、その場所から円を描いて回らせるための計算。
 
-/** 惑星を置ける主星からの距離の範囲（距離の単位）。近すぎると飲み込まれ、遠すぎると手が届かない */
-export const MIN_ORBIT_DISTANCE = 0.6;
+/** 惑星を置ける主星からの一番遠い距離（距離の単位）。遠すぎると手が届かない。一番近い距離は主星の大きさで決まる（minDistanceFrom） */
 export const MAX_ORBIT_DISTANCE = 10;
 
 export type OrbitPlacement = {
@@ -16,10 +16,10 @@ export type OrbitPlacement = {
   velocity: Vec3;
 };
 
-/** 主星から見て (dx, dz) の向きに惑星を置いたときの、位置と速度 */
-export function placeOnOrbit(primary: SimBody, primaryMass: number, dx: number, dz: number, speedRatio: number): OrbitPlacement {
+/** 主星から見て (dx, dz) の向きに惑星（半径 radius）を置いたときの、位置と速度。主星に飲み込まれない距離より外に置く */
+export function placeOnOrbit(primary: SimBody, primaryMass: number, dx: number, dz: number, speedRatio: number, radius: number): OrbitPlacement {
   const r = Math.hypot(dx, dz);
-  const distance = Math.min(MAX_ORBIT_DISTANCE, Math.max(MIN_ORBIT_DISTANCE, r));
+  const distance = Math.min(MAX_ORBIT_DISTANCE, Math.max(minDistanceFrom(primary.radius, radius), r));
   const ux = r > 0 ? dx / r : 1;
   const uz = r > 0 ? dz / r : 0;
   const speed = calcCircularSpeed(primaryMass, distance) * speedRatio;
