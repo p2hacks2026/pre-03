@@ -1,12 +1,11 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, type RefObject } from 'react';
+import { useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import type { HorizontalOffset } from './ModeViews';
-import { bodySize, fromMeters, GRAB_REACH_METERS, METERS_PER_DISTANCE, toMeters, XR_HEIGHT_RANGE_METERS, XR_SIDE_RANGE_METERS } from '../config';
+import { bodySize, fromMeters, GRAB_REACH_METERS, toMeters, XR_HEIGHT_RANGE_METERS, XR_SIDE_RANGE_METERS } from '../config';
 import type { Handedness, HandLockOwner, Hands } from '../input/hands';
 import type { SimulationState } from '../physics/simulation';
 import type { SimBody, Universe, Vec3 } from '../types';
-import { createLabel } from './HandControls';
 import { placeOnOrbit, type OrbitObstacle } from './placeOnOrbit';
 
 // No.40（#43）つまんで距離を変える。Quest のモード（xr）のときだけ置く。
@@ -54,10 +53,8 @@ type Grab = {
 type Nearest = { id: string; gap: number };
 
 const SIDES: Handedness[] = ['right', 'left'];
-const SIDE_LABEL: Record<Handedness, string> = { left: '左手', right: '右手' };
 const LOST_GRACE_SECONDS = 0.5;
 const APPLY_INTERVAL = 0.1;
-const LABEL_INTERVAL = 0.2;
 
 export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceChange, handLock, universeHeight, universeSide, enabled = true }: Props) {
   const camera = useThree((state) => state.camera);
@@ -68,10 +65,7 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
   const grab = useRef<Grab | null>(null);
   const waitForRelease = useRef(false);
   const local = useRef(new THREE.Vector3());
-  const label = useMemo(() => createLabel(), []);
-  const labelTimer = useRef(0);
 
-  useEffect(() => () => label.dispose(), [label]);
 
   const toUniverse = (side: Handedness): THREE.Vector3 | null => {
     const point = hands[side].pinchPoint;
@@ -147,11 +141,9 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
       simRef.current.heldIds = [];
       if (grabMarker.current) grabMarker.current.visible = false;
       if (hoverMarker.current) hoverMarker.current.visible = false;
-      label.mesh.visible = false;
       return;
     }
     if (!anyPinch) waitForRelease.current = false;
-    label.mesh.visible = true;
     const reach = fromMeters(GRAB_REACH_METERS);
 
     const nearest: Record<Handedness, Nearest | null> = { left: null, right: null };
@@ -256,32 +248,10 @@ export function PinchToMove({ universe, hands, simRef, keepOnLine, onDistanceCha
     placeMarker(grabMarker.current, universe, bodies, grabbed?.id ?? null);
     const hoverId = grabbed ? null : (SIDES.map((s) => nearest[s]).find((n) => n && n.gap < reach)?.id ?? null);
     placeMarker(hoverMarker.current, universe, bodies, hoverId);
-
-    labelTimer.current += delta;
-    if (labelTimer.current >= LABEL_INTERVAL) {
-      labelTimer.current = 0;
-      const nameOf = (id: string) => universe.bodies.find((b) => b.id === id)?.name ?? id;
-      const first = !grabbed
-        ? '惑星をつまむと距離、主星をつまむと宇宙の場所が変わります'
-        : grabbed.id === primary?.id
-          ? `上下・左右に動かすと宇宙が動きます（床から${Math.round(universeHeight.current * 100)}cm）`
-          : grabbed.lostSeconds > 0
-            ? `手を見失いました。すぐ戻らないと${nameOf(grabbed.id)}は元の位置に戻ります`
-            : `${nameOf(grabbed.id)}をつかんでいます（${keepOnLine ? '離すと距離が決まります' : '離すと回り始めます'}）`;
-      const second = SIDES.map((s) => {
-        const n = nearest[s];
-        if (!hands[s].visible) return `${SIDE_LABEL[s]}：見えない`;
-        if (!n) return `${SIDE_LABEL[s]}：—`;
-        const cm = Math.max(0, n.gap * METERS_PER_DISTANCE * 100).toFixed(0);
-        return `${SIDE_LABEL[s]}：${nameOf(n.id)}まで${cm}cm${hands[s].pinching ? '（つまむ）' : ''}`;
-      }).join(' ');
-      label.draw([first, second]);
-    }
   });
 
   return (
     <group ref={anchor}>
-      <primitive object={label.mesh} position={[0, 0.4, 0]} />
       <mesh ref={grabMarker} visible={false}>
         <sphereGeometry args={[1, 16, 12]} />
         <meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.7} />
