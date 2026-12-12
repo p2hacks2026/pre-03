@@ -310,11 +310,15 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   };
   // 下書きを両手で握って、手の中に移している間は true（浮かべている下書きを隠す。PlaceDraftGesture）
   const [draftInHand, setDraftInHand] = useState(false);
-  /** パネル右隣に表示中の既存天体プレビューの現在位置（DraftBody が毎フレーム更新する） */
+  /** パネル右隣に浮かべている天体（下書き・既存の天体）の今の位置（DraftBody が毎フレーム更新する。体についてくるため） */
   const displayedPreviewPosition = useRef<Vec3>([0, 0, 0]);
   useEffect(() => {
     if (placedPreview) displayedPreviewPosition.current = [...placedPreview.from];
   }, [placedPreview]);
+  const activeDraftFrom = activeDraft?.from;
+  useEffect(() => {
+    if (activeDraftFrom) displayedPreviewPosition.current = [...activeDraftFrom];
+  }, [activeDraftFrom]);
   // 浮かべている下書きを見せる大きさの倍率（両手で握るとき、手の幅に合わせて小さくなる）
   const draftScale = useRef(1);
 
@@ -714,7 +718,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
   const canEditWithHands = xrGesturesEnabled && !editPlaybackPlaying;
   const canSelectXrBody = xrGesturesEnabled && !draftInHand;
   const foregroundTarget = foreground && (activeDraft ? !draftInHand : editorPanelOpen)
-    ? { id: foreground.body.id, position: activeDraft ? foreground.position : displayedPreviewPosition } : null;
+    ? { id: foreground.body.id, position: displayedPreviewPosition } : null;
   const hasHints = hints.length > 0;
   const showTimeControls = placed && showWorkspace && (inPcFlow ? pcStage === 'play' : !editing);
   const showArPlayback = mode === 'pseudo-ar' && placed && showWorkspace;
@@ -1056,7 +1060,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                   {editing && foreground && !draftInHand && (activeDraft || editorPanelOpen) && <DraftBody key={foreground.body.id} body={foreground.body}
                     from={foreground.from} position={foreground.position} visible={!editPlaybackPlaying}
                     groupRef={activeDraft ? draftGroup : placedPreviewGroup} scaleRef={activeDraft ? draftScale : undefined}
-                    displayedPositionRef={!activeDraft ? displayedPreviewPosition : undefined}
+                    displayedPositionRef={displayedPreviewPosition} follow
                     hands={hands} onModelError={handleModelError} />}
                   {editing && draft && !activeDraft && !draftInHand && <DraftBody key={draft.body.id} body={draft.body}
                     from={draft.from} position={draft.position} groupRef={draftGroup} visible={false} onModelError={handleModelError} />}
@@ -1067,7 +1071,7 @@ export function App({ initialUniverse, browserMode = 'pc', pcSession, xrWorkflow
                     handLock={handLock}
                     draft={canEditWithHands && foreground && !choosingPrimary && !activeDraft?.choosingKind
                       && (activeDraft || ((editorPanelOpen || draftInHand) && foreground.body.id !== bodies[0]?.id))
-                      ? { body: foreground.body, position: foreground.position } : null}
+                      ? { body: foreground.body, position: displayedPreviewPosition } : null}
                     onModelError={handleModelError}
                     onHoldChange={setDraftInHand}
                     onPlace={(distance) => {
